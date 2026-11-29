@@ -210,6 +210,9 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
   0.1.50: 操縦桿の角度の範囲を設定に (2026-11-29、ユーザーの指示)。
     'stick.max_angle_x/y/z' (ロール / ピッチ / ヨー、度、既定 60)。この角度まで傾けると出力が端になる (Steam の Dead Zone Outer と同じ働き)。
     0.1.49 までは Joystick の属性 max_angle_* で、プロファイルからは変えられなかった。コンフィグの STICK ▸ DEADZONE ▸ ANGLE。
+  0.1.51: VIEW のダブルクリックで押すものをプロファイルの設定にも (2026-11-29、ユーザーの案。VC コンソールの項目の欄が見えなかったため)。
+    'view.double' = button (既定) / key / off、'view.double_button' (vJoy ボタン、既定 10)、'view.double_key' (KEY_SCANCODES の名前、既定 V)。
+    パネルの項目に "double" を書いたときは、そちらが優先 (その項目だけ変える)。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -313,7 +316,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.50'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.51'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -7227,7 +7230,14 @@ class InputLayer(object):
         実行した操作を続けている間 (半押し / 倒したまま) は押し続ける (長押しできる)。その間 RX / RY は中央 (_cmd_view_center)。
         ダブルクリックでないとき (1 回目) は None を返す (呼び出し元がいつもの VIEW を実行する)。
         理由: VIEW の機能の前は、この項目でゲームの視点変更のボタンを出していた (ユーザー 2026-11-29)。"""
-        dbl = row.get('double', {'command': 'vjoy_button', 'args': {'button': VIEW_DOUBLE_BUTTON}})
+        dbl = row.get('double')                          # 0.1.51: 項目に無ければ、プロファイルの view.double / _button / _key
+        if 'double' not in row:
+            c = getattr(getattr(self.owner, 'assist', None), 'cfg', None) or {}
+            how_dbl = c.get('view.double', VIEW_DOUBLE)
+            if how_dbl == 'key':
+                dbl = {'command': 'key', 'args': {'key': c.get('view.double_key', VIEW_DOUBLE_KEY)}}
+            elif how_dbl == 'button':
+                dbl = {'command': 'vjoy_button', 'args': {'button': int(c.get('view.double_button', VIEW_DOUBLE_BUTTON))}}
         if dbl is None or dbl is False:
             return None                                  # "double": null / false = 使わない (0.1.47 と同じ)
         if not hasattr(self, '_view_last_press'):
@@ -7681,8 +7691,11 @@ VIEW_RANGE_PITCH_DEG = 60.0                # [CONFIG] (0.1.47) 頭を上下に�
 VIEW_DEADZONE_DEG = 3.0                    # [CONFIG] (0.1.47) この角度までの向きは 0 (中央) にする。'view.deadzone_deg'
 VIEW_INVERT_X = False                      # [CONFIG] (0.1.47) True = 右を向くと RX が小さくなる。'view.invert_x'
 VIEW_INVERT_Y = False                      # [CONFIG] (0.1.47) True = 上を向くと RY が小さくなる (既定は上で大きくなる)。'view.invert_y'
-VIEW_DOUBLE_BUTTON = 10                    # [CONFIG] (0.1.48) VIEW の項目をダブルクリックしたときに押す vJoy ボタン (項目に "double" が無いとき)。
+VIEW_DOUBLE_BUTTON = 10                    # [CONFIG] (0.1.48) VIEW の項目をダブルクリックしたときに押す vJoy ボタン (項目に "double" が無いとき)。'view.double_button'
                                            #   10 = Xbox パッドの右スティック押し込みを DirectInput にしたときの番号 (ユーザー)。
+VIEW_DOUBLE = 'button'                     # [CONFIG] (0.1.51) ダブルクリックで押すもの: 'button' = VIEW_DOUBLE_BUTTON / 'key' = VIEW_DOUBLE_KEY / 'off' = 使わない。'view.double'
+VIEW_DOUBLE_KEY = 'V'                      # [CONFIG] (0.1.51) 'key' のときのキー (KEY_SCANCODES の名前)。'view.double_key'
+VIEW_DOUBLES = ('button', 'key', 'off')
 CRUISE_ADJUST = 'temporary'                # [CONFIG] (0.1.43) クルーズ中にスロットルをつかんで動かしたとき: 'temporary' = つかんでいる間だけレバーの値
                                            #   (離すとクルーズの値に戻る) / 'set' = 離したところを新しいクルーズの値にする / 'locked' = 動かしても変わらない。'cruise.adjust'
 THROTTLE_MODES = ('A', 'B')
@@ -7729,6 +7742,9 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('view.deadzone_deg', 'VIEW_DEADZONE_DEG', 'float', 0.0, 30.0, None),
     ('view.invert_x', 'VIEW_INVERT_X', 'bool', None, None, None),
     ('view.invert_y', 'VIEW_INVERT_Y', 'bool', None, None, None),
+    ('view.double', 'VIEW_DOUBLE', 'choice', None, None, VIEW_DOUBLES),                # 0.1.51
+    ('view.double_button', 'VIEW_DOUBLE_BUTTON', 'int', 1, 128, None),
+    ('view.double_key', 'VIEW_DOUBLE_KEY', 'choice', None, None, tuple(sorted(KEY_SCANCODES.keys()))),
 ]
 
 

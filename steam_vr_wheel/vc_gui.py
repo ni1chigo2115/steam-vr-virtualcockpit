@@ -27,6 +27,10 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.9 の足したもの (_joystick.py v0.1.51 の形に合わせた)
+  - 設定: view.double (button / key / off)、view.double_button (vJoy ボタン)、view.double_key (キー)。
+    VIEW のダブルクリックで押すもの。パネルの項目の「ダブルクリック」の欄 (double) を書いた項目は、そちらが優先。
+
 ■ 0.1.8 の足したもの (_joystick.py v0.1.50 の形に合わせた)
   - 設定: stick.max_angle_x/y/z (操縦桿の角度の範囲。この角度で出力が端)。
 
@@ -90,7 +94,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.8'
+VC_GUI_VERSION = '0.1.9'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -383,6 +387,13 @@ SETTING_SPECS = [
     _spec('view.deadzone_deg', 'VIEW: 中央の遊び', 'float', 3.0, 'この角度 [度] までの向きは中央 (0) にする。', lo=0.0, hi=30.0, step=0.5),
     _spec('view.invert_x', 'VIEW: 左右を逆に', 'bool', False, 'true = 右を向くと RX が小さくなる。'),
     _spec('view.invert_y', 'VIEW: 上下を逆に', 'bool', False, 'true = 上を向くと RY が小さくなる。'),
+    _spec('view.double', 'VIEW: ダブルクリックで押すもの', 'choice', 'button',
+          'VIEW の項目を二度引き (スティックの項目は二度倒し) したとき。button = 下の vJoy ボタン、key = 下のキー、off = 使わない。'
+          '押している間は VIEW を止め、RX / RY は中央。項目に double を書いたときは、そちらが優先。', choices=['button', 'key', 'off']),
+    _spec('view.double_button', 'VIEW: ダブルクリックのボタン', 'int', 10,
+          'view.double が button のときの vJoy ボタン番号 (1〜128。10 = Xbox の右スティック押し込みの DirectInput 番号)。', lo=1, hi=128, step=1),
+    _spec('view.double_key', 'VIEW: ダブルクリックのキー', 'choice', 'V',
+          'view.double が key のときのキーボードのキー。', choices=sorted(KEY_NAMES)),
     _spec('dpad.buttons', '十字キーのボタン', 'intlist4_or_null', None,
           'null = 十字キーは POV だけ。[上, 下, 左, 右] のボタン番号 (1〜128) をカンマで 4 つ書くと、ボタンでも出す。空欄 = null。'),
     _spec('input.trigger_half', 'トリガー: 半押しの深さ', 'float', 0.25,
