@@ -27,6 +27,9 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.8 の足したもの (_joystick.py v0.1.50 の形に合わせた)
+  - 設定: stick.max_angle_x/y/z (操縦桿の角度の範囲。この角度で出力が端)。
+
 ■ 0.1.7 の足したもの (_joystick.py v0.1.49 の形に合わせた)
   - パネルの項目の命令が view のとき「ダブルクリック」の欄 (既定: vJoy ボタン 10 / vJoy ボタン / キーボード / 使わない) と番号・キーの欄。
     項目の "double" に書く。命令を view 以外にすると double は消す。知らない形の double は書き換えない。
@@ -87,7 +90,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.7'
+VC_GUI_VERSION = '0.1.8'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -360,6 +363,13 @@ SETTING_SPECS = [
           lo=0.5, hi=1.0, step=0.01),
     _spec('stick.ramp_max_y', '出力ランプ: 最大 (ピッチ)', 'float', 1.0,
           'この量まで倒すと出力が端になる (1 = 今まで通り、0.5〜1)。', lo=0.5, hi=1.0, step=0.01),
+    _spec('stick.max_angle_x', '角度の範囲: 左右 (ロール)', 'float', 60.0,
+          '操縦桿をこの角度 [度] まで傾けると出力が端になる。小さいほど敏感 (Steam の Dead Zone Outer と同じ働き。10〜120)。',
+          lo=10.0, hi=120.0, step=1.0),
+    _spec('stick.max_angle_y', '角度の範囲: 前後 (ピッチ)', 'float', 60.0,
+          'この角度 [度] まで傾けると出力が端になる。小さいほど敏感 (10〜120)。', lo=10.0, hi=120.0, step=1.0),
+    _spec('stick.max_angle_z', '角度の範囲: ひねり (ヨー)', 'float', 60.0,
+          'この角度 [度] までひねると出力が端になる。ヨーが敏感なら大きくする (10〜120)。', lo=10.0, hi=120.0, step=1.0),
     _spec('throttle.accel_threshold', 'スロットル: 黄色に入る押し込み', 'float', 0.018,
           '約 80% の所で止まったレバーを、この速さ以上で押し込むと黄色の領域 (100% まで) に入る。'
           '1 フレームの動き [m] × 感度。小さいほど入りやすい (0〜0.2)。', lo=0.0, hi=0.2, step=0.002),

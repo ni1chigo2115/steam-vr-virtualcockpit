@@ -207,6 +207,9 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
         (倒す距離を短くする)。間はまっすぐ。かける順: デッドゾーン → 出力ランプ → アンチデッドゾーン。既定 0 / 1 = かけない。
         コンフィグの STICK ▸ DEADZONE ▸ RAMP ▸ RMIN ROLL / RMIN PITCH / RMAX ROLL / RMAX PITCH。
     (2) デッドゾーン・出力ランプ・アンチデッドゾーンは、どれも軸ごとに別々にかける (ロールの値はピッチの倒し方によらない)。
+  0.1.50: 操縦桿の角度の範囲を設定に (2026-11-29、ユーザーの指示)。
+    'stick.max_angle_x/y/z' (ロール / ピッチ / ヨー、度、既定 60)。この角度まで傾けると出力が端になる (Steam の Dead Zone Outer と同じ働き)。
+    0.1.49 までは Joystick の属性 max_angle_* で、プロファイルからは変えられなかった。コンフィグの STICK ▸ DEADZONE ▸ ANGLE。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -310,7 +313,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.49'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.50'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -7613,6 +7616,9 @@ STICK_DEADZONE_Z = 0.0                     # [CONFIG] (0.1.47) 操縦桿のひ�
 STICK_RAMP_MIN_X = 0.0                     # [CONFIG] (0.1.49) ロール (vJoy X) の出力ランプの最小値 0〜0.5。'stick.ramp_min_x'
 STICK_RAMP_MIN_Y = 0.0                     # [CONFIG] (0.1.49) ピッチ (vJoy Y) の出力ランプの最小値 0〜0.5。'stick.ramp_min_y'
 STICK_RAMP_MAX_X = 1.0                     # [CONFIG] (0.1.49) ロールの出力ランプの最大値 0.5〜1 (1 = 端まで倒して端)。'stick.ramp_max_x'
+STICK_MAX_ANGLE_X = 60.0                   # [CONFIG] (0.1.50) ロール: この角度 [度] まで傾けると vJoy X が端。小さいほど敏感。'stick.max_angle_x'
+STICK_MAX_ANGLE_Y = 60.0                   # [CONFIG] (0.1.50) ピッチ: この角度まで傾けると vJoy Y が端。'stick.max_angle_y'
+STICK_MAX_ANGLE_Z = 60.0                   # [CONFIG] (0.1.50) ヨー (ひねり): この角度まで傾けると vJoy Z が端 (ヨーが敏感なら大きく)。'stick.max_angle_z'
 STICK_RAMP_MAX_Y = 1.0                     # [CONFIG] (0.1.49) ピッチの出力ランプの最大値 0.5〜1。'stick.ramp_max_y'
 
 
@@ -7712,6 +7718,9 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('stick.ramp_min_y', 'STICK_RAMP_MIN_Y', 'float', 0.0, 0.5, None),
     ('stick.ramp_max_x', 'STICK_RAMP_MAX_X', 'float', 0.5, 1.0, None),
     ('stick.ramp_max_y', 'STICK_RAMP_MAX_Y', 'float', 0.5, 1.0, None),
+    ('stick.max_angle_x', 'STICK_MAX_ANGLE_X', 'float', 10.0, 120.0, None),         # 0.1.50
+    ('stick.max_angle_y', 'STICK_MAX_ANGLE_Y', 'float', 10.0, 120.0, None),
+    ('stick.max_angle_z', 'STICK_MAX_ANGLE_Z', 'float', 10.0, 120.0, None),
     ('throttle.accel_threshold', 'THROTTLE_ACCEL_THRESHOLD', 'float', 0.0, 0.2, None),   # 0.1.47: 黄色の領域に入る押し込みの速さ
     ('throttle.rxry_output', 'THROTTLE_RXRY_OUTPUT', 'bool', None, None, None),          # 0.1.47: VIEW
     ('view.ref', 'VIEW_REF', 'choice', None, None, VIEW_REFS),
@@ -8141,6 +8150,9 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'stick.ramp_min_y': (0.01, 0.05, 0.0, 0.5, 'pct'),
     'stick.ramp_max_x': (0.01, 0.05, 0.5, 1.0, 'pct'),
     'stick.ramp_max_y': (0.01, 0.05, 0.5, 1.0, 'pct'),
+    'stick.max_angle_x': (1.0, 5.0, 10.0, 120.0, 'deg'),        # 0.1.50
+    'stick.max_angle_y': (1.0, 5.0, 10.0, 120.0, 'deg'),
+    'stick.max_angle_z': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'throttle.accel_threshold': (0.002, 0.01, 0.0, 0.2, 'num3'),   # 0.1.47
     'brake.max': (0.05, 0.20, 0.0, 1.0, 'pct'),
     'brake.curve': (0.1, 0.5, 0.2, 5.0, 'num'),
@@ -8152,7 +8164,8 @@ CONFIG_LABELS = {'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.met
                  'throttle.anti_deadzone': 'ADZ THR', 'stick.adz_buffer': 'ADZ BUFFER', 'debug.keys': 'KEYS',
                  'stick.deadzone_x': 'DZ ROLL', 'stick.deadzone_y': 'DZ PITCH', 'stick.deadzone_z': 'DZ YAW', 'throttle.accel_threshold': 'THR PUSH', 'view.ref': 'VIEW REF',
                  'stick.ramp_min_x': 'RMIN ROLL', 'stick.ramp_min_y': 'RMIN PITCH',   # 0.1.49
-                 'stick.ramp_max_x': 'RMAX ROLL', 'stick.ramp_max_y': 'RMAX PITCH'}
+                 'stick.ramp_max_x': 'RMAX ROLL', 'stick.ramp_max_y': 'RMAX PITCH',
+                 'stick.max_angle_x': 'ANG ROLL', 'stick.max_angle_y': 'ANG PITCH', 'stick.max_angle_z': 'ANG YAW'}   # 0.1.50
 
 
 def config_value_text(key, v):
@@ -8168,6 +8181,8 @@ def config_value_text(key, v):
             return '{:.1f}%'.format(float(v) * 100)
         if spec[4] == 'sec':
             return '{:.2f}S'.format(float(v))
+        if spec[4] == 'deg':
+            return '{:.0f} DEG'.format(float(v))           # 0.1.50
         if spec[4] == 'num3':
             return '{:.3f}'.format(float(v))
         return '{:.1f}'.format(float(v))
@@ -8200,6 +8215,12 @@ def config_menu_folders(profiles, has_prev):
             '3': {'label': 'DZ PITCH', 'cfg': 'stick.deadzone_y'},
             '4': {'label': 'DZ YAW', 'cfg': 'stick.deadzone_z'},
             '5': {'label': 'RAMP', 'folder': 'ramp'},                        # 0.1.49
+            '6': {'label': 'ANGLE', 'folder': 'angle'},                      # 0.1.50
+        },
+        'angle': {                                      # 0.1.50: 角度の範囲 (この角度で出力が端)
+            '2': {'label': 'ANG ROLL', 'cfg': 'stick.max_angle_x'},
+            '3': {'label': 'ANG PITCH', 'cfg': 'stick.max_angle_y'},
+            '4': {'label': 'ANG YAW', 'cfg': 'stick.max_angle_z'},
         },
         'ramp': {                                       # 0.1.49: 出力ランプ (ロールとピッチ)
             '2': {'label': 'RMIN ROLL', 'cfg': 'stick.ramp_min_x'},
@@ -8820,9 +8841,10 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
 
         self.max_angle_range = 60
         # 軸ごとの最大角度[度]。小さいほど敏感。ラダー(yaw)が敏感なら max_angle_yaw を大きくする
-        self.max_angle_pitch = self.max_angle_range
-        self.max_angle_roll = self.max_angle_range
-        self.max_angle_yaw = self.max_angle_range
+        # (0.1.50) 既定は STICK_MAX_ANGLE_*。プロファイルの 'stick.max_angle_x/y/z' があればそちら (_stick_outputs で読む)
+        self.max_angle_pitch = STICK_MAX_ANGLE_Y
+        self.max_angle_roll = STICK_MAX_ANGLE_X
+        self.max_angle_yaw = STICK_MAX_ANGLE_Z
         self.grab_heading = 0.0
         self._log_fp = None
 
@@ -9789,9 +9811,14 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if JOY_ALIGN_TO_GRAB_HEADING:
             c, s = math.cos(self.grab_heading), math.sin(self.grab_heading)
             rx, rz = rx * c - rz * s, rx * s + rz * c      # 縦軸まわりに -heading 回して軸をそろえる
-        pitch = max(0.0, min(1.0, 0.5 + rx / (2.0 * self.max_angle_pitch)))
-        roll = max(0.0, min(1.0, 0.5 + rz / (2.0 * self.max_angle_roll)))
-        yaw = max(0.0, min(1.0, 0.5 + ry / (2.0 * self.max_angle_yaw)))
+        a = getattr(self, 'assist', None)                   # 0.1.50: 角度の範囲は設定 stick.max_angle_x/y/z (無ければ属性)
+        c = a.cfg if a is not None else {}
+        mp = float(c.get('stick.max_angle_y', self.max_angle_pitch))
+        mr = float(c.get('stick.max_angle_x', self.max_angle_roll))
+        my = float(c.get('stick.max_angle_z', self.max_angle_yaw))
+        pitch = max(0.0, min(1.0, 0.5 + rx / (2.0 * mp)))
+        roll = max(0.0, min(1.0, 0.5 + rz / (2.0 * mr)))
+        yaw = max(0.0, min(1.0, 0.5 + ry / (2.0 * my)))
         return pitch, roll, yaw
 
     def _log_row(self):
