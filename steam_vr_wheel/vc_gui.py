@@ -27,6 +27,11 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.7 の足したもの (_joystick.py v0.1.49 の形に合わせた)
+  - パネルの項目の命令が view のとき「ダブルクリック」の欄 (既定: vJoy ボタン 10 / vJoy ボタン / キーボード / 使わない) と番号・キーの欄。
+    項目の "double" に書く。命令を view 以外にすると double は消す。知らない形の double は書き換えない。
+  - 設定: stick.ramp_min_x/y、stick.ramp_max_x/y (出力ランプ。ロールとピッチ)。
+
 ■ 0.1.6 の足したもの (_joystick.py v0.1.48 の形に合わせた)
   - 設定 cruise.double_click_sec を panel.double_click_sec に改名 (クルーズと VIEW のダブルクリックで使う)。
   - パネルの項目のキー double (VIEW のダブルクリックで押すもの) を、知らないキーとして警告しない。フォームの欄はまだ無い (JSON に書く)。
@@ -82,7 +87,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.6'
+VC_GUI_VERSION = '0.1.7'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -106,6 +111,8 @@ NEW_ITEM_LABEL = 'NEW'                  # [CONFIG] スロットを足したと�
 
 PANEL_SLOT_MAX = 8                      # 1 つの階層に置けるスロットの数 (_joystick.py の PANEL_SLOTS)
 PANEL_BACK_SLOT = '1'                   # 下の階層で「戻る」に予約されている番号
+VIEW_DOUBLE_BUTTON_DEFAULT = 10   # 0.1.7: _joystick.py の VIEW_DOUBLE_BUTTON と同じ (項目に double が無いときに押すボタン)
+_NO_DOUBLE = object()             # 0.1.7: 項目に double が書かれていない印
 ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud', 'double']   # 0.1.6: double (VIEW のダブルクリック)
 TOP_KEY_ORDER = ['format', 'format_version', 'profile', 'settings', 'input', 'panels']
 PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view']   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
@@ -343,6 +350,16 @@ SETTING_SPECS = [
           '中央からこの量までの倒しは 0 にする。その外は端まで引き伸ばす。', lo=0.0, hi=0.5, step=0.01),
     _spec('stick.deadzone_z', 'デッドゾーン: ひねり (ヨー)', 'float', 0.0,
           '中央からこの量までのひねりは 0 にする (ヨーがすぐ入ってしまうとき)。その外は端まで引き伸ばす。', lo=0.0, hi=0.5, step=0.01),
+    _spec('stick.ramp_min_x', '出力ランプ: 最小 (ロール)', 'float', 0.0,
+          'Steam の出力ランプの最小値と同じ考え方。中央からこの量までの倒しは 0 (ドリフト対策。記事のおすすめ 0.03〜0.08)。'
+          'デッドゾーンのあと、アンチデッドゾーンの前にかける (0〜0.5)。', lo=0.0, hi=0.5, step=0.01),
+    _spec('stick.ramp_min_y', '出力ランプ: 最小 (ピッチ)', 'float', 0.0,
+          '中央からこの量までの倒しは 0 (0〜0.5)。', lo=0.0, hi=0.5, step=0.01),
+    _spec('stick.ramp_max_x', '出力ランプ: 最大 (ロール)', 'float', 1.0,
+          'Steam の出力ランプの最大値と同じ考え方。この量まで倒すと出力が端になる (倒す距離が短くなる。1 = 今まで通り、0.5〜1)。',
+          lo=0.5, hi=1.0, step=0.01),
+    _spec('stick.ramp_max_y', '出力ランプ: 最大 (ピッチ)', 'float', 1.0,
+          'この量まで倒すと出力が端になる (1 = 今まで通り、0.5〜1)。', lo=0.5, hi=1.0, step=0.01),
     _spec('throttle.accel_threshold', 'スロットル: 黄色に入る押し込み', 'float', 0.018,
           '約 80% の所で止まったレバーを、この速さ以上で押し込むと黄色の領域 (100% まで) に入る。'
           '1 フレームの動き [m] × 感度。小さいほど入りやすい (0〜0.2)。', lo=0.0, hi=0.2, step=0.002),
@@ -2928,6 +2945,18 @@ class PanelTab(wx.Panel):
         v.Add(self.pnl_cruise, 0, wx.EXPAND | wx.ALL, 2)
         self.lbl_cruise = _gray(wx.StaticText(p, label='toggle = トリガーの二度引きが要る。on / off / center = トリガー 1 回で実行。'))
         v.Add(self.lbl_cruise, 0, wx.LEFT, 130)
+        # 0.1.7: VIEW のダブルクリック (項目の "double")
+        self.pnl_dbl, self.ch_dbl = self._mk_row(
+            p, 'ダブルクリック', lambda q: wx.Choice(q, choices=['(既定: vJoy ボタン {})'.format(VIEW_DOUBLE_BUTTON_DEFAULT),
+                                                              'vJoy ボタン', 'キーボード', '使わない']))
+        v.Add(self.pnl_dbl, 0, wx.EXPAND | wx.ALL, 2)
+        self.pnl_dbl_val, self.txt_dbl = self._mk_row(p, '  番号 / キー', lambda q: wx.TextCtrl(q, size=(160, -1)))
+        v.Add(self.pnl_dbl_val, 0, wx.EXPAND | wx.ALL, 2)
+        self.lbl_dbl = _gray(wx.StaticText(
+            p, label='VIEW を二度引き (スティックで実行する項目は二度倒し) したときに押すもの。ボタンは 1〜128 の番号 1 つ、\n'
+                     'キーは名前 (カンマで同時押し)。押している間は VIEW を止め、RX / RY は中央。'))
+        v.Add(self.lbl_dbl, 0, wx.LEFT, 130)
+        self._dbl_unknown = False
 
         self.row_exec, self.ch_exec = self._mk_row(p, '実行 (exec)', lambda q: wx.Choice(q, choices=['(既定: tilt)', 'tilt', 'trigger']))
         self.row_hold, self.ch_hold = self._mk_row(p, '押しっぱなし (hold)', lambda q: wx.Choice(q, choices=['(既定)', 'true', 'false']))
@@ -2952,6 +2981,8 @@ class PanelTab(wx.Panel):
         self.txt_buttons.Bind(wx.EVT_TEXT, self.on_form)
         self.txt_keys.Bind(wx.EVT_TEXT, self.on_form)
         self.ch_action.Bind(wx.EVT_CHOICE, self.on_form)
+        self.ch_dbl.Bind(wx.EVT_CHOICE, self.on_form)       # 0.1.7
+        self.txt_dbl.Bind(wx.EVT_TEXT, self.on_form)
         for c in (self.ch_exec, self.ch_hold, self.ch_blocka, self.ch_latch, self.ch_hud):
             c.Bind(wx.EVT_CHOICE, self.on_form)
         return p
@@ -3211,6 +3242,11 @@ class PanelTab(wx.Panel):
         self.pnl_brake.Show(show_cmd and cmd == 'brake')
         self.pnl_cruise.Show(show_cmd and cmd == 'cruise')
         self.lbl_cruise.Show(show_cmd and cmd == 'cruise')
+        is_view = show_cmd and cmd == 'view'                # 0.1.7: VIEW のダブルクリック
+        self.pnl_dbl.Show(is_view)
+        self.pnl_dbl_val.Show(is_view)
+        self.lbl_dbl.Show(is_view)
+        self._load_double(item.get('double', _NO_DOUBLE) if has else _NO_DOUBLE)
         if isinstance(args.get('buttons'), list):
             self.txt_buttons.ChangeValue(','.join(str(b) for b in args['buttons']))
         elif 'button' in args:
@@ -3392,7 +3428,53 @@ class PanelTab(wx.Panel):
             item['hud'] = HUD_MARKS[i - 1]
         if kind == KIND_ITEM:
             self._write_args(item)
+            self._write_double(item)                        # 0.1.7
         self.model_changed(rebuild=False)
+
+    def _load_double(self, d):
+        """(0.1.7) 項目の double をダブルクリックの欄に出す。知らない形なら (既定) を見せて、保存のときに書き換えない。"""
+        self._dbl_unknown = False
+        sel, text = 0, ''
+        if d is _NO_DOUBLE:
+            pass
+        elif d is None or d is False:
+            sel = 3
+        elif isinstance(d, dict) and d.get('command') == 'vjoy_button' and isinstance((d.get('args') or {}).get('button'), int):
+            sel, text = 1, str(d['args']['button'])
+        elif isinstance(d, dict) and d.get('command') == 'key' and key_args_names(d.get('args') or {}):
+            sel, text = 2, ','.join(key_args_names(d['args']))
+        else:
+            self._dbl_unknown = True
+        self.ch_dbl.SetSelection(sel)
+        self.txt_dbl.ChangeValue(text)
+
+    def _write_double(self, item):
+        """(0.1.7) ダブルクリックの欄を項目の double に書く。命令が view でなければ double を消す。"""
+        if item.get('command') != 'view':
+            item.pop('double', None)
+            return
+        if self._dbl_unknown:
+            return                                          # 手で書いた知らない形は残す
+        i = self.ch_dbl.GetSelection()
+        raw = self.txt_dbl.GetValue().replace('、', ',').replace(' ', '')
+        if i <= 0:
+            item.pop('double', None)
+        elif i == 3:
+            item['double'] = None
+        elif i == 1:
+            if raw.isdigit() and 1 <= int(raw) <= 128:
+                item['double'] = collections.OrderedDict([('command', 'vjoy_button'),
+                                                          ('args', collections.OrderedDict([('button', int(raw))]))])
+            else:
+                self.frame.set_status('ダブルクリックのボタン番号は 1〜128 の整数 1 つです (今の入力は保存に入れていません)')
+        else:
+            names = [k.upper() for k in raw.split(',') if k]
+            bad = [k for k in names if not is_key_name(k)]
+            if not names or bad:
+                self.frame.set_status('ダブルクリックのキーの名前を書いてください: {} (今の入力は保存に入れていません)'.format(', '.join(bad) or '空'))
+            else:
+                args = collections.OrderedDict([('key', names[0])] if len(names) == 1 else [('keys', names)])
+                item['double'] = collections.OrderedDict([('command', 'key'), ('args', args)])
 
     def _write_args(self, item):
         cmd = item.get('command')

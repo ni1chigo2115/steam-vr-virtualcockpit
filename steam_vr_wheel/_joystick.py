@@ -201,6 +201,12 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
         "double": null で使わない (0.1.47 と同じ)。
     (2) 'cruise.double_click_sec' を 'panel.double_click_sec' に改名 (クルーズのダブルクリックと VIEW で同じ値を使う)。
         古い名前もそのまま読む (ログに 1 行出す)。
+  0.1.49: 出力ランプ (2026-11-29)。
+    (1) 'stick.ramp_min_x/y' と 'stick.ramp_max_x/y' (ロールとピッチ)。Steam の入力の設定の「出力ランプ」の最小値 / 最大値にならう
+        (ユーザーが見せた AC8 の設定の記事)。最小値 = 中央からこの量までの倒しは 0 (ドリフト対策)、最大値 = この量まで倒すと出力が端になる
+        (倒す距離を短くする)。間はまっすぐ。かける順: デッドゾーン → 出力ランプ → アンチデッドゾーン。既定 0 / 1 = かけない。
+        コンフィグの STICK ▸ DEADZONE ▸ RAMP ▸ RMIN ROLL / RMIN PITCH / RMAX ROLL / RMAX PITCH。
+    (2) デッドゾーン・出力ランプ・アンチデッドゾーンは、どれも軸ごとに別々にかける (ロールの値はピッチの倒し方によらない)。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -304,7 +310,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.48'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.49'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -7601,6 +7607,13 @@ STICK_ADZ_BUFFER = 0.02                    # [CONFIG] (0.1.45) これより小�
 STICK_DEADZONE_X = 0.0                     # [CONFIG] (0.1.47) 操縦桿の左右 (ロール、vJoy X)。0〜0.5。'stick.deadzone_x'
 STICK_DEADZONE_Y = 0.0                     # [CONFIG] (0.1.47) 操縦桿の前後 (ピッチ、vJoy Y)。'stick.deadzone_y'
 STICK_DEADZONE_Z = 0.0                     # [CONFIG] (0.1.47) 操縦桿のひねり (ヨー、vJoy Z)。'stick.deadzone_z'
+# (0.1.49) 出力ランプ: Steam の入力の設定の「出力ランプ」の最小値 / 最大値にならう (ロールとピッチだけ。ユーザーの指示 2026-11-29)。
+#   最小値 = 中央からこの量までの倒しは 0 (ドリフト対策。記事のおすすめは 3〜8%)。最大値 = この量まで倒すと出力が端 (倒す距離を短くする)。
+#   間はまっすぐ引き伸ばす。デッドゾーンのあと、アンチデッドゾーンの前にかける。軸ごとに別々 (他の軸の倒し方によらない)。
+STICK_RAMP_MIN_X = 0.0                     # [CONFIG] (0.1.49) ロール (vJoy X) の出力ランプの最小値 0〜0.5。'stick.ramp_min_x'
+STICK_RAMP_MIN_Y = 0.0                     # [CONFIG] (0.1.49) ピッチ (vJoy Y) の出力ランプの最小値 0〜0.5。'stick.ramp_min_y'
+STICK_RAMP_MAX_X = 1.0                     # [CONFIG] (0.1.49) ロールの出力ランプの最大値 0.5〜1 (1 = 端まで倒して端)。'stick.ramp_max_x'
+STICK_RAMP_MAX_Y = 1.0                     # [CONFIG] (0.1.49) ピッチの出力ランプの最大値 0.5〜1。'stick.ramp_max_y'
 
 
 def deadzone_centered(v, dz):
@@ -7612,6 +7625,18 @@ def deadzone_centered(v, dz):
     if a <= dz:
         return 0.5
     a = min(1.0, (a - dz) / max(1e-6, 1.0 - dz))
+    return 0.5 + (a if d > 0 else -a) / 2.0
+
+
+def ramp_centered(v, lo, hi):
+    """(0.1.49) 中央 0.5 の軸 (0〜1) に出力ランプをかける。中央から lo 以内は 0.5、hi で端、その間はまっすぐ。"""
+    if lo <= 0.0 and hi >= 1.0:
+        return v
+    d = (float(v) - 0.5) * 2.0
+    a = abs(d)
+    if a <= lo:
+        return 0.5
+    a = min(1.0, (a - lo) / max(1e-6, hi - lo))
     return 0.5 + (a if d > 0 else -a) / 2.0
 
 
@@ -7683,6 +7708,10 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('stick.deadzone_x', 'STICK_DEADZONE_X', 'float', 0.0, 0.5, None),              # 0.1.47
     ('stick.deadzone_y', 'STICK_DEADZONE_Y', 'float', 0.0, 0.5, None),
     ('stick.deadzone_z', 'STICK_DEADZONE_Z', 'float', 0.0, 0.5, None),
+    ('stick.ramp_min_x', 'STICK_RAMP_MIN_X', 'float', 0.0, 0.5, None),              # 0.1.49
+    ('stick.ramp_min_y', 'STICK_RAMP_MIN_Y', 'float', 0.0, 0.5, None),
+    ('stick.ramp_max_x', 'STICK_RAMP_MAX_X', 'float', 0.5, 1.0, None),
+    ('stick.ramp_max_y', 'STICK_RAMP_MAX_Y', 'float', 0.5, 1.0, None),
     ('throttle.accel_threshold', 'THROTTLE_ACCEL_THRESHOLD', 'float', 0.0, 0.2, None),   # 0.1.47: 黄色の領域に入る押し込みの速さ
     ('throttle.rxry_output', 'THROTTLE_RXRY_OUTPUT', 'bool', None, None, None),          # 0.1.47: VIEW
     ('view.ref', 'VIEW_REF', 'choice', None, None, VIEW_REFS),
@@ -8108,6 +8137,10 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'stick.deadzone_x': (0.01, 0.05, 0.0, 0.5, 'pct'),          # 0.1.47
     'stick.deadzone_y': (0.01, 0.05, 0.0, 0.5, 'pct'),
     'stick.deadzone_z': (0.01, 0.05, 0.0, 0.5, 'pct'),
+    'stick.ramp_min_x': (0.01, 0.05, 0.0, 0.5, 'pct'),          # 0.1.49
+    'stick.ramp_min_y': (0.01, 0.05, 0.0, 0.5, 'pct'),
+    'stick.ramp_max_x': (0.01, 0.05, 0.5, 1.0, 'pct'),
+    'stick.ramp_max_y': (0.01, 0.05, 0.5, 1.0, 'pct'),
     'throttle.accel_threshold': (0.002, 0.01, 0.0, 0.2, 'num3'),   # 0.1.47
     'brake.max': (0.05, 0.20, 0.0, 1.0, 'pct'),
     'brake.curve': (0.1, 0.5, 0.2, 5.0, 'num'),
@@ -8117,7 +8150,9 @@ CONFIG_LABELS = {'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.met
                  'brake.curve': 'BRAKE CURVE', 'brake.smooth_sec': 'BRAKE SMOOTH', 'cruise.adjust': 'CRUISE ADJ',
                  'stick.anti_deadzone_x': 'ADZ ROLL', 'stick.anti_deadzone_y': 'ADZ PITCH', 'stick.anti_deadzone_z': 'ADZ YAW',
                  'throttle.anti_deadzone': 'ADZ THR', 'stick.adz_buffer': 'ADZ BUFFER', 'debug.keys': 'KEYS',
-                 'stick.deadzone_x': 'DZ ROLL', 'stick.deadzone_y': 'DZ PITCH', 'stick.deadzone_z': 'DZ YAW', 'throttle.accel_threshold': 'THR PUSH', 'view.ref': 'VIEW REF'}
+                 'stick.deadzone_x': 'DZ ROLL', 'stick.deadzone_y': 'DZ PITCH', 'stick.deadzone_z': 'DZ YAW', 'throttle.accel_threshold': 'THR PUSH', 'view.ref': 'VIEW REF',
+                 'stick.ramp_min_x': 'RMIN ROLL', 'stick.ramp_min_y': 'RMIN PITCH',   # 0.1.49
+                 'stick.ramp_max_x': 'RMAX ROLL', 'stick.ramp_max_y': 'RMAX PITCH'}
 
 
 def config_value_text(key, v):
@@ -8164,6 +8199,13 @@ def config_menu_folders(profiles, has_prev):
             '2': {'label': 'DZ ROLL', 'cfg': 'stick.deadzone_x'},
             '3': {'label': 'DZ PITCH', 'cfg': 'stick.deadzone_y'},
             '4': {'label': 'DZ YAW', 'cfg': 'stick.deadzone_z'},
+            '5': {'label': 'RAMP', 'folder': 'ramp'},                        # 0.1.49
+        },
+        'ramp': {                                       # 0.1.49: 出力ランプ (ロールとピッチ)
+            '2': {'label': 'RMIN ROLL', 'cfg': 'stick.ramp_min_x'},
+            '3': {'label': 'RMIN PITCH', 'cfg': 'stick.ramp_min_y'},
+            '4': {'label': 'RMAX ROLL', 'cfg': 'stick.ramp_max_x'},
+            '5': {'label': 'RMAX PITCH', 'cfg': 'stick.ramp_max_y'},
         },
         'throttle': {
             '2': {'label': 'THR MODE', 'cfg': 'throttle.mode'},
@@ -9289,7 +9331,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
 
     def _adz_axes(self, x, y, z):
         """(0.1.45) 操縦桿の 3 軸にアンチデッドゾーンをかける (DriveAssist の設定。無ければそのまま)。
-        (0.1.47) その前にデッドゾーン (stick.deadzone_x/y/z) をかける。"""
+        (0.1.47) その前にデッドゾーン (stick.deadzone_x/y/z) をかける。(0.1.49) デッドゾーンのあとに出力ランプ (stick.ramp_*)。
+        どれも軸ごとに別々 (他の軸の倒し方によらない)。"""
         a = getattr(self, 'assist', None)
         if a is None:
             return x, y, z
@@ -9297,6 +9340,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         x = deadzone_centered(x, c['stick.deadzone_x'])
         y = deadzone_centered(y, c['stick.deadzone_y'])
         z = deadzone_centered(z, c['stick.deadzone_z'])
+        x = ramp_centered(x, c['stick.ramp_min_x'], c['stick.ramp_max_x'])   # 0.1.49: 出力ランプ (ロールとピッチ)
+        y = ramp_centered(y, c['stick.ramp_min_y'], c['stick.ramp_max_y'])
         buf = c['stick.adz_buffer']
         return (anti_deadzone_centered(x, c['stick.anti_deadzone_x'], buf),
                 anti_deadzone_centered(y, c['stick.anti_deadzone_y'], buf),
