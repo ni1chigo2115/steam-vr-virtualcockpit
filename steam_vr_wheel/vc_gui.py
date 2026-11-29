@@ -27,6 +27,10 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.6 の足したもの (_joystick.py v0.1.48 の形に合わせた)
+  - 設定 cruise.double_click_sec を panel.double_click_sec に改名 (クルーズと VIEW のダブルクリックで使う)。
+  - パネルの項目のキー double (VIEW のダブルクリックで押すもの) を、知らないキーとして警告しない。フォームの欄はまだ無い (JSON に書く)。
+
 ■ 0.1.5 の足したもの (_joystick.py v0.1.47 の形に合わせた)
   - プロファイルの欄 (選び・再読込・保存) を、どのタブでも窓の上に出す。選ぶと、動いているコクピットにも profile_load を送る
     (SWITCH_COCKPIT_ON_CHOOSE)。起動したときは、動いているコクピットのプロファイルを開く (--profile を書いたときはそちら)。
@@ -78,7 +82,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.5'
+VC_GUI_VERSION = '0.1.6'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -102,7 +106,7 @@ NEW_ITEM_LABEL = 'NEW'                  # [CONFIG] スロットを足したと�
 
 PANEL_SLOT_MAX = 8                      # 1 つの階層に置けるスロットの数 (_joystick.py の PANEL_SLOTS)
 PANEL_BACK_SLOT = '1'                   # 下の階層で「戻る」に予約されている番号
-ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud']
+ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud', 'double']   # 0.1.6: double (VIEW のダブルクリック)
 TOP_KEY_ORDER = ['format', 'format_version', 'profile', 'settings', 'input', 'panels']
 PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view']   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
 # 0.1.5: 命令 'key' に書けるキーの名前 (_joystick.py の KEY_SCANCODES と同じ。'sc:0x1E' の形も書ける)
@@ -308,8 +312,9 @@ SETTING_SPECS = [
     _spec('brake.axis', 'ブレーキの軸', 'choice', 'HID_USAGE_SL1', 'method が axis のとき、ブレーキを出す vJoy の軸。', choices=VJOY_AXES),
     _spec('brake.button', 'ブレーキのボタン', 'int', 28, 'method が button のとき、押す vJoy のボタン番号 (1〜128)。', lo=1, hi=128, step=1),
     _spec('brake.button_on', 'ボタンを押す量', 'float', 0.5, 'ボタンを押すブレーキ量 (0〜1)。', lo=0.0, hi=1.0, step=0.05),
-    _spec('cruise.double_click_sec', 'クルーズ: 二度引きの間隔', 'float', 0.40,
-          'トリガーを 2 回引く間隔がこの秒数以内なら、クルーズの入り切り (0.1〜1.5)。', lo=0.1, hi=1.5, step=0.05),
+    _spec('panel.double_click_sec', 'パネル: 二度引きの間隔', 'float', 0.40,
+          'トリガーを 2 回引く間隔がこの秒数以内なら、ダブルクリック。クルーズの入り切りと VIEW のボタン (0.1〜1.5)。旧 cruise.double_click_sec。',
+          lo=0.1, hi=1.5, step=0.05),
     _spec('cruise.double_tilt_sec', 'クルーズ: 二度倒しの間隔', 'float', 0.60,
           'CRUISE の方向にスティックを 2 回倒す間隔がこの秒数以内なら、通常 / 中央クルーズの切り替え (0.1〜1.5)。', lo=0.1, hi=1.5, step=0.05),
     _spec('cruise.exit_on_move', 'クルーズ: 動かして終える', 'floatnull', None,

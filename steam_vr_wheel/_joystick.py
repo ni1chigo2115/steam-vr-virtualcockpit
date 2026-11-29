@@ -192,6 +192,15 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     (6) 前回最後に使ったプロファイルを起動時に読む ('profile.last'、INPUT_PROFILE_CONTINUE_LAST)。
     (7) パネルの見た目: 丸い線を消し (PANEL_RINGS)、境目の斜線の両端を削る (PANEL_DIVIDER_TRIM)。選んでいる扇形は暗い緑。
         背景の形を 'panel.bg_shape' = circle (既定) / square / none で選ぶ。
+  0.1.48: VIEW の項目のダブルクリック (2026-11-29)。
+    (1) VIEW (命令 'view') の項目を panel.double_click_sec 以内に 2 回実行すると (トリガーで実行する項目なら半押しを 2 回、
+        スティックで実行する項目なら 2 回倒す)、VIEW を止めて項目の "double" を押す (既定 = vJoy ボタン VIEW_DOUBLE_BUTTON = 10)。
+        押している間 (半押し / 倒したまま) は押し続け (長押しできる)、その間 RX / RY は中央。1 回目はいつもの VIEW。
+        理由 (ユーザー): VIEW の機能を作る前は、VIEW のパネルにゲームの視点変更のボタンを割り振っていた。それが無いと、
+        ゲーム側で不意に視点が変わったときに戻せない。"double": {"command": "key", "args": {"key": "V"}} でキーにもできる。
+        "double": null で使わない (0.1.47 と同じ)。
+    (2) 'cruise.double_click_sec' を 'panel.double_click_sec' に改名 (クルーズのダブルクリックと VIEW で同じ値を使う)。
+        古い名前もそのまま読む (ログに 1 行出す)。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -295,7 +304,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.47'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.48'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -7001,7 +7010,7 @@ class InputLayer(object):
         for due, cmd, name, args, hold, mark in list(getattr(self, '_panel_releases', [])):
             try:
                 getattr(self, '_cmd_' + cmd)(name, False, args)
-                what = ('キーボード ' + '+'.join(key_args_names(args))) if cmd == 'key' else 'VIEW' if cmd == 'view' else 'vJoy ボタン {}'.format(args.get('button'))   # 0.1.47
+                what = self._panel_what(cmd, args)   # 0.1.48: 3 か所の同じ書き方をまとめた
                 print("[Panel] {}: {} を離す (コンフィグへ)".format(name.replace('panel.', '', 1).replace('.', ' ', 1), what))
             except Exception as e:
                 print("[Panel] Warning: {} を離せません: {}".format(name, e))
@@ -7192,6 +7201,63 @@ class InputLayer(object):
                 return True
         return False
 
+    @staticmethod
+    def _panel_what(cmd, args):
+        """(0.1.48) [Panel] の行に出す「何を押す / 離すか」の短い文。"""
+        if cmd == 'key':
+            return 'キーボード ' + '+'.join(key_args_names(args))
+        if cmd == 'view':
+            return 'VIEW'
+        if cmd == 'view_center':
+            return 'RX / RY の中央固定'
+        return 'vJoy ボタン {}'.format(args.get('button'))
+
+    def _view_double_click(self, side, slot, row, name, how):
+        """(0.1.48) VIEW の項目のダブルクリック。項目の実行 (トリガーなら半押し、スティックで実行する項目なら倒し) の 2 回目が
+        1 回目から panel.double_click_sec 以内なら、VIEW を止めて項目の "double" (既定 = vJoy ボタン VIEW_DOUBLE_BUTTON) を押す。
+        実行した操作を続けている間 (半押し / 倒したまま) は押し続ける (長押しできる)。その間 RX / RY は中央 (_cmd_view_center)。
+        ダブルクリックでないとき (1 回目) は None を返す (呼び出し元がいつもの VIEW を実行する)。
+        理由: VIEW の機能の前は、この項目でゲームの視点変更のボタンを出していた (ユーザー 2026-11-29)。"""
+        dbl = row.get('double', {'command': 'vjoy_button', 'args': {'button': VIEW_DOUBLE_BUTTON}})
+        if dbl is None or dbl is False:
+            return None                                  # "double": null / false = 使わない (0.1.47 と同じ)
+        if not hasattr(self, '_view_last_press'):
+            self._view_last_press = {}
+        now = time.time()
+        assist = getattr(self.owner, 'assist', None)
+        sec = assist.cfg['panel.double_click_sec'] if assist is not None else PANEL_DOUBLE_CLICK_SEC
+        last = self._view_last_press.get(name)
+        if last is None or now - last > sec:
+            self._view_last_press[name] = now            # 1 回目: 時刻を覚えて、いつもの VIEW
+            return None
+        self._view_last_press.pop(name, None)            # 3 回目はまた 1 回目として数える
+        dcmd = dbl.get('command') if isinstance(dbl, dict) else None
+        dargs = dict(dbl.get('args') or {}) if isinstance(dbl, dict) else {}
+        if dcmd not in ('vjoy_button', 'key') or (dcmd == 'vjoy_button' and not isinstance(dargs.get('button'), int)):
+            print("[Panel] Warning: {} の {} の double は {{\"command\": \"vjoy_button\", \"args\": {{\"button\": 10}}}} "
+                  "か command 'key' の形で書いてください ({!r})。いつもの VIEW にします".format(side, slot, dbl))
+            return None
+        keep = []
+        for e in self._panel_releases:                   # 1 回目の VIEW がまだ続いていれば止める
+            if e[1] == 'view' and e[2] == name:
+                self._cmd_view(name, False, e[3])
+            else:
+                keep.append(e)
+        self._panel_releases = keep
+        dname = name + '.double'
+        try:
+            getattr(self, '_cmd_' + dcmd)(dname, True, dargs)
+        except Exception as e:
+            print("[Panel] Warning: {} の {} のダブルクリックを実行できません: {}".format(side, slot, e))
+            return 'ダブルクリック: 出せなかった'
+        self._cmd_view_center(dname, True, {})
+        hold = (how, side, slot)                         # PANEL_ITEM_HOLD によらず長押しできる
+        due = now + PANEL_PRESS_SEC
+        self._panel_releases.append((due, dcmd, dname, dargs, hold, None))
+        self._panel_releases.append((due, 'view_center', dname, {}, hold, None))
+        until = 'トリガーを戻すまで' if how == 'trigger' else 'スティックを戻すまで'
+        return 'ダブルクリック: VIEW を止めて {} を押す ({}。その間 RX / RY は中央)'.format(self._panel_what(dcmd, dargs), until)
+
     def _panel_item_press(self, side, slot, row, how='trigger'):
         """(0.1.34) 項目の 'command' と 'args' (割り当てと同じ書き方) を呼ぶ。押して、PANEL_PRESS_SEC 後に離す。
         (0.1.41) 押しっぱなし (PANEL_ITEM_HOLD か項目の "hold") なら、実行した操作が続いている間は離さない:
@@ -7230,6 +7296,10 @@ class InputLayer(object):
         if not hasattr(self, '_hud_mark_held'):
             self._hud_mark_held = {}
             self._hud_mark_until = {}
+        if cmd == 'view':
+            text = self._view_double_click(side, slot, row, name, how)   # 0.1.48: 2 回目ならボタン
+            if text is not None:
+                return text
         mark = row.get('hud')
         if mark is not None and mark not in PANEL_ITEM_HUD_MARKS:
             print("[Panel] Warning: 項目の hud は {} のどれか ({} の {}: {!r})。印は出しません".format(
@@ -7283,7 +7353,7 @@ class InputLayer(object):
                 continue
             try:
                 getattr(self, '_cmd_' + cmd)(name, False, args)
-                what = ('キーボード ' + '+'.join(key_args_names(args))) if cmd == 'key' else 'VIEW' if cmd == 'view' else 'vJoy ボタン {}'.format(args.get('button'))   # 0.1.47
+                what = self._panel_what(cmd, args)   # 0.1.48: 3 か所の同じ書き方をまとめた
                 print("[Panel] {}: {} を離す".format(name.replace('panel.', '', 1).replace('.', ' ', 1), what))   # 0.1.42
             except Exception as e:
                 print("[Panel] Warning: {} を離せません: {}".format(name, e))
@@ -7389,6 +7459,17 @@ class InputLayer(object):
         if was != bool(holders):
             print("[View] 頭の向きを RX / RY に{}".format('出します' if holders else '出すのをやめました'))
 
+    def _cmd_view_center(self, name, value, args):
+        """(0.1.48) 内部用 (割り当てやパネルの command には書けない)。True の間、vJoy の RX / RY を中央 (0.5) にする
+        (Joystick._view_rxry が読む)。VIEW のダブルクリックでボタンを押している間に使う。"""
+        holders = getattr(self.owner, '_view_center_holders', None)
+        if holders is None:
+            holders = self.owner._view_center_holders = set()
+        if value:
+            holders.add(name)
+        else:
+            holders.discard(name)
+
     def _cmd_panel_execute(self, name, value, args):
         """(0.1.33) 命令 'panel_execute': 入力が成り立ったとき、args['panel'] のパネルで選んでいる項目を実行する。
         トリガー待ちの項目 (左は全部、右は exec が 'trigger') だけ。それ以外を選んでいるときは何もしない
@@ -7472,7 +7553,7 @@ class InputLayer(object):
 #       'axis' = brake.axis の軸に出す (その軸の元の割り当ては外す) / 'button' = 量が brake.button_on 以上で brake.button を押す
 #       (離すのはその 8 割未満。ばたつき防止)。B モードでは方式によらず SL1 に出す。
 #   - クルーズ: "command": "cruise"、"args": {"action": ...}
-#       'toggle' (既定) 選んだだけでは何もしない。トリガーのダブルクリック (cruise.double_click_sec 以内に 2 回半押し) で入る / 切る (Q13)。
+#       'toggle' (既定) 選んだだけでは何もしない。トリガーのダブルクリック (panel.double_click_sec 以内に 2 回半押し。0.1.47 までは cruise.double_click_sec) で入る / 切る (Q13)。
 #                その項目へスティックを 2 回倒す (cruise.double_tilt_sec 以内) と、標準とセンターを切り替える。選ぶために倒した 1 回目も数える。
 #       'on' / 'off' / 'center'  1 回のトリガーで入る / 切る / 標準とセンターを切り替える (確かめ用。メニューにも使える)。
 #     入ったとき: 標準 = そのときのスロットルの値を保つ / センター = 50% (HUD は CRUISE C)。CRUISE_MODE_Power が数値ならその値。
@@ -7501,7 +7582,8 @@ BRAKE_FULL = 0.95                          # [CONFIG] (0.1.42) ブレーキが�
 BRAKE_AXIS = 'HID_USAGE_SL1'               # [CONFIG] (0.1.42) 'axis' のときの軸 (BRAKE_AXES のどれか)。'brake.axis'
 BRAKE_BUTTON = 28                          # [CONFIG] (0.1.42) 'button' のときの vJoy ボタン (仮の番号)。'brake.button'
 BRAKE_BUTTON_ON = 0.5                      # [CONFIG] (0.1.42) 'button' のとき、ボタンを押すブレーキの量 (0〜1)。'brake.button_on'
-CRUISE_DOUBLE_CLICK_SEC = 0.40             # [CONFIG] (0.1.42) トリガーの 2 回の半押しの間がこれ以内ならダブルクリック [秒]。'cruise.double_click_sec'
+PANEL_DOUBLE_CLICK_SEC = 0.40              # [CONFIG] (0.1.42) トリガーの 2 回の半押しの間がこれ以内ならダブルクリック [秒]。クルーズと VIEW (0.1.48) で使う。
+                                           #   'panel.double_click_sec' (0.1.48 で cruise.double_click_sec から改名。古い名前も読む)
 CRUISE_DOUBLE_TILT_SEC = 0.60              # [CONFIG] (0.1.42) スティックの 2 回の倒しの間がこれ以内なら、標準 / センターを切り替える [秒]。'cruise.double_tilt_sec'
 CRUISE_EXIT_ON_MOVE = None                 # [CONFIG] (0.1.42) None = ダブルクリックだけで切れる。数値 (0〜1) = つかんだスロットルをこれ以上動かしたら切れる。'cruise.exit_on_move'
 # (0.1.45) アンチデッドゾーン: ゲーム側に変えられないデッドゾーン (AC7・AC8 は約 20%) があるとき、出力を 0 から始めずこの値から始めて打ち消す。
@@ -7568,6 +7650,8 @@ VIEW_RANGE_PITCH_DEG = 60.0                # [CONFIG] (0.1.47) 頭を上下に�
 VIEW_DEADZONE_DEG = 3.0                    # [CONFIG] (0.1.47) この角度までの向きは 0 (中央) にする。'view.deadzone_deg'
 VIEW_INVERT_X = False                      # [CONFIG] (0.1.47) True = 右を向くと RX が小さくなる。'view.invert_x'
 VIEW_INVERT_Y = False                      # [CONFIG] (0.1.47) True = 上を向くと RY が小さくなる (既定は上で大きくなる)。'view.invert_y'
+VIEW_DOUBLE_BUTTON = 10                    # [CONFIG] (0.1.48) VIEW の項目をダブルクリックしたときに押す vJoy ボタン (項目に "double" が無いとき)。
+                                           #   10 = Xbox パッドの右スティック押し込みを DirectInput にしたときの番号 (ユーザー)。
 CRUISE_ADJUST = 'temporary'                # [CONFIG] (0.1.43) クルーズ中にスロットルをつかんで動かしたとき: 'temporary' = つかんでいる間だけレバーの値
                                            #   (離すとクルーズの値に戻る) / 'set' = 離したところを新しいクルーズの値にする / 'locked' = 動かしても変わらない。'cruise.adjust'
 THROTTLE_MODES = ('A', 'B')
@@ -7587,7 +7671,7 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('brake.axis', 'BRAKE_AXIS', 'choice', None, None, BRAKE_AXES),
     ('brake.button', 'BRAKE_BUTTON', 'int', 1, 128, None),
     ('brake.button_on', 'BRAKE_BUTTON_ON', 'float', 0.0, 1.0, None),
-    ('cruise.double_click_sec', 'CRUISE_DOUBLE_CLICK_SEC', 'float', 0.1, 1.5, None),
+    ('panel.double_click_sec', 'PANEL_DOUBLE_CLICK_SEC', 'float', 0.1, 1.5, None),     # 0.1.48: 改名 (旧 cruise.double_click_sec)
     ('cruise.double_tilt_sec', 'CRUISE_DOUBLE_TILT_SEC', 'float', 0.1, 1.5, None),
     ('cruise.exit_on_move', 'CRUISE_EXIT_ON_MOVE', 'float_or_none', 0.0, 1.0, None),
     ('cruise.adjust', 'CRUISE_ADJUST', 'choice', None, None, CRUISE_ADJUSTS),
@@ -7649,6 +7733,10 @@ class DriveAssist(object):
 
     def __init__(self, settings=None):
         settings = settings or {}
+        if 'cruise.double_click_sec' in settings and 'panel.double_click_sec' not in settings:   # 0.1.48: 改名した。古いプロファイルも読む
+            settings = dict(settings)
+            settings['panel.double_click_sec'] = settings['cruise.double_click_sec']
+            print("[Assist] 'cruise.double_click_sec' は 'panel.double_click_sec' に名前が変わりました。今の値をそのまま使います (プロファイルの名前を直すと、この行は出なくなる)")
         self.cfg = {}
         for key, cname, kind, lo, hi, choices in DRIVE_ASSIST_SETTINGS:
             self.cfg[key] = _assist_setting(settings, key, globals()[cname], kind, lo, hi, choices)
@@ -7699,7 +7787,7 @@ class DriveAssist(object):
             thr = 'A (RZ)'
         return "[Assist] スロットル {}、ブレーキ {} (最大 {:.0f}%、曲がり {:.1f}、なめらか {:.2f} 秒、{:.2f}〜{:.2f})、クルーズ {} (ダブルクリック {:.2f} 秒)".format(
             thr, self._method_text(c), c['brake.max'] * 100, c['brake.curve'], c['brake.smooth_sec'], c['brake.start'], c['brake.full'],
-            '使う' if CRUISE_MODE_ENABLED else '使わない', c['cruise.double_click_sec'])
+            '使う' if CRUISE_MODE_ENABLED else '使わない', c['panel.double_click_sec'])
 
     def _method_text(self, cfg):
         if self.cfg['throttle.mode'] == 'B':
@@ -7778,7 +7866,7 @@ class DriveAssist(object):
             return 'vJoy へは出さない (CRUISE_MODE_ENABLED = False)'
         if action == 'toggle':
             last = self._last_click
-            if last is None or now - last > self.cfg['cruise.double_click_sec']:
+            if last is None or now - last > self.cfg['panel.double_click_sec']:
                 self._last_click = now
                 return 'もう一度すぐ引くとクルーズを{} (まだ vJoy へは出さない)'.format('切る' if self.cruise_on else '入れる')
             self._last_click = None
@@ -9141,6 +9229,9 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             rx, ry = thr_x, thr_y
         else:
             rx, ry = 0.5, 0.5
+        if getattr(self, '_view_center_holders', None):
+            self._view_last = None
+            return 0.5, 0.5                              # 0.1.48: VIEW のダブルクリックのボタンを押している間は中央
         if not getattr(self, '_view_holders', None):
             self._view_last = None
             return rx, ry
