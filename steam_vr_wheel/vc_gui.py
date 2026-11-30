@@ -27,6 +27,10 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.10 の足したもの (_joystick.py v0.1.52 の形に合わせた)
+  - 設定: throttle.sensitivity (スロットルの感度)、cruise.travel_cut / cruise.travel_cut_center (クルーズ中の稼働距離を何 % 短くするか)、
+    panel.bg_alpha (パネルの背景の濃さ)、panel.tilt_deg (傾き)、panel.side_offset_m / panel.below_gap_m (置き場所)。
+
 ■ 0.1.9 の足したもの (_joystick.py v0.1.51 の形に合わせた)
   - 設定: view.double (button / key / off)、view.double_button (vJoy ボタン)、view.double_key (キー)。
     VIEW のダブルクリックで押すもの。パネルの項目の「ダブルクリック」の欄 (double) を書いた項目は、そちらが優先。
@@ -94,7 +98,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.9'
+VC_GUI_VERSION = '0.1.10'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -336,6 +340,11 @@ SETTING_SPECS = [
     _spec('cruise.adjust', 'クルーズ: つかんだとき', 'choice', 'temporary',
           'temporary = つかんでいる間だけレバーの値 (離すと戻る)。set = 離したところを新しいクルーズの値にする。locked = 変わらない。',
           choices=['temporary', 'set', 'locked']),
+    _spec('cruise.travel_cut', 'クルーズ: 稼働距離を短く (%)', 'float', 0.0,
+          'クルーズ中にスロットルをつかんだとき、0〜100% に動かす手の距離を何 % 短くするか (0〜90)。50 = 半分の距離。'
+          '感度は throttle.sensitivity ÷ (1 − 割合) になる。', lo=0.0, hi=90.0, step=5.0),
+    _spec('cruise.travel_cut_center', 'C クルーズ: 稼働距離を短く (%)', 'float', 0.0,
+          'C クルーズ (センター) のときの同じもの (0〜90)。', lo=0.0, hi=90.0, step=5.0),
     _spec('stick.anti_deadzone_x', 'アンチデッドゾーン: 左右 (ロール)', 'float', 0.0,
           '操縦桿の左右 (ロール)。0 から動き始めた瞬間に、出力をこの値から始める (ゲーム側のデッドゾーンを打ち消す。0.20 ≒ Steam の 6500)。',
           lo=0.0, hi=0.5, step=0.01),
@@ -374,6 +383,8 @@ SETTING_SPECS = [
           'この角度 [度] まで傾けると出力が端になる。小さいほど敏感 (10〜120)。', lo=10.0, hi=120.0, step=1.0),
     _spec('stick.max_angle_z', '角度の範囲: ひねり (ヨー)', 'float', 60.0,
           'この角度 [度] までひねると出力が端になる。ヨーが敏感なら大きくする (10〜120)。', lo=10.0, hi=120.0, step=1.0),
+    _spec('throttle.sensitivity', 'スロットル: 感度', 'float', 1.4,
+          '手の前後の動き × この値でレバーが動く。大きいほど短い距離で 0〜100% (既定 1.4 ≒ 21 cm。0.3〜5)。', lo=0.3, hi=5.0, step=0.1),
     _spec('throttle.accel_threshold', 'スロットル: 黄色に入る押し込み', 'float', 0.018,
           '約 80% の所で止まったレバーを、この速さ以上で押し込むと黄色の領域 (100% まで) に入る。'
           '1 フレームの動き [m] × 感度。小さいほど入りやすい (0〜0.2)。', lo=0.0, hi=0.2, step=0.002),
@@ -415,6 +426,14 @@ SETTING_SPECS = [
           choices=['analog', 'steamvr']),
     _spec('panel.bg_shape', 'パネル: 背景の形', 'choice', 'circle',
           'パネルの後ろの薄黒い背景。circle = 丸 (既定)、square = 四角、none = 出さない。', choices=['circle', 'square', 'none']),
+    _spec('panel.bg_alpha', 'パネル: 背景の濃さ', 'float', 0.43,
+          '0 = 透明、1 = 透けない (既定 0.43)。景色が明るくて読みにくいときは大きくする。', lo=0.0, hi=1.0, step=0.05),
+    _spec('panel.tilt_deg', 'パネル: 傾き (度)', 'float', 0.0,
+          'プラスで上の端が奥へ倒れる (斜面を見上げる形)。パネルの中心を軸に回す (-30〜80)。', lo=-30.0, hi=80.0, step=1.0),
+    _spec('panel.side_offset_m', 'パネル: 左右の離れ (m)', 'float', 0.10,
+          'HUD の中心から左右のパネルの中心までの横の距離 [m] (0〜0.5)。', lo=0.0, hi=0.5, step=0.005),
+    _spec('panel.below_gap_m', 'パネル: HUD からの下がり (m)', 'float', 0.02,
+          'HUD の窓の下の端とパネルの上の端の間 [m] (-0.3〜0.5。マイナスで HUD に重なる)。', lo=-0.3, hi=0.5, step=0.005),
     _spec('panel.glyph_side', 'パネル: 印を出す側', 'choice', 'left',
           'パネルのラベルの横に、割り当てたボタンのパッドの印を自動で出す位置。off = 出さない。', choices=GLYPH_SIDES),
     _spec('panel.glyph_map', 'パネル: ボタン番号と印の対応', 'glyphmap', GLYPH_MAP_DEFAULT,

@@ -213,6 +213,15 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
   0.1.51: VIEW のダブルクリックで押すものをプロファイルの設定にも (2026-11-29、ユーザーの案。VC コンソールの項目の欄が見えなかったため)。
     'view.double' = button (既定) / key / off、'view.double_button' (vJoy ボタン、既定 10)、'view.double_key' (KEY_SCANCODES の名前、既定 V)。
     パネルの項目に "double" を書いたときは、そちらが優先 (その項目だけ変える)。
+  0.1.52: 分割の前の追加 (2026-12-01、ユーザーの指示)。
+    (1) パネルの背景の濃さ 'panel.bg_alpha' (0〜1、既定 0.43 = 0.1.51 までと同じ。1 = 透けない)。背景の形 'panel.bg_shape' もコンフィグから。
+    (2) パネルの傾き 'panel.tilt_deg' (度、既定 0。プラスで上の端が奥へ倒れる = 斜面を見上げる形。パネルの中心を軸に回す)、
+        左右のパネルの中心と HUD の中心の横の距離 'panel.side_offset_m' と、HUD の窓の下の端とパネルの上の端の間 'panel.below_gap_m' [m]。
+    (3) スロットルの感度 'throttle.sensitivity' (0.1.51 までは Throttle の中の 1.4 で固定)。
+        クルーズ中につかんだときの稼働距離を何 % 短くするか 'cruise.travel_cut' (標準) / 'cruise.travel_cut_center' (C クルーズ)
+        (0〜90、既定 0)。感度 = throttle.sensitivity ÷ (1 − 割合)。感度が変わるときはつかみ直しにして、出力を跳ばさない。
+    (4) コンフィグのメニューを整理した: THROTTLE ▸ BRAKE / CRUISE、POSITION ▸ HUD / PANEL、STICK ▸ ADZ / DEADZONE / RAMP / ANGLE
+        (docs/コンフィグモード.md の表)。ADZ THR は THROTTLE へ。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -316,7 +325,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.51'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.52'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -3933,9 +3942,14 @@ class HudPlateOverlay(object):
             fc, k = self._far_geom()
             self._place_one(self._h_far, fc, self.plate_w * self.mpp * k)
 
-    def _place_one(self, handle, center, width):
+    def _place_one(self, handle, center, width, tilt_deg=0.0):
+        """(0.1.52) tilt_deg = 横の軸まわりの傾き [度]。プラスで上の端が奥 (-Z) へ倒れる (パネル用。HUD は 0 のまま)。"""
         m = openvr.HmdMatrix34_t()
-        m.m[0][0] = m.m[1][1] = m.m[2][2] = 1.0
+        a = -math.radians(float(tilt_deg or 0.0))
+        m.m[0][0] = 1.0
+        m.m[1][1] = m.m[2][2] = math.cos(a)
+        m.m[1][2] = -math.sin(a)
+        m.m[2][1] = math.sin(a)
         m.m[0][3], m.m[1][3], m.m[2][3] = center
         self.vroverlay.setOverlayWidthInMeters(handle, width)
         self._fn_transform(handle, openvr.TrackingUniverseSeated, openvr.byref(m))
@@ -5365,12 +5379,12 @@ class HudPlateOverlay(object):
     # パネルの絵は主スレッドが PIL で描き、panel_request で渡す。描画スレッド (GL の文脈を持つ側) が次の描画のときに
     # GL のテクスチャに上げ、HUD と同じ setOverlayTexture で渡す。届いたときだけ上げる (毎フレームは何もしない)。
     # 0.1.36 の SetOverlayRaw は途中から error 23 (RequestFailed) を返し続けたので、HUD と同じ仕組みにそろえた。
-    def panel_request(self, side, img, pos=None, width_m=None):
-        """主スレッドから: パネルの絵 (PIL の RGBA) を渡す。img = None で隠す。"""
+    def panel_request(self, side, img, pos=None, width_m=None, tilt_deg=0.0):
+        """主スレッドから: パネルの絵 (PIL の RGBA) を渡す。img = None で隠す。(0.1.52) tilt_deg = 傾き [度]。"""
         with self._lock:
             if getattr(self, '_panel_req', None) is None:
                 self._panel_req = {}
-            self._panel_req[side] = (img, pos, width_m)
+            self._panel_req[side] = (img, pos, width_m, tilt_deg)
 
     def _panel_flush(self):
         """描画スレッドで: 届いたパネルの絵を GL のテクスチャに上げて渡す。テクスチャの大きさはパネルごとに同じ。"""
@@ -5382,7 +5396,7 @@ class HudPlateOverlay(object):
             req.clear()
         if getattr(self, '_panels', None) is None:
             self._panels = {}
-        for side, (img, pos, width_m) in items:
+        for side, (img, pos, width_m, tilt_deg) in items:
             p = self._panels.get(side)
             try:
                 if img is None:
@@ -5405,9 +5419,9 @@ class HudPlateOverlay(object):
                     self._set_sort_order(h, int(HUD_OVERLAY_SORT_ORDER) + 2)
                 if img.size != p['size']:
                     img = img.resize(p['size'])
-                if pos is not None and (pos, width_m) != p['place']:
-                    self._place_one(p['h'], pos, width_m)
-                    p['place'] = (pos, width_m)
+                if pos is not None and (pos, width_m, tilt_deg) != p['place']:
+                    self._place_one(p['h'], pos, width_m, tilt_deg)
+                    p['place'] = (pos, width_m, tilt_deg)
                 self._gfx.upload(p['tex'], img, 0, 0, p['size'][1])
                 err = self._gfx.submit(self._fn_texture, p['h'], p['ts'])
                 if err:
@@ -5872,6 +5886,14 @@ class Throttle():
             return 0
         val = self.throttle_z / self.size
         return max(0.0, min(1.0, val))
+
+    def set_sensitivity(self, s):
+        """(0.1.52) 感度を変える。変わったら、つかんでいる手の今の位置から測り直す (感度が変わった瞬間に出力が跳ばないように)。"""
+        s = float(s)
+        if s != self.throttle_sensitivity:
+            self.throttle_sensitivity = s
+            self.throttle_relative_zeroed = False
+            self._last_delta = 0.0
 
     def grabbed(self):
         self.throttle_grabbed = True
@@ -7696,6 +7718,11 @@ VIEW_DOUBLE_BUTTON = 10                    # [CONFIG] (0.1.48) VIEW の項目を
 VIEW_DOUBLE = 'button'                     # [CONFIG] (0.1.51) ダブルクリックで押すもの: 'button' = VIEW_DOUBLE_BUTTON / 'key' = VIEW_DOUBLE_KEY / 'off' = 使わない。'view.double'
 VIEW_DOUBLE_KEY = 'V'                      # [CONFIG] (0.1.51) 'key' のときのキー (KEY_SCANCODES の名前)。'view.double_key'
 VIEW_DOUBLES = ('button', 'key', 'off')
+THROTTLE_SENSITIVITY = 1.4                 # [CONFIG] (0.1.52) スロットルの感度 (手の動き × これ)。大きいほど短い距離で 0〜100%。'throttle.sensitivity'
+CRUISE_TRAVEL_CUT = 0.0                    # [CONFIG] (0.1.52) クルーズ中につかんだとき、稼働距離を何 % 短くするか (0〜90)。'cruise.travel_cut'
+CRUISE_TRAVEL_CUT_CENTER = 0.0             # [CONFIG] (0.1.52) C クルーズ (センター) のときの同じもの。'cruise.travel_cut_center'
+PANEL_BG_ALPHA = 0.43                      # [CONFIG] (0.1.52) パネルの背景の濃さ 0 (透明)〜1 (透けない)。0.43 ≒ 0.1.51 までの 110 / 255。'panel.bg_alpha'
+PANEL_TILT_DEG = 0.0                       # [CONFIG] (0.1.52) パネルの傾き [度]。プラスで上の端が奥へ倒れる (斜面を見上げる形)。'panel.tilt_deg'
 CRUISE_ADJUST = 'temporary'                # [CONFIG] (0.1.43) クルーズ中にスロットルをつかんで動かしたとき: 'temporary' = つかんでいる間だけレバーの値
                                            #   (離すとクルーズの値に戻る) / 'set' = 離したところを新しいクルーズの値にする / 'locked' = 動かしても変わらない。'cruise.adjust'
 THROTTLE_MODES = ('A', 'B')
@@ -7743,6 +7770,14 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('view.invert_x', 'VIEW_INVERT_X', 'bool', None, None, None),
     ('view.invert_y', 'VIEW_INVERT_Y', 'bool', None, None, None),
     ('view.double', 'VIEW_DOUBLE', 'choice', None, None, VIEW_DOUBLES),                # 0.1.51
+    ('throttle.sensitivity', 'THROTTLE_SENSITIVITY', 'float', 0.3, 5.0, None),          # 0.1.52
+    ('cruise.travel_cut', 'CRUISE_TRAVEL_CUT', 'float', 0.0, 90.0, None),
+    ('cruise.travel_cut_center', 'CRUISE_TRAVEL_CUT_CENTER', 'float', 0.0, 90.0, None),
+    ('panel.bg_alpha', 'PANEL_BG_ALPHA', 'float', 0.0, 1.0, None),
+    ('panel.bg_shape', 'PANEL_BG_SHAPE', 'choice', None, None, ('circle', 'square', 'none')),
+    ('panel.tilt_deg', 'PANEL_TILT_DEG', 'float', -30.0, 80.0, None),
+    ('panel.side_offset_m', 'PANEL_SIDE_OFFSET_M', 'float', 0.0, 0.5, None),
+    ('panel.below_gap_m', 'PANEL_BELOW_HUD_GAP_M', 'float', -0.3, 0.5, None),
     ('view.double_button', 'VIEW_DOUBLE_BUTTON', 'int', 1, 128, None),
     ('view.double_key', 'VIEW_DOUBLE_KEY', 'choice', None, None, tuple(sorted(KEY_SCANCODES.keys()))),
 ]
@@ -8152,6 +8187,7 @@ CONFIG_CHOICES = {
     'cruise.adjust': list(CRUISE_ADJUSTS),
     'debug.keys': [False, True],
     'view.ref': list(VIEW_REFS),       # 0.1.47
+    'panel.bg_shape': ['circle', 'square', 'none'],   # 0.1.52
 }
 CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限, 見せ方)
     'stick.anti_deadzone_x': (0.01, 0.05, 0.0, 0.5, 'pct'),
@@ -8167,6 +8203,13 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'stick.ramp_max_x': (0.01, 0.05, 0.5, 1.0, 'pct'),
     'stick.ramp_max_y': (0.01, 0.05, 0.5, 1.0, 'pct'),
     'stick.max_angle_x': (1.0, 5.0, 10.0, 120.0, 'deg'),        # 0.1.50
+    'throttle.sensitivity': (0.1, 0.5, 0.3, 5.0, 'num'),         # 0.1.52
+    'cruise.travel_cut': (5.0, 20.0, 0.0, 90.0, 'pctn'),
+    'cruise.travel_cut_center': (5.0, 20.0, 0.0, 90.0, 'pctn'),
+    'panel.bg_alpha': (0.05, 0.20, 0.0, 1.0, 'pct'),
+    'panel.tilt_deg': (5.0, 15.0, -30.0, 80.0, 'deg'),
+    'panel.side_offset_m': (0.005, 0.02, 0.0, 0.5, 'cm'),
+    'panel.below_gap_m': (0.005, 0.02, -0.3, 0.5, 'cm'),
     'stick.max_angle_y': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'stick.max_angle_z': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'throttle.accel_threshold': (0.002, 0.01, 0.0, 0.2, 'num3'),   # 0.1.47
@@ -8181,7 +8224,10 @@ CONFIG_LABELS = {'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.met
                  'stick.deadzone_x': 'DZ ROLL', 'stick.deadzone_y': 'DZ PITCH', 'stick.deadzone_z': 'DZ YAW', 'throttle.accel_threshold': 'THR PUSH', 'view.ref': 'VIEW REF',
                  'stick.ramp_min_x': 'RMIN ROLL', 'stick.ramp_min_y': 'RMIN PITCH',   # 0.1.49
                  'stick.ramp_max_x': 'RMAX ROLL', 'stick.ramp_max_y': 'RMAX PITCH',
-                 'stick.max_angle_x': 'ANG ROLL', 'stick.max_angle_y': 'ANG PITCH', 'stick.max_angle_z': 'ANG YAW'}   # 0.1.50
+                 'stick.max_angle_x': 'ANG ROLL', 'stick.max_angle_y': 'ANG PITCH', 'stick.max_angle_z': 'ANG YAW',   # 0.1.50
+                 'throttle.sensitivity': 'THR SENS', 'cruise.travel_cut': 'CRUISE CUT', 'cruise.travel_cut_center': 'C CRUISE CUT',   # 0.1.52
+                 'panel.bg_alpha': 'PNL ALPHA', 'panel.bg_shape': 'PNL SHAPE', 'panel.tilt_deg': 'PNL TILT',
+                 'panel.side_offset_m': 'PNL SIDE', 'panel.below_gap_m': 'PNL GAP'}
 
 
 def config_value_text(key, v):
@@ -8199,6 +8245,10 @@ def config_value_text(key, v):
             return '{:.2f}S'.format(float(v))
         if spec[4] == 'deg':
             return '{:.0f} DEG'.format(float(v))           # 0.1.50
+        if spec[4] == 'pctn':
+            return '{:.0f}%'.format(float(v))              # 0.1.52: 値そのものが %
+        if spec[4] == 'cm':
+            return '{:.1f} CM'.format(float(v) * 100)      # 0.1.52: 値は m
         if spec[4] == 'num3':
             return '{:.3f}'.format(float(v))
         return '{:.1f}'.format(float(v))
@@ -8218,47 +8268,72 @@ def config_menu_folders(profiles, has_prev):
             '7': {'label': 'STICK', 'folder': 'stick'},
             '8': {'label': 'DEBUG', 'folder': 'debug'},
         },
-        'stick': {                                      # 0.1.45: アンチデッドゾーン
+        # (0.1.52) メニューを整理した (ユーザー 2026-12-01: 階層を深くして、合う設定をフォルダにまとめる)。下の階層の 1 = 戻る。
+        'stick': {
+            '2': {'label': 'ADZ', 'folder': 'adz'},                              # 0.1.45
+            '3': {'label': 'DEADZONE', 'folder': 'deadzone'},                    # 0.1.47
+            '4': {'label': 'RAMP', 'folder': 'ramp'},                            # 0.1.49
+            '5': {'label': 'ANGLE', 'folder': 'angle'},                          # 0.1.50
+        },
+        'adz': {                                        # アンチデッドゾーン (ゲーム側のデッドゾーンを打ち消す)
             '2': {'label': 'ADZ ROLL', 'cfg': 'stick.anti_deadzone_x'},
             '3': {'label': 'ADZ PITCH', 'cfg': 'stick.anti_deadzone_y'},
             '4': {'label': 'ADZ YAW', 'cfg': 'stick.anti_deadzone_z'},
-            '5': {'label': 'ADZ THR', 'cfg': 'throttle.anti_deadzone'},
-            '6': {'label': 'ADZ BUFFER', 'cfg': 'stick.adz_buffer'},
-            '7': {'label': 'DEADZONE', 'folder': 'deadzone'},                # 0.1.47
+            '5': {'label': 'ADZ BUFFER', 'cfg': 'stick.adz_buffer'},
         },
-        'deadzone': {                                   # 0.1.47: デッドゾーン (中央付近を 0 にする)
+        'deadzone': {                                   # デッドゾーン (中央付近を 0 にする)
             '2': {'label': 'DZ ROLL', 'cfg': 'stick.deadzone_x'},
             '3': {'label': 'DZ PITCH', 'cfg': 'stick.deadzone_y'},
             '4': {'label': 'DZ YAW', 'cfg': 'stick.deadzone_z'},
-            '5': {'label': 'RAMP', 'folder': 'ramp'},                        # 0.1.49
-            '6': {'label': 'ANGLE', 'folder': 'angle'},                      # 0.1.50
         },
-        'angle': {                                      # 0.1.50: 角度の範囲 (この角度で出力が端)
-            '2': {'label': 'ANG ROLL', 'cfg': 'stick.max_angle_x'},
-            '3': {'label': 'ANG PITCH', 'cfg': 'stick.max_angle_y'},
-            '4': {'label': 'ANG YAW', 'cfg': 'stick.max_angle_z'},
-        },
-        'ramp': {                                       # 0.1.49: 出力ランプ (ロールとピッチ)
+        'ramp': {                                       # 出力ランプ (ロールとピッチ)
             '2': {'label': 'RMIN ROLL', 'cfg': 'stick.ramp_min_x'},
             '3': {'label': 'RMIN PITCH', 'cfg': 'stick.ramp_min_y'},
             '4': {'label': 'RMAX ROLL', 'cfg': 'stick.ramp_max_x'},
             '5': {'label': 'RMAX PITCH', 'cfg': 'stick.ramp_max_y'},
         },
+        'angle': {                                      # 角度の範囲 (この角度で出力が端)
+            '2': {'label': 'ANG ROLL', 'cfg': 'stick.max_angle_x'},
+            '3': {'label': 'ANG PITCH', 'cfg': 'stick.max_angle_y'},
+            '4': {'label': 'ANG YAW', 'cfg': 'stick.max_angle_z'},
+        },
         'throttle': {
             '2': {'label': 'THR MODE', 'cfg': 'throttle.mode'},
-            '3': {'label': 'BRAKE TYPE', 'cfg': 'brake.method'},
-            '4': {'label': 'BRAKE MAX', 'cfg': 'brake.max'},
-            '5': {'label': 'BRAKE CURVE', 'cfg': 'brake.curve'},
-            '6': {'label': 'BRAKE SMOOTH', 'cfg': 'brake.smooth_sec'},
-            '7': {'label': 'CRUISE ADJ', 'cfg': 'cruise.adjust'},
+            '3': {'label': 'THR SENS', 'cfg': 'throttle.sensitivity'},           # 0.1.52
+            '4': {'label': 'BRAKE', 'folder': 'brake'},
+            '5': {'label': 'CRUISE', 'folder': 'cruise'},
+            '6': {'label': 'ADZ THR', 'cfg': 'throttle.anti_deadzone'},          # 0.1.52: STICK から移した
+            '7': {'label': 'THR PUSH', 'cfg': 'throttle.accel_threshold'},
+        },
+        'brake': {
+            '2': {'label': 'BRAKE TYPE', 'cfg': 'brake.method'},
+            '3': {'label': 'BRAKE MAX', 'cfg': 'brake.max'},
+            '4': {'label': 'BRAKE CURVE', 'cfg': 'brake.curve'},
+            '5': {'label': 'BRAKE SMOOTH', 'cfg': 'brake.smooth_sec'},
+        },
+        'cruise': {
+            '2': {'label': 'CRUISE ADJ', 'cfg': 'cruise.adjust'},
+            '3': {'label': 'CRUISE CUT', 'cfg': 'cruise.travel_cut'},            # 0.1.52
+            '4': {'label': 'C CRUISE CUT', 'cfg': 'cruise.travel_cut_center'},
         },
         'position': {
             '2': {'label': 'RECENTER', 'act': 'cmd', 'cmd': 'hud_recenter'},
-            '3': {'label': 'HUD UP', 'act': 'cmd', 'cmd': 'hud_center_up'},
-            '4': {'label': 'HUD DOWN', 'act': 'cmd', 'cmd': 'hud_center_down'},
-            '5': {'label': 'HUD CENTER', 'act': 'cmd', 'cmd': 'hud_center_toggle'},
-            '6': {'label': 'VIEW REF', 'cfg': 'view.ref'},                         # 0.1.47
-            '7': {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset'},  # 0.1.47: 保存した HUD の位置を消す
+            '3': {'label': 'HUD', 'folder': 'hudpos'},
+            '4': {'label': 'PANEL', 'folder': 'panelpos'},                       # 0.1.52
+            '5': {'label': 'VIEW REF', 'cfg': 'view.ref'},                       # 0.1.47
+        },
+        'hudpos': {
+            '2': {'label': 'HUD UP', 'act': 'cmd', 'cmd': 'hud_center_up'},
+            '3': {'label': 'HUD DOWN', 'act': 'cmd', 'cmd': 'hud_center_down'},
+            '4': {'label': 'HUD CENTER', 'act': 'cmd', 'cmd': 'hud_center_toggle'},
+            '5': {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset'},  # 0.1.47: 保存した HUD の位置を消す
+        },
+        'panelpos': {                                   # 0.1.52: パネルの置き場所と見た目
+            '2': {'label': 'PNL TILT', 'cfg': 'panel.tilt_deg'},
+            '3': {'label': 'PNL SIDE', 'cfg': 'panel.side_offset_m'},
+            '4': {'label': 'PNL GAP', 'cfg': 'panel.below_gap_m'},
+            '5': {'label': 'PNL ALPHA', 'cfg': 'panel.bg_alpha'},
+            '6': {'label': 'PNL SHAPE', 'cfg': 'panel.bg_shape'},
         },
         'log': {
             '2': {'label': 'LOG SIZE', 'act': 'cmd', 'cmd': 'hud_log_cycle'},
@@ -8399,7 +8474,9 @@ class ConfigMode(object):
             kind = CONFIG_NUMBERS[key][4]
             fmt = ((lambda d: '{:+.0f}%'.format(d * 100)) if kind == 'pct' else
                    (lambda d: '{:+.1f}%'.format(d * 100)) if kind == 'pct1' else
-                   (lambda d: '{:+.3f}'.format(d)) if kind == 'num3' else (lambda d: '{:+.2f}'.format(d)))
+                   (lambda d: '{:+.3f}'.format(d)) if kind == 'num3' else
+                   (lambda d: '{:+.0f}'.format(d)) if kind in ('deg', 'pctn') else              # 0.1.52
+                   (lambda d: '{:+.1f}CM'.format(d * 100)) if kind == 'cm' else (lambda d: '{:+.2f}'.format(d)))
             items = {'1': {'label': fmt(small), 'step': small}, '2': {'label': fmt(-small), 'step': -small},
                      '3': {'label': fmt(big), 'step': big}, '4': {'label': fmt(-big), 'step': -big},
                      '5': {'label': 'DEFAULT', 'reset': True}, '6': {'label': 'UNDO', 'undo': True}}
@@ -8731,9 +8808,10 @@ def panel_bg_shape(settings):
     return v if v in PANEL_BG_SHAPES else PANEL_BG_SHAPE
 
 
-def draw_panel_image(ps, fonts, size=None, bg_shape=None):
+def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None):
     """(0.1.36) PanelState の今の階層を、ラジアルのパネルの絵 (PIL の RGBA) にする。
-    (0.1.47) bg_shape = 'circle' / 'square' / 'none' (None = PANEL_BG_SHAPE)。"""
+    (0.1.47) bg_shape = 'circle' / 'square' / 'none' (None = PANEL_BG_SHAPE)。
+    (0.1.52) bg_alpha = 背景の濃さ 0〜1 (None = PANEL_BG の 4 つ目の値)。"""
     S = int(size or PANEL_TEX_PX)
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -8745,10 +8823,13 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None):
     n = ps.slot_count()
     w = 360.0 / n
     shape = bg_shape or PANEL_BG_SHAPE
-    if PANEL_BG is not None and shape == 'square':
-        d.rectangle([c - R, c - R, c + R, c + R], fill=PANEL_BG)
-    elif PANEL_BG is not None and shape != 'none':
-        d.ellipse([c - R, c - R, c + R, c + R], fill=PANEL_BG)
+    bg = PANEL_BG
+    if bg is not None and bg_alpha is not None:
+        bg = tuple(bg[:3]) + (int(round(255 * max(0.0, min(1.0, float(bg_alpha))))),)   # 0.1.52
+    if bg is not None and shape == 'square':
+        d.rectangle([c - R, c - R, c + R, c + R], fill=bg)
+    elif bg is not None and shape != 'none':
+        d.ellipse([c - R, c - R, c + R, c + R], fill=bg)
     if ps.selected is not None and int(ps.selected) <= n:
         i = int(ps.selected) - 1
         a0, a1 = i * w - w / 2.0, i * w + w / 2.0
@@ -9125,6 +9206,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             if ev[0] == 'lever_to':
                 self._throttle_lever_to(ev[1])
         self.throttle_z.cruise_active = a.cruise_on
+        sens = a.cfg['throttle.sensitivity']               # 0.1.52: クルーズ中は稼働距離を短くできる (標準 / C で別々)
+        if a.cruise_on:
+            cut = a.cfg['cruise.travel_cut_center'] if a.cruise_center else a.cfg['cruise.travel_cut']
+            sens = sens / max(0.1, 1.0 - float(cut) / 100.0)
+        self.throttle_z.set_sensitivity(sens)
         self.throttle_z.accel_threshold = a.cfg['throttle.accel_threshold']   # 0.1.47
         self.cruise_center = a.cruise_center
         out = a.throttle_outputs(self.throttle_z.x)
@@ -9882,8 +9968,9 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return tuple(PANEL_OVERLAY_POS[side])
         cx, cy, cz = self.hud.plate_center()
         bottom = cy - self.hud.plate_h * self.hud.mpp / 2.0
-        y = bottom - float(PANEL_BELOW_HUD_GAP_M) - float(PANEL_OVERLAY_WIDTH_M) / 2.0
-        dx = float(PANEL_SIDE_OFFSET_M)
+        c = self.assist.cfg if getattr(self, 'assist', None) is not None else {}    # 0.1.52: プロファイル / コンフィグで変えられる
+        y = bottom - float(c.get('panel.below_gap_m', PANEL_BELOW_HUD_GAP_M)) - float(PANEL_OVERLAY_WIDTH_M) / 2.0
+        dx = float(c.get('panel.side_offset_m', PANEL_SIDE_OFFSET_M))
         return (cx - dx if side == 'left_game' else cx + dx, y, cz)
 
     def _panel_draw_frame(self):
@@ -9907,11 +9994,15 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 continue
             try:
                 pos = self._panel_pos(side)
-                shape = panel_bg_shape(self.inputs.settings if self.inputs is not None else None)   # 0.1.47
-                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape)
+                c = self.assist.cfg if getattr(self, 'assist', None) is not None else {}   # 0.1.52: コンフィグでも変わるので assist.cfg から
+                shape = panel_bg_shape(c)                                                   # 0.1.47
+                alpha = float(c.get('panel.bg_alpha', PANEL_BG_ALPHA))
+                tilt = float(c.get('panel.tilt_deg', PANEL_TILT_DEG))
+                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt)
                 if sig == self._panel_sent.get(side):
                     continue
-                self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape), pos, PANEL_OVERLAY_WIDTH_M)
+                self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha), pos,
+                                       PANEL_OVERLAY_WIDTH_M, tilt)
                 self._panel_sent[side] = sig
             except Exception as e:
                 print("[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e))
