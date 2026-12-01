@@ -325,7 +325,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.52'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.53'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -6674,6 +6674,15 @@ def build_panel_states(profile):
 
 PANEL_STICK_DEADZONE = 0.60  # [CONFIG] (0.1.30) 倒した量 (0〜1) がこれ以上になったら選ぶ (それ未満では選びを変えない。選んだ項目は残る)
 PANEL_STICK_RELEASE = 0.45   # [CONFIG] (0.1.35) 一度倒したあと、これ未満に戻るまでは倒したままとみなす (01 の Q19、VirtualDPad と同じ)
+PANEL_TILT_EXEC = 'centre'   # [CONFIG] (0.1.53) 右パネルの「倒して実行する項目」の決め方 (連絡箱 #154/006)。
+                             #   'centre' = 0.1.52 まで (中央から倒した瞬間と、倒したまま隣の項目へ滑ったときに実行。PANEL_STICK_RELEASE 未満まで戻すと次を実行できる)
+                             #   'threshold' = 倒し量が PANEL_TILT_EXEC_MIN を越えた瞬間に実行。PANEL_TILT_EXEC_MIN - PANEL_TILT_REARM_MARGIN を下回ったら
+                             #   再装填 (中央まで戻さなくてよい。決定 B、ユーザー 2026-12-01)
+PANEL_TILT_EXEC_MIN = 0.80   # [CONFIG] (0.1.53) 'threshold': 実行の閾値 T (倒し量 0〜1)
+PANEL_TILT_REARM_MARGIN = 0.05   # [CONFIG] (0.1.53) 'threshold': T からこれだけ戻したら再装填する幅 (T ちょうどで揺れて実行が連発しないため)。
+                                 #   大きくしすぎない: 戻しが大きいと、押し直すときに角度がずれて隣の項目を選ぶ (ユーザーの体験、#154/006)
+PANEL_TILT_SLIDE_EXEC = False    # [CONFIG] (0.1.53) 'threshold': True = T を越えたまま隣の項目へ滑り込んでも実行する / False = しない
+                                 #   (一度 T - 幅 を下回ってから越えた項目だけ実行)。決定 B とは別の選択肢 (#154/006)
 PANEL_PRESS_SEC = 0.10       # [CONFIG] (0.1.34) パネルの項目でボタンを出すとき、押している時間 [秒] (0.1.41: 押しっぱなしのときは、これが最短の時間)
 PANEL_ITEM_HOLD = True       # [CONFIG] (0.1.41) True = 実行した操作 (トリガーの半押し / スティックを倒したまま) を続けている間、項目のボタンを押したままにする。
                              #   False = 0.1.40 まで (PANEL_PRESS_SEC だけ押して離す)。項目ごとに "hold": true / false でも決められる
@@ -7135,9 +7144,35 @@ class InputLayer(object):
                     ps.latched = slot                # 0.1.43: 戻り先として覚える
             if not was_out:
                 self._panel_tilted(side, slot)       # 0.1.42: 中央から倒した瞬間 (クルーズの 2 回倒し)
-            if side == 'right_game' and not self._panel_waits_trigger(side):
+            if side == 'right_game' and PANEL_TILT_EXEC != 'threshold' and not self._panel_waits_trigger(side):
                 self._panel_run(side, 'tilt')
+        if PANEL_TILT_EXEC == 'threshold':
+            self._panel_tilt_threshold('right_game', rx, ry, right_enabled)   # 0.1.53
         self._panel_release_due()                    # 0.1.41: 中央に戻したフレームで、押しっぱなしの項目を離す
+
+    def _panel_tilt_threshold(self, side, x, y, on):
+        """(0.1.53) 右パネルの倒し実行 PANEL_TILT_EXEC = 'threshold' (決定 B、連絡箱 #154/006)。選びを決めた後に毎フレーム呼ぶ。
+        倒し量が T (PANEL_TILT_EXEC_MIN) を越えた瞬間に、選んでいる項目を実行して装填を外す。
+        T - PANEL_TILT_REARM_MARGIN を下回ったら「中心扱い」で再装填する (中央まで戻さなくてよい)。T と T - 幅 の間では何も変えない (自崩れ対策)。
+        装填が外れたまま隣の項目へ滑り込んだときは、PANEL_TILT_SLIDE_EXEC が True のときだけ実行する。"""
+        if not hasattr(self, '_panel_tilt_arm'):
+            self._panel_tilt_arm = {}                # side -> [装填済みか, 最後に実行したスロット]
+        st = self._panel_tilt_arm.setdefault(side, [True, None])
+        ps = (self.panels or {}).get(side)
+        mag = math.hypot(x, y) if on else 0.0
+        if ps is None or mag < PANEL_TILT_EXEC_MIN - PANEL_TILT_REARM_MARGIN:
+            if not st[0]:
+                print("[Panel] {}: 再装填 (倒し量 {:.2f})".format(side, mag))
+            st[0], st[1] = True, None
+            return
+        if mag < PANEL_TILT_EXEC_MIN or ps.selected is None or self._panel_waits_trigger(side):
+            return
+        if panel_slot_from_stick(x, y, ps.slot_count(), 0.0) != ps.selected:
+            return                                   # スティックの向きの項目が選べない (NONE など): 実行しない
+        if not st[0] and not (PANEL_TILT_SLIDE_EXEC and ps.selected != st[1]):
+            return
+        st[0], st[1] = False, ps.selected
+        self._panel_run(side, 'tilt')
 
     def _panel_latches(self, ps):
         """(0.1.43) 今選んでいる項目は、スティックを戻しても残るか (項目の "latch"、無ければパネルの "latch"、既定 true)。"""
@@ -8115,7 +8150,9 @@ CONFIG_TILT_CONFIRM_SEC = 0.25             # [CONFIG] (0.1.43) CONFIG_EXEC = 'ho
 CONFIG_EXEC = 'flick'                      # [CONFIG] (0.1.45) コンフィグのパネルの実行: 'flick' = 倒しきって素早く中央に戻したとき (VRChat の
                                            #   アクションメニュー風。倒したままでは何も起きない) / 'hold' = 倒したまま CONFIG_TILT_CONFIRM_SEC (0.1.44 まで)。
                                            #   どちらでも、左トリガーの半押しで左の選んでいる項目を実行できる
-CONFIG_FLICK_MIN = 0.85                    # [CONFIG] (0.1.45) 'flick': 倒しきったとみなす倒し量
+CONFIG_FLICK_MIN = 0.80                    # [CONFIG] (0.1.45) 'flick': 倒しきったとみなす倒し量 (0.1.53: 0.85 → 0.80、ユーザー案「80% を行き戻り」)
+CONFIG_FLICK_BACK = 0.75                   # [CONFIG] (0.1.53) 'flick': 倒しきった後、これ未満に戻したら実行 (0.1.52 までは PANEL_STICK_RELEASE 未満 = 中央まで)。
+                                           #   戻しを小さくして、押し直すときに角度がずれて隣を選ぶのを防ぐ (#154/006)。実行したら、もう一度倒しきるまで実行しない
 CONFIG_FLICK_RETURN_SEC = 0.25             # [CONFIG] (0.1.45) 'flick': 倒しきった所から中央 (PANEL_STICK_RELEASE 未満) までをこの時間以内に戻したら実行
 CONFIG_HOLD_AXES = True                    # [CONFIG] (0.1.43) コンフィグ中、操縦桿とスロットルの軸を入ったときの値のままにする (False = 動かせる)
 RIGHT_PANEL_BLOCKED_BY_LEFT = True         # [CONFIG] (0.1.43) 左スティックを倒している間は右パネルを動かさない (01 の 3.4。出入りの操作と右パネルの 1 番がぶつからないように)
@@ -8617,7 +8654,7 @@ class ConfigMode(object):
             return
         # 左右: 倒して選ぶ。CONFIG_EXEC = 'flick' なら倒しきって素早く戻したとき、'hold' なら倒したまま待ったときに実行
         for hand, ps, x, y in (('left', self.left, lx, ly), ('right', self.right, rx, ry)):
-            t = self._tilt.get(hand)        # [スロット, 倒した時刻, 実行したか, 最後に倒しきっていた時刻]
+            t = self._tilt.get(hand)        # [スロット, 倒した時刻, 実行したか, 最後に倒しきっていた時刻] (0.1.53: スロット None = フォルダを移った後)
             if ps is None:
                 self._tilt[hand] = None
                 continue
@@ -8631,9 +8668,12 @@ class ConfigMode(object):
                 if hand == 'right' and ps.selected is not None:
                     ps.selected = None                  # 補助は戻すと消える
                 continue
+            if t is not None and t[0] is None:
+                continue                                # 0.1.53: フォルダを移った後は、中央に戻すまで選ばない
             if not ps.selectable(slot):
                 continue
-            full = math.hypot(x, y) >= CONFIG_FLICK_MIN
+            mag = math.hypot(x, y)
+            full = mag >= CONFIG_FLICK_MIN
             if t is None or t[0] != slot:
                 self._tilt[hand] = [slot, now, False, now if full else None]
                 if ps.selected != slot:
@@ -8643,6 +8683,15 @@ class ConfigMode(object):
                 continue
             if full:
                 t[3] = now
+            elif (CONFIG_EXEC == 'flick' and t[3] is not None and mag < CONFIG_FLICK_BACK
+                    and now - t[3] <= CONFIG_FLICK_RETURN_SEC):
+                moved = hand == 'left' and ps.slot_kind(slot) in ('folder', 'back')
+                self._exec_slot(hand, ps, slot)         # 0.1.53: 少し戻しただけで実行 (中央まで戻さなくてよい)
+                if moved:
+                    self._tilt[hand] = [None, now, True, None]
+                else:
+                    t[3] = None                         # 再装填: もう一度倒しきると、また実行できる
+                continue
             if CONFIG_EXEC != 'hold' or t[2] or now - t[1] < CONFIG_TILT_CONFIRM_SEC:
                 continue
             t[2] = True
@@ -8700,6 +8749,7 @@ PANEL_BG_SHAPES = ('circle', 'square', 'none')
 PANEL_BG_SHAPE = 'circle'                  # [CONFIG] (0.1.47) 背景 (PANEL_BG の色) の形: 'circle' = 丸 (0.1.46 まで) / 'square' = 四角 / 'none' = 出さない。
                                            #   プロファイルの 'panel.bg_shape' が優先 (VC コンソールで選べる。ユーザー 2026-11-26)
 PANEL_RINGS = False                        # [CONFIG] (0.1.47) 外と中心の丸い線を描く (0.1.46 までは描いていた)。SACC にならって消した (ユーザー 2026-11-26)
+PANEL_SELECT_OUTER = 'straight'            # [CONFIG] (0.1.53) 選んでいる扇形の外側の辺: 'straight' = 直線 (ユーザー #154/006) / 'arc' = 円弧 (0.1.52 まで)
 PANEL_DIVIDER_TRIM = 0.10                  # [CONFIG] (0.1.47) 境目の斜線の両端を、線の長さのこの割合ずつ削る (0 = 中心の円から外の円まで)
 POV_MODE_NEEDS_EXTRA_TOUCH = True          # [CONFIG] (0.1.40) 十字キーモードに入るのは「左スティックのタッチ + POV_MODE_EXTRA_TOUCH_IDS (Y) のタッチ」のときだけ。False = 0.1.39 までと同じ (スティックのタッチかアプリメニューだけで入る)
 POV_MODE_EXTRA_TOUCH_IDS = [1]             # [CONFIG] (0.1.40) 一緒に触れているボタンの番号 (openvr の EVRButtonId)。0.1.41: 1 = k_EButton_ApplicationMenu = 左 Y ボタン (実機で確かめた。7 = X)
@@ -8833,7 +8883,8 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None):
     if ps.selected is not None and int(ps.selected) <= n:
         i = int(ps.selected) - 1
         a0, a1 = i * w - w / 2.0, i * w + w / 2.0
-        d.polygon(_panel_ring(c, R, a0, a1, 24) + _panel_ring(c, r_in, a1, a0, 12), fill=PANEL_COLOR_SELECT)
+        outer = 1 if PANEL_SELECT_OUTER == 'straight' else 24       # 0.1.53: 1 = 両端の 2 点だけ (直線)
+        d.polygon(_panel_ring(c, R, a0, a1, outer) + _panel_ring(c, r_in, a1, a0, 12), fill=PANEL_COLOR_SELECT)
     if PANEL_RINGS:
         d.line(_panel_ring(c, R, 0, 360, 96), fill=PANEL_COLOR, width=lw)
         d.line(_panel_ring(c, r_in, 0, 360, 48), fill=PANEL_COLOR, width=lw)
