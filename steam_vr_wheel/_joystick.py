@@ -222,6 +222,11 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
         (0〜90、既定 0)。感度 = throttle.sensitivity ÷ (1 − 割合)。感度が変わるときはつかみ直しにして、出力を跳ばさない。
     (4) コンフィグのメニューを整理した: THROTTLE ▸ BRAKE / CRUISE、POSITION ▸ HUD / PANEL、STICK ▸ ADZ / DEADZONE / RAMP / ANGLE
         (docs/コンフィグモード.md の表)。ADZ THR は THROTTLE へ。
+  0.1.53: パネルの実行の閾値 (2026-12-02、連絡箱 #145/018 = 旧 #154/006)。右パネルの倒し実行に 'threshold' (T を越えたら実行、
+    T − 幅 を下回ったら再装填)、滑り込みでの実行は別の選択肢。コンフィグの flick は 0.80 まで倒して 0.75 未満に戻せば実行。選んだ扇形の外側を直線に。
+  0.1.54: 0.1.53 の定数を設定に (2026-12-02、ユーザーの試用から)。'panel.tilt_exec' / 'panel.tilt_exec_min' / 'panel.rearm_margin' /
+    'panel.slide_exec' / 'config.flick_min' / 'config.flick_back' (コンフィグの STICK ▸ PNL EXEC)、選んだ扇形の辺 'panel.select_shape'
+    (POSITION ▸ PANEL ▸ SEL SHAPE。'straight' は内側の辺も直線にした)。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -325,7 +330,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.53'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.54'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -6674,20 +6679,27 @@ def build_panel_states(profile):
 
 PANEL_STICK_DEADZONE = 0.60  # [CONFIG] (0.1.30) 倒した量 (0〜1) がこれ以上になったら選ぶ (それ未満では選びを変えない。選んだ項目は残る)
 PANEL_STICK_RELEASE = 0.45   # [CONFIG] (0.1.35) 一度倒したあと、これ未満に戻るまでは倒したままとみなす (01 の Q19、VirtualDPad と同じ)
-PANEL_TILT_EXEC = 'centre'   # [CONFIG] (0.1.53) 右パネルの「倒して実行する項目」の決め方 (連絡箱 #154/006)。
+PANEL_TILT_EXEC = 'centre'   # [CONFIG] (0.1.53) 右パネルの「倒して実行する項目」の決め方 (連絡箱 #154/006)。'panel.tilt_exec' (0.1.54)
                              #   'centre' = 0.1.52 まで (中央から倒した瞬間と、倒したまま隣の項目へ滑ったときに実行。PANEL_STICK_RELEASE 未満まで戻すと次を実行できる)
                              #   'threshold' = 倒し量が PANEL_TILT_EXEC_MIN を越えた瞬間に実行。PANEL_TILT_EXEC_MIN - PANEL_TILT_REARM_MARGIN を下回ったら
                              #   再装填 (中央まで戻さなくてよい。決定 B、ユーザー 2026-12-01)
-PANEL_TILT_EXEC_MIN = 0.80   # [CONFIG] (0.1.53) 'threshold': 実行の閾値 T (倒し量 0〜1)
-PANEL_TILT_REARM_MARGIN = 0.05   # [CONFIG] (0.1.53) 'threshold': T からこれだけ戻したら再装填する幅 (T ちょうどで揺れて実行が連発しないため)。
+PANEL_TILT_EXEC_MIN = 0.80   # [CONFIG] (0.1.53) 'threshold': 実行の閾値 T (倒し量 0〜1)。'panel.tilt_exec_min' (0.1.54)
+PANEL_TILT_REARM_MARGIN = 0.05   # [CONFIG] (0.1.53) 'threshold': T からこれだけ戻したら再装填する幅 (T ちょうどで揺れて実行が連発しないため)。'panel.rearm_margin'
                                  #   大きくしすぎない: 戻しが大きいと、押し直すときに角度がずれて隣の項目を選ぶ (ユーザーの体験、#154/006)
-PANEL_TILT_SLIDE_EXEC = False    # [CONFIG] (0.1.53) 'threshold': True = T を越えたまま隣の項目へ滑り込んでも実行する / False = しない
+PANEL_TILT_SLIDE_EXEC = False    # [CONFIG] (0.1.53) 'threshold': True = T を越えたまま隣の項目へ滑り込んでも実行する / False = しない。'panel.slide_exec'
                                  #   (一度 T - 幅 を下回ってから越えた項目だけ実行)。決定 B とは別の選択肢 (#154/006)
 PANEL_PRESS_SEC = 0.10       # [CONFIG] (0.1.34) パネルの項目でボタンを出すとき、押している時間 [秒] (0.1.41: 押しっぱなしのときは、これが最短の時間)
+PANEL_TILT_EXECS = ('centre', 'threshold')
 PANEL_ITEM_HOLD = True       # [CONFIG] (0.1.41) True = 実行した操作 (トリガーの半押し / スティックを倒したまま) を続けている間、項目のボタンを押したままにする。
                              #   False = 0.1.40 まで (PANEL_PRESS_SEC だけ押して離す)。項目ごとに "hold": true / false でも決められる
 PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view')   # (0.1.34) パネルの項目に書ける命令 (0.1.42: 'brake' と 'cruise' は DriveAssist。0.1.43: 'config' = コンフィグモードへ。0.1.47: 'key' = キーボード、'view' = 頭の向きを RX / RY へ)
 PANEL_ITEM_HUD_MARKS = ('mnvr', 'brake')  # (0.1.42) 項目の "hud" に書ける印 (そのボタンを押している間 'sig:<印>' が入る)
+
+
+def assist_cfg(owner, key, default):
+    """(0.1.54) owner (Joystick) の assist.cfg (プロファイルとコンフィグのメニューで変えた値) から key を読む。無ければ default。"""
+    c = getattr(getattr(owner, 'assist', None), 'cfg', None) or {}
+    return c.get(key, default)
 
 
 def panel_slot_from_stick(x, y, n, deadzone=None):
@@ -7116,6 +7128,7 @@ class InputLayer(object):
             return
         if not hasattr(self, '_panel_stick_out'):
             self._panel_stick_out = {}
+        threshold = assist_cfg(self.owner, 'panel.tilt_exec', PANEL_TILT_EXEC) == 'threshold'   # 0.1.54: プロファイル / コンフィグで変えられる
         for side, x, y, on in (('left_game', lx, ly, True), ('right_game', rx, ry, right_enabled)):
             ps = self.panels.get(side)
             if ps is None:
@@ -7144,9 +7157,9 @@ class InputLayer(object):
                     ps.latched = slot                # 0.1.43: 戻り先として覚える
             if not was_out:
                 self._panel_tilted(side, slot)       # 0.1.42: 中央から倒した瞬間 (クルーズの 2 回倒し)
-            if side == 'right_game' and PANEL_TILT_EXEC != 'threshold' and not self._panel_waits_trigger(side):
+            if side == 'right_game' and not threshold and not self._panel_waits_trigger(side):
                 self._panel_run(side, 'tilt')
-        if PANEL_TILT_EXEC == 'threshold':
+        if threshold:
             self._panel_tilt_threshold('right_game', rx, ry, right_enabled)   # 0.1.53
         self._panel_release_due()                    # 0.1.41: 中央に戻したフレームで、押しっぱなしの項目を離す
 
@@ -7160,16 +7173,19 @@ class InputLayer(object):
         st = self._panel_tilt_arm.setdefault(side, [True, None])
         ps = (self.panels or {}).get(side)
         mag = math.hypot(x, y) if on else 0.0
-        if ps is None or mag < PANEL_TILT_EXEC_MIN - PANEL_TILT_REARM_MARGIN:
+        t_min = float(assist_cfg(self.owner, 'panel.tilt_exec_min', PANEL_TILT_EXEC_MIN))     # 0.1.54
+        margin = float(assist_cfg(self.owner, 'panel.rearm_margin', PANEL_TILT_REARM_MARGIN))
+        slide = bool(assist_cfg(self.owner, 'panel.slide_exec', PANEL_TILT_SLIDE_EXEC))
+        if ps is None or mag < t_min - margin:
             if not st[0]:
                 print("[Panel] {}: 再装填 (倒し量 {:.2f})".format(side, mag))
             st[0], st[1] = True, None
             return
-        if mag < PANEL_TILT_EXEC_MIN or ps.selected is None or self._panel_waits_trigger(side):
+        if mag < t_min or ps.selected is None or self._panel_waits_trigger(side):
             return
         if panel_slot_from_stick(x, y, ps.slot_count(), 0.0) != ps.selected:
             return                                   # スティックの向きの項目が選べない (NONE など): 実行しない
-        if not st[0] and not (PANEL_TILT_SLIDE_EXEC and ps.selected != st[1]):
+        if not st[0] and not (slide and ps.selected != st[1]):
             return
         st[0], st[1] = False, ps.selected
         self._panel_run(side, 'tilt')
@@ -7815,6 +7831,13 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('panel.below_gap_m', 'PANEL_BELOW_HUD_GAP_M', 'float', -0.3, 0.5, None),
     ('view.double_button', 'VIEW_DOUBLE_BUTTON', 'int', 1, 128, None),
     ('view.double_key', 'VIEW_DOUBLE_KEY', 'choice', None, None, tuple(sorted(KEY_SCANCODES.keys()))),
+    ('panel.tilt_exec', 'PANEL_TILT_EXEC', 'choice', None, None, PANEL_TILT_EXECS),       # 0.1.54: 0.1.53 の定数を設定に
+    ('panel.tilt_exec_min', 'PANEL_TILT_EXEC_MIN', 'float', 0.5, 0.98, None),
+    ('panel.rearm_margin', 'PANEL_TILT_REARM_MARGIN', 'float', 0.0, 0.2, None),
+    ('panel.slide_exec', 'PANEL_TILT_SLIDE_EXEC', 'bool', None, None, None),
+    ('config.flick_min', 'CONFIG_FLICK_MIN', 'float', 0.5, 1.0, None),
+    ('config.flick_back', 'CONFIG_FLICK_BACK', 'float', 0.3, 0.95, None),
+    ('panel.select_shape', 'PANEL_SELECT_SHAPE', 'choice', None, None, ('straight', 'arc')),
 ]
 
 
@@ -8150,8 +8173,8 @@ CONFIG_TILT_CONFIRM_SEC = 0.25             # [CONFIG] (0.1.43) CONFIG_EXEC = 'ho
 CONFIG_EXEC = 'flick'                      # [CONFIG] (0.1.45) コンフィグのパネルの実行: 'flick' = 倒しきって素早く中央に戻したとき (VRChat の
                                            #   アクションメニュー風。倒したままでは何も起きない) / 'hold' = 倒したまま CONFIG_TILT_CONFIRM_SEC (0.1.44 まで)。
                                            #   どちらでも、左トリガーの半押しで左の選んでいる項目を実行できる
-CONFIG_FLICK_MIN = 0.80                    # [CONFIG] (0.1.45) 'flick': 倒しきったとみなす倒し量 (0.1.53: 0.85 → 0.80、ユーザー案「80% を行き戻り」)
-CONFIG_FLICK_BACK = 0.75                   # [CONFIG] (0.1.53) 'flick': 倒しきった後、これ未満に戻したら実行 (0.1.52 までは PANEL_STICK_RELEASE 未満 = 中央まで)。
+CONFIG_FLICK_MIN = 0.80                    # [CONFIG] (0.1.45) 'flick': 倒しきったとみなす倒し量 (0.1.53: 0.85 → 0.80、ユーザー案「80% を行き戻り」)。'config.flick_min' (0.1.54)
+CONFIG_FLICK_BACK = 0.75                   # [CONFIG] (0.1.53) 'flick': 倒しきった後、これ未満に戻したら実行 (0.1.52 までは PANEL_STICK_RELEASE 未満 = 中央まで)。'config.flick_back' (0.1.54)。
                                            #   戻しを小さくして、押し直すときに角度がずれて隣を選ぶのを防ぐ (#154/006)。実行したら、もう一度倒しきるまで実行しない
 CONFIG_FLICK_RETURN_SEC = 0.25             # [CONFIG] (0.1.45) 'flick': 倒しきった所から中央 (PANEL_STICK_RELEASE 未満) までをこの時間以内に戻したら実行
 CONFIG_HOLD_AXES = True                    # [CONFIG] (0.1.43) コンフィグ中、操縦桿とスロットルの軸を入ったときの値のままにする (False = 動かせる)
@@ -8225,6 +8248,9 @@ CONFIG_CHOICES = {
     'debug.keys': [False, True],
     'view.ref': list(VIEW_REFS),       # 0.1.47
     'panel.bg_shape': ['circle', 'square', 'none'],   # 0.1.52
+    'panel.tilt_exec': ['centre', 'threshold'],       # 0.1.54
+    'panel.slide_exec': [False, True],
+    'panel.select_shape': ['straight', 'arc'],
 }
 CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限, 見せ方)
     'stick.anti_deadzone_x': (0.01, 0.05, 0.0, 0.5, 'pct'),
@@ -8253,6 +8279,10 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'brake.max': (0.05, 0.20, 0.0, 1.0, 'pct'),
     'brake.curve': (0.1, 0.5, 0.2, 5.0, 'num'),
     'brake.smooth_sec': (0.02, 0.10, 0.0, 1.0, 'sec'),
+    'panel.tilt_exec_min': (0.01, 0.05, 0.5, 0.98, 'pct'),       # 0.1.54
+    'panel.rearm_margin': (0.01, 0.05, 0.0, 0.2, 'pct'),
+    'config.flick_min': (0.01, 0.05, 0.5, 1.0, 'pct'),
+    'config.flick_back': (0.01, 0.05, 0.3, 0.95, 'pct'),
 }
 CONFIG_LABELS = {'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.method': 'BRAKE TYPE', 'brake.max': 'BRAKE MAX',
                  'brake.curve': 'BRAKE CURVE', 'brake.smooth_sec': 'BRAKE SMOOTH', 'cruise.adjust': 'CRUISE ADJ',
@@ -8264,7 +8294,10 @@ CONFIG_LABELS = {'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.met
                  'stick.max_angle_x': 'ANG ROLL', 'stick.max_angle_y': 'ANG PITCH', 'stick.max_angle_z': 'ANG YAW',   # 0.1.50
                  'throttle.sensitivity': 'THR SENS', 'cruise.travel_cut': 'CRUISE CUT', 'cruise.travel_cut_center': 'C CRUISE CUT',   # 0.1.52
                  'panel.bg_alpha': 'PNL ALPHA', 'panel.bg_shape': 'PNL SHAPE', 'panel.tilt_deg': 'PNL TILT',
-                 'panel.side_offset_m': 'PNL SIDE', 'panel.below_gap_m': 'PNL GAP'}
+                 'panel.side_offset_m': 'PNL SIDE', 'panel.below_gap_m': 'PNL GAP',
+                 'panel.tilt_exec': 'TILT EXEC', 'panel.tilt_exec_min': 'EXEC AT', 'panel.rearm_margin': 'REARM',   # 0.1.54
+                 'panel.slide_exec': 'SLIDE EXEC', 'config.flick_min': 'FLICK AT', 'config.flick_back': 'FLICK BACK',
+                 'panel.select_shape': 'SEL SHAPE'}
 
 
 def config_value_text(key, v):
@@ -8311,6 +8344,15 @@ def config_menu_folders(profiles, has_prev):
             '3': {'label': 'DEADZONE', 'folder': 'deadzone'},                    # 0.1.47
             '4': {'label': 'RAMP', 'folder': 'ramp'},                            # 0.1.49
             '5': {'label': 'ANGLE', 'folder': 'angle'},                          # 0.1.50
+            '6': {'label': 'PNL EXEC', 'folder': 'panelexec'},                   # 0.1.54
+        },
+        'panelexec': {                                  # 0.1.54: パネルの実行の閾値 (右パネルの倒し実行とコンフィグの flick)
+            '2': {'label': 'TILT EXEC', 'cfg': 'panel.tilt_exec'},
+            '3': {'label': 'EXEC AT', 'cfg': 'panel.tilt_exec_min'},
+            '4': {'label': 'REARM', 'cfg': 'panel.rearm_margin'},
+            '5': {'label': 'SLIDE EXEC', 'cfg': 'panel.slide_exec'},
+            '6': {'label': 'FLICK AT', 'cfg': 'config.flick_min'},
+            '7': {'label': 'FLICK BACK', 'cfg': 'config.flick_back'},
         },
         'adz': {                                        # アンチデッドゾーン (ゲーム側のデッドゾーンを打ち消す)
             '2': {'label': 'ADZ ROLL', 'cfg': 'stick.anti_deadzone_x'},
@@ -8371,6 +8413,7 @@ def config_menu_folders(profiles, has_prev):
             '4': {'label': 'PNL GAP', 'cfg': 'panel.below_gap_m'},
             '5': {'label': 'PNL ALPHA', 'cfg': 'panel.bg_alpha'},
             '6': {'label': 'PNL SHAPE', 'cfg': 'panel.bg_shape'},
+            '7': {'label': 'SEL SHAPE', 'cfg': 'panel.select_shape'},            # 0.1.54
         },
         'log': {
             '2': {'label': 'LOG SIZE', 'act': 'cmd', 'cmd': 'hud_log_cycle'},
@@ -8653,6 +8696,8 @@ class ConfigMode(object):
         if inp is None or self.left is None:
             return
         # 左右: 倒して選ぶ。CONFIG_EXEC = 'flick' なら倒しきって素早く戻したとき、'hold' なら倒したまま待ったときに実行
+        f_min = float(assist_cfg(js, 'config.flick_min', CONFIG_FLICK_MIN))      # 0.1.54: プロファイル / コンフィグで変えられる
+        f_back = min(float(assist_cfg(js, 'config.flick_back', CONFIG_FLICK_BACK)), f_min - 0.01)   # 戻しは倒しきりより内側
         for hand, ps, x, y in (('left', self.left, lx, ly), ('right', self.right, rx, ry)):
             t = self._tilt.get(hand)        # [スロット, 倒した時刻, 実行したか, 最後に倒しきっていた時刻] (0.1.53: スロット None = フォルダを移った後)
             if ps is None:
@@ -8673,7 +8718,7 @@ class ConfigMode(object):
             if not ps.selectable(slot):
                 continue
             mag = math.hypot(x, y)
-            full = mag >= CONFIG_FLICK_MIN
+            full = mag >= f_min
             if t is None or t[0] != slot:
                 self._tilt[hand] = [slot, now, False, now if full else None]
                 if ps.selected != slot:
@@ -8683,7 +8728,7 @@ class ConfigMode(object):
                 continue
             if full:
                 t[3] = now
-            elif (CONFIG_EXEC == 'flick' and t[3] is not None and mag < CONFIG_FLICK_BACK
+            elif (CONFIG_EXEC == 'flick' and t[3] is not None and mag < f_back
                     and now - t[3] <= CONFIG_FLICK_RETURN_SEC):
                 moved = hand == 'left' and ps.slot_kind(slot) in ('folder', 'back')
                 self._exec_slot(hand, ps, slot)         # 0.1.53: 少し戻しただけで実行 (中央まで戻さなくてよい)
@@ -8749,7 +8794,9 @@ PANEL_BG_SHAPES = ('circle', 'square', 'none')
 PANEL_BG_SHAPE = 'circle'                  # [CONFIG] (0.1.47) 背景 (PANEL_BG の色) の形: 'circle' = 丸 (0.1.46 まで) / 'square' = 四角 / 'none' = 出さない。
                                            #   プロファイルの 'panel.bg_shape' が優先 (VC コンソールで選べる。ユーザー 2026-11-26)
 PANEL_RINGS = False                        # [CONFIG] (0.1.47) 外と中心の丸い線を描く (0.1.46 までは描いていた)。SACC にならって消した (ユーザー 2026-11-26)
-PANEL_SELECT_OUTER = 'straight'            # [CONFIG] (0.1.53) 選んでいる扇形の外側の辺: 'straight' = 直線 (ユーザー #154/006) / 'arc' = 円弧 (0.1.52 まで)
+PANEL_SELECT_SHAPE = 'straight'            # [CONFIG] (0.1.54) 選んでいる扇形の外側と内側の辺: 'straight' = 直線 (ユーザー #145/018、0.1.53 は外側だけ) /
+                                           #   'arc' = 円弧 (0.1.52 まで)。'panel.select_shape'
+PANEL_SELECT_SHAPES = ('straight', 'arc')
 PANEL_DIVIDER_TRIM = 0.10                  # [CONFIG] (0.1.47) 境目の斜線の両端を、線の長さのこの割合ずつ削る (0 = 中心の円から外の円まで)
 POV_MODE_NEEDS_EXTRA_TOUCH = True          # [CONFIG] (0.1.40) 十字キーモードに入るのは「左スティックのタッチ + POV_MODE_EXTRA_TOUCH_IDS (Y) のタッチ」のときだけ。False = 0.1.39 までと同じ (スティックのタッチかアプリメニューだけで入る)
 POV_MODE_EXTRA_TOUCH_IDS = [1]             # [CONFIG] (0.1.40) 一緒に触れているボタンの番号 (openvr の EVRButtonId)。0.1.41: 1 = k_EButton_ApplicationMenu = 左 Y ボタン (実機で確かめた。7 = X)
@@ -8858,10 +8905,11 @@ def panel_bg_shape(settings):
     return v if v in PANEL_BG_SHAPES else PANEL_BG_SHAPE
 
 
-def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None):
+def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None):
     """(0.1.36) PanelState の今の階層を、ラジアルのパネルの絵 (PIL の RGBA) にする。
     (0.1.47) bg_shape = 'circle' / 'square' / 'none' (None = PANEL_BG_SHAPE)。
-    (0.1.52) bg_alpha = 背景の濃さ 0〜1 (None = PANEL_BG の 4 つ目の値)。"""
+    (0.1.52) bg_alpha = 背景の濃さ 0〜1 (None = PANEL_BG の 4 つ目の値)。
+    (0.1.54) select_shape = 選んでいる扇形の辺 'straight' / 'arc' (None = PANEL_SELECT_SHAPE)。"""
     S = int(size or PANEL_TEX_PX)
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -8883,8 +8931,9 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None):
     if ps.selected is not None and int(ps.selected) <= n:
         i = int(ps.selected) - 1
         a0, a1 = i * w - w / 2.0, i * w + w / 2.0
-        outer = 1 if PANEL_SELECT_OUTER == 'straight' else 24       # 0.1.53: 1 = 両端の 2 点だけ (直線)
-        d.polygon(_panel_ring(c, R, a0, a1, outer) + _panel_ring(c, r_in, a1, a0, 12), fill=PANEL_COLOR_SELECT)
+        straight = (select_shape or PANEL_SELECT_SHAPE) == 'straight'  # 0.1.54: 外側も内側も、両端の 2 点だけ (直線)
+        d.polygon(_panel_ring(c, R, a0, a1, 1 if straight else 24) + _panel_ring(c, r_in, a1, a0, 1 if straight else 12),
+                  fill=PANEL_COLOR_SELECT)
     if PANEL_RINGS:
         d.line(_panel_ring(c, R, 0, 360, 96), fill=PANEL_COLOR, width=lw)
         d.line(_panel_ring(c, r_in, 0, 360, 48), fill=PANEL_COLOR, width=lw)
@@ -10049,10 +10098,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 shape = panel_bg_shape(c)                                                   # 0.1.47
                 alpha = float(c.get('panel.bg_alpha', PANEL_BG_ALPHA))
                 tilt = float(c.get('panel.tilt_deg', PANEL_TILT_DEG))
-                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt)
+                sel_shape = c.get('panel.select_shape', PANEL_SELECT_SHAPE)                 # 0.1.54
+                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape)
                 if sig == self._panel_sent.get(side):
                     continue
-                self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha), pos,
+                self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha, select_shape=sel_shape), pos,
                                        PANEL_OVERLAY_WIDTH_M, tilt)
                 self._panel_sent[side] = sig
             except Exception as e:

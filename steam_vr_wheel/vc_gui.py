@@ -27,6 +27,13 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.11 の足したもの (_joystick.py v0.1.54 の形に合わせた)
+  - 設定: panel.tilt_exec / panel.tilt_exec_min / panel.rearm_margin / panel.slide_exec (右パネルの倒し実行)、
+    config.flick_min / config.flick_back (コンフィグの flick)、panel.select_shape (選んだ扇形の辺)。
+  - コクピットのコンフィグのメニューで変えた値は、本体が users/profiles/<名前>.json に保存する (プロファイルの JSON とは別のファイル)。
+    0.1.10 までの窓はそれを読まなかったので、コクピットで変えた値が窓に出なかった。0.1.11 からは、プロファイルを読むときに重ねて出す。
+    窓で保存すると、重ねた値はプロファイルに入り、users/ の同じ値は消す (窓で直した値が、users/ の古い値に負けないように)。
+
 ■ 0.1.10 の足したもの (_joystick.py v0.1.52 の形に合わせた)
   - 設定: throttle.sensitivity (スロットルの感度)、cruise.travel_cut / cruise.travel_cut_center (クルーズ中の稼働距離を何 % 短くするか)、
     panel.bg_alpha (パネルの背景の濃さ)、panel.tilt_deg (傾き)、panel.side_offset_m / panel.below_gap_m (置き場所)。
@@ -98,7 +105,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.10'
+VC_GUI_VERSION = '0.1.11'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -107,6 +114,8 @@ STATUS_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_status.json')      # 本体
 CMD_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_cmd.txt')             # この窓が足す命令
 ALIVE_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_gui_alive.txt')     # この窓が 1 秒ごとに書く生存の印
 DEFAULT_PROFILE_FILE = 'default.json'
+USERS_DIRS = [os.path.join(os.path.dirname(PACKAGE_DIR), 'users'),     # 0.1.11: _joystick.py の USERS_DIR と
+              os.path.join(PACKAGE_DIR, 'media', 'users')]             #   USERS_DIR_FALLBACK と同じ (コンフィグのメニューで変えた値の置き場)
 SWITCH_COCKPIT_ON_CHOOSE = True   # [CONFIG] 0.1.5: 上のプロファイル欄で選んだら、動いているコクピット (VR 内) もそのプロファイルに切り替える
 
 LOG_POLL_MS = 250                       # [CONFIG] ログを読みに行く間隔 (ミリ秒)
@@ -123,7 +132,8 @@ NEW_ITEM_LABEL = 'NEW'                  # [CONFIG] スロットを足したと�
 PANEL_SLOT_MAX = 8                      # 1 つの階層に置けるスロットの数 (_joystick.py の PANEL_SLOTS)
 PANEL_BACK_SLOT = '1'                   # 下の階層で「戻る」に予約されている番号
 VIEW_DOUBLE_BUTTON_DEFAULT = 10   # 0.1.7: _joystick.py の VIEW_DOUBLE_BUTTON と同じ (項目に double が無いときに押すボタン)
-_NO_DOUBLE = object()             # 0.1.7: 項目に double が書かれていない印
+_NO_DOUBLE = object()
+_NO_VALUE = object()              # 0.1.11: settings にキーが無い印             # 0.1.7: 項目に double が書かれていない印
 ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud', 'double']   # 0.1.6: double (VIEW のダブルクリック)
 TOP_KEY_ORDER = ['format', 'format_version', 'profile', 'settings', 'input', 'panels']
 PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view']   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
@@ -434,6 +444,22 @@ SETTING_SPECS = [
           'HUD の中心から左右のパネルの中心までの横の距離 [m] (0〜0.5)。', lo=0.0, hi=0.5, step=0.005),
     _spec('panel.below_gap_m', 'パネル: HUD からの下がり (m)', 'float', 0.02,
           'HUD の窓の下の端とパネルの上の端の間 [m] (-0.3〜0.5。マイナスで HUD に重なる)。', lo=-0.3, hi=0.5, step=0.005),
+    _spec('panel.select_shape', 'パネル: 選んだ扇形の辺', 'choice', 'straight',
+          'straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。', choices=['straight', 'arc']),
+    _spec('panel.tilt_exec', 'パネル: 右の倒し実行の方式', 'choice', 'centre',
+          'centre = 中央から倒した瞬間に実行 (今まで通り)。threshold = 倒し量が「実行の閾値」を越えた瞬間に実行し、'
+          '「再装填の幅」だけ戻すと、また実行できる (中央まで戻さなくてよい)。', choices=['centre', 'threshold']),
+    _spec('panel.tilt_exec_min', 'パネル: 実行の閾値', 'float', 0.80,
+          'threshold のとき、この倒し量 (0.5〜0.98) を越えた瞬間に実行する。', lo=0.5, hi=0.98, step=0.01),
+    _spec('panel.rearm_margin', 'パネル: 再装填の幅', 'float', 0.05,
+          'threshold のとき、実行の閾値からこれだけ戻すと再装填する (0〜0.2)。小さすぎると閾値の付近の揺れで連発し、'
+          '大きすぎると押し直すときに角度がずれて隣の項目を選びやすい。', lo=0.0, hi=0.2, step=0.01),
+    _spec('panel.slide_exec', 'パネル: 滑り込みで実行', 'bool', False,
+          'threshold のとき、閾値を越えたまま隣の項目へ滑り込んでも実行する。false = 一度戻してから越えた項目だけ実行する。'),
+    _spec('config.flick_min', 'コンフィグ: flick の倒しきり', 'float', 0.80,
+          'コンフィグのパネルで、この倒し量 (0.5〜1) まで倒すと「倒しきり」。', lo=0.5, hi=1.0, step=0.01),
+    _spec('config.flick_back', 'コンフィグ: flick の戻し', 'float', 0.75,
+          '倒しきった後、0.25 秒以内にこの倒し量より内側へ戻すと実行する (0.3〜0.95。倒しきりより小さく)。', lo=0.3, hi=0.95, step=0.01),
     _spec('panel.glyph_side', 'パネル: 印を出す側', 'choice', 'left',
           'パネルのラベルの横に、割り当てたボタンのパッドの印を自動で出す位置。off = 出さない。', choices=GLYPH_SIDES),
     _spec('panel.glyph_map', 'パネル: ボタン番号と印の対応', 'glyphmap', GLYPH_MAP_DEFAULT,
@@ -450,7 +476,7 @@ SETTING_GROUPS = [
     ('クルーズ', ['cruise.']),
     ('VIEW (頭の向き → RX / RY)', ['view.']),
     ('トリガー', ['input.']),
-    ('十字キーとパネル', ['dpad.', 'panel.']),
+    ('十字キーとパネル', ['dpad.', 'panel.', 'config.']),
     ('デバッグ', ['debug.']),
 ]
 
@@ -1034,6 +1060,58 @@ def validate_binding_row(input_name, command, args_text):
     return errors, warnings, args
 
 
+def cockpit_override_path(profile_path):
+    """0.1.11: コクピットのコンフィグのメニューで変えた値のファイル (users/profiles/<名前>.json)。無ければ None。"""
+    if not profile_path:
+        return None
+    for d in USERS_DIRS:
+        p = os.path.join(d, 'profiles', os.path.basename(profile_path))
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def read_cockpit_overrides(profile_path):
+    """0.1.11: (ファイル, settings の dict) を返す。無い・読めないときは (None, {})。"""
+    p = cockpit_override_path(profile_path)
+    if p is None:
+        return None, {}
+    try:
+        with io.open(p, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        st = data.get('settings') if isinstance(data, dict) else None
+        if isinstance(st, dict):
+            return p, st
+    except Exception:
+        pass
+    return None, {}
+
+
+def drop_cockpit_overrides(path, values):
+    """0.1.11: users/ のファイルから、values (キー → 窓が重ねたときの値) と同じ値のキーを消す。
+    窓で読んだ後にコクピットで変えた値は残す。返り値 = 消したキーの数。形は _joystick.py の _write_user_json と同じ。"""
+    try:
+        with io.open(path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        st = data.get('settings') if isinstance(data, dict) else None
+        if not isinstance(st, dict):
+            return 0
+        gone = [k for k, v in values.items() if k in st and st[k] == v]
+        if not gone:
+            return 0
+        for k in gone:
+            st.pop(k)
+        tmp = path + '.tmp'
+        with io.open(tmp, 'w', encoding='utf-8') as f:
+            f.write(json.dumps({'format': 'vc-user-settings', 'format_version': 1, 'settings': st},
+                               ensure_ascii=False, indent=2, sort_keys=True))
+        os.remove(path)
+        os.rename(tmp, path)
+        return len(gone)
+    except Exception:
+        return 0
+
+
 class ProfileModel(object):
     """今開いているプロファイル (data) とファイルの場所 (path)。2 つのタブ (プロファイル・パネル) が共有する。"""
 
@@ -1041,6 +1119,8 @@ class ProfileModel(object):
         self.path = None
         self.data = collections.OrderedDict()
         self.dirty = False
+        self.override_path = None     # 0.1.11: 重ねた users/ のファイル
+        self.overrides = {}           # 0.1.11: 重ねた値 (キー → 値)
 
     def load(self, path):
         """読む。返り値 = (成功か, 状態バーに出す 1 行)。失敗したら今の中身は変えない。"""
@@ -1056,6 +1136,17 @@ class ProfileModel(object):
         note = ''
         if data.get('format') != 'vc-profile' or data.get('format_version') != 1:
             note = ' (format が vc-profile / 1 ではないので、ジョイスティックは読みません)'
+        self.override_path, over = read_cockpit_overrides(path)       # 0.1.11: コクピットで変えた値を重ねる
+        self.overrides = {}
+        st = self.settings(create=bool(over))
+        if over and st is not None:
+            for k, v in over.items():
+                if st.get(k, _NO_VALUE) != v:
+                    st[k] = v
+                    self.overrides[k] = v
+            if self.overrides:
+                note += ' / コクピットで変えた設定 {} 個を重ねて出しています ({})。保存するとプロファイルに入ります'.format(
+                    len(self.overrides), ', '.join(sorted(self.overrides)))
         return True, '読み込みました: {}{}'.format(os.path.basename(path), note)
 
     def save(self, path=None):
@@ -1067,10 +1158,15 @@ class ProfileModel(object):
             bak = write_profile_file(path, self.data)
         except Exception as e:
             return False, '保存できません: {}: {}'.format(os.path.basename(path), e)
+        dropped = 0
+        if self.overrides and self.override_path and os.path.basename(path) == os.path.basename(self.path or ''):
+            dropped = drop_cockpit_overrides(self.override_path, self.overrides)   # 0.1.11: プロファイルに入れたので users/ から消す
+            self.overrides = {}
         self.path = path
         self.dirty = False
-        return True, '保存しました: {}{}。ジョイスティックが読み直したとき (N キーで切り替え、または再起動) に効きます'.format(
-            os.path.basename(path), ' (古い中身は .bak に写しました)' if bak else '')
+        return True, '保存しました: {}{}{}。ジョイスティックが読み直したとき (N キーで切り替え、または再起動) に効きます'.format(
+            os.path.basename(path), ' (古い中身は .bak に写しました)' if bak else '',
+            ' (コクピットで変えた設定 {} 個をプロファイルに入れ、users/ から消しました)'.format(dropped) if dropped else '')
 
     def settings(self, create=False):
         """settings の dict を返す。無ければ create=True で作る。dict でなければ None。"""
