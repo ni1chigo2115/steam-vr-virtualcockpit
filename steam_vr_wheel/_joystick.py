@@ -263,6 +263,8 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     'panel.width_m' (パネルの幅 [m]、PANEL_OVERLAY_WIDTH_M) と 'panel.text_scale' (項目の文字と階層の文字の倍率、PANEL_TEXT_SCALE)。
     プロファイル・GUI・コンフィグ (POSITION ▸ PNL SIZE ▸ PNL WIDTH / TEXT SIZE) からその場で変えられる。
     パネルの絵のテクスチャの大きさ (PANEL_TEX_PX) は変えない (オーバーレイの幅だけ変える)。文字は扇形の幅に入るまで今までどおり縮める。
+    選んでいる項目に、中心から項目へ向く矢印を出す (素材 selectdiaglam_arrow.png)。'panel.select_mark' = sector / arrow / both (既定 both)、
+    'panel.arrow_scale' で長さ。コンフィグは POSITION ▸ PNL SIZE ▸ SEL MARK / ARROW SIZE。
     VC コンソールからの同じ値の命令は、小数 4 桁の差まで同じとみなして捨てる (#159、Muse の指摘)。
     パネルの絵を層に分けた: 背景 → 選んでいる扇形 → 線と文字 の順に alpha_composite で重ねる。0.1.60 までは PIL の ImageDraw が
     下の色を置き換えていたので、選んでいる扇形が背景より薄いとそこだけ透けて見え、文字のふちも背景を消していた (01 の改善の 1)。
@@ -8151,6 +8153,8 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('panel.below_gap_m', 'PANEL_BELOW_HUD_GAP_M', 'float', -0.3, 0.5, None),
     ('panel.width_m', 'PANEL_OVERLAY_WIDTH_M', 'float', 0.05, 0.5, None),             # 0.1.61: パネルの幅
     ('panel.text_scale', 'PANEL_TEXT_SCALE', 'float', 0.5, 2.0, None),                # 0.1.61: パネルの文字の倍率
+    ('panel.select_mark', 'PANEL_SELECT_MARK', 'choice', None, None, ('sector', 'arrow', 'both')),   # 0.1.61: 扇形 / 矢印 / 両方
+    ('panel.arrow_scale', 'PANEL_ARROW_SCALE', 'float', 0.2, 2.0, None),               # 0.1.61: 矢印の長さ
     ('view.double_button', 'VIEW_DOUBLE_BUTTON', 'int', 1, 128, None),
     ('view.double_key', 'VIEW_DOUBLE_KEY', 'choice', None, None, tuple(sorted(KEY_SCANCODES.keys()))),
     ('panel.tilt_exec', 'PANEL_TILT_EXEC', 'choice', None, None, PANEL_TILT_EXECS),       # 0.1.54: 0.1.53 の定数を設定に
@@ -8581,6 +8585,7 @@ CONFIG_CHOICES = {
     'panel.tilt_exec': ['centre', 'threshold'],       # 0.1.54
     'panel.slide_exec': [False, True],
     'panel.select_shape': ['straight', 'arc'],
+    'panel.select_mark': ['sector', 'arrow', 'both'],  # 0.1.61
     'config.exec': ['flick', 'hold'],                 # 0.1.55
 }
 CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限, 見せ方)
@@ -8608,6 +8613,7 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'panel.below_gap_m': (0.005, 0.02, -0.3, 0.5, 'cm'),
     'panel.width_m': (0.01, 0.04, 0.05, 0.5, 'cm'),             # 0.1.61
     'panel.text_scale': (0.05, 0.2, 0.5, 2.0, 'pct'),
+    'panel.arrow_scale': (0.05, 0.2, 0.2, 2.0, 'pct'),
     'stick.max_angle_y': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'stick.max_angle_z': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'throttle.accel_threshold': (0.002, 0.01, 0.0, 0.2, 'num3'),   # 0.1.47
@@ -8636,6 +8642,7 @@ CONFIG_LABELS = {'hud.window_scale': 'WIN SIZE', 'hud.window_width_scale': 'WIN 
                  'panel.bg_alpha': 'PNL ALPHA', 'panel.bg_shape': 'PNL SHAPE', 'panel.tilt_deg': 'PNL TILT',
                  'panel.side_offset_m': 'PNL SIDE', 'panel.below_gap_m': 'PNL GAP',
                  'panel.width_m': 'PNL WIDTH', 'panel.text_scale': 'TEXT SIZE',     # 0.1.61
+                 'panel.select_mark': 'SEL MARK', 'panel.arrow_scale': 'ARROW SIZE',
                  'panel.tilt_exec': 'TILT EXEC', 'panel.tilt_exec_min': 'EXEC AT', 'panel.rearm_margin': 'REARM',   # 0.1.54
                  'panel.slide_exec': 'SLIDE EXEC', 'config.flick_min': 'FLICK AT', 'config.flick_back': 'FLICK BACK',
                  'panel.select_shape': 'SEL SHAPE',
@@ -8755,6 +8762,8 @@ def config_menu_folders(profiles, has_prev):
         'panelsize': {                                  # 0.1.61: パネルの大きさと文字の大きさ
             '2': {'label': 'PNL WIDTH', 'cfg': 'panel.width_m'},
             '3': {'label': 'TEXT SIZE', 'cfg': 'panel.text_scale'},
+            '4': {'label': 'SEL MARK', 'cfg': 'panel.select_mark'},
+            '5': {'label': 'ARROW SIZE', 'cfg': 'panel.arrow_scale'},
         },
         'hudpos': {
             '2': {'label': 'HUD UP', 'act': 'cmd', 'cmd': 'hud_center_up'},
@@ -9171,6 +9180,11 @@ PANEL_RINGS = False                        # [CONFIG] (0.1.47) 外と中心の�
 PANEL_SELECT_SHAPE = 'straight'            # [CONFIG] (0.1.54) 選んでいる扇形の外側と内側の辺: 'straight' = 直線 (ユーザー #145/018、0.1.53 は外側だけ) /
                                            #   'arc' = 円弧 (0.1.52 まで)。'panel.select_shape'
 PANEL_SELECT_SHAPES = ('straight', 'arc')
+PANEL_SELECT_MARK = 'both'                 # [CONFIG] (0.1.61) 選んでいる項目の印: 'sector' = 扇形の塗りだけ (0.1.60 まで) / 'arrow' = 中心から項目へ向く矢印だけ /
+                                           #   'both' = 両方。矢印の絵は media/hotas_sacc/selectdiaglam_arrow.png (ユーザーの素材 2026-12-01)。'panel.select_mark'
+PANEL_SELECT_MARKS = ('sector', 'arrow', 'both')
+PANEL_ARROW_SCALE = 1.0                    # [CONFIG] (0.1.61) 矢印の長さの倍率 (1.0 = 中心から文字の手前まで。素材は左右対称なので大きさだけ)。'panel.arrow_scale'
+PANEL_ARROW_FILE = 'selectdiaglam_arrow.png'   # [CONFIG] (0.1.61) 矢印の絵。下の端の真ん中 = 中心、上 = 矢の先 として回す
 PANEL_DIVIDER_TRIM = 0.10                  # [CONFIG] (0.1.47) 境目の斜線の両端を、線の長さのこの割合ずつ削る (0 = 中心の円から外の円まで)
 POV_MODE_NEEDS_EXTRA_TOUCH = True          # [CONFIG] (0.1.40) 十字キーモードに入るのは「左スティックのタッチ + POV_MODE_EXTRA_TOUCH_IDS (Y) のタッチ」のときだけ。False = 0.1.39 までと同じ (スティックのタッチかアプリメニューだけで入る)
 POV_MODE_EXTRA_TOUCH_IDS = [1]             # [CONFIG] (0.1.40) 一緒に触れているボタンの番号 (openvr の EVRButtonId)。0.1.41: 1 = k_EButton_ApplicationMenu = 左 Y ボタン (実機で確かめた。7 = X)
@@ -9279,13 +9293,58 @@ def panel_bg_shape(settings):
     return v if v in PANEL_BG_SHAPES else PANEL_BG_SHAPE
 
 
-def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None, select_alpha=None, text_scale=None):
+_PANEL_ARROW_IMG = {}
+
+
+def _panel_arrow_image():
+    """(0.1.61) 矢印の素材を読む (透明な余白を切り詰める)。無ければ None (警告は 1 回だけ)。"""
+    if 'img' in _PANEL_ARROW_IMG:
+        return _PANEL_ARROW_IMG['img']
+    img = None
+    here = os.path.abspath(os.path.dirname(__file__))
+    for d in (os.path.join(here, 'media', 'hotas_sacc'), os.path.join(here, 'media')):
+        p = os.path.join(d, PANEL_ARROW_FILE)
+        if os.path.exists(p):
+            try:
+                img = Image.open(p).convert('RGBA')
+                bb = img.getbbox()
+                if bb:
+                    img = img.crop(bb)
+            except Exception as e:
+                print("[Panel] Warning: 矢印の絵 {} を読めません: {}".format(p, e))
+                img = None
+            break
+    if img is None:
+        print("[Panel] Warning: 矢印の絵 {} が無いので、矢印は描きません".format(PANEL_ARROW_FILE))
+    _PANEL_ARROW_IMG['img'] = img
+    return img
+
+
+def _panel_draw_arrow(img, c, length, angle_deg):
+    """(0.1.61) 矢印を、下の端の真ん中が (c, c)、先が angle_deg (真上 0、時計回り) の向きになるように重ねる。"""
+    src = _panel_arrow_image()
+    if src is None or length < 4:
+        return
+    k = float(length) / max(1, src.size[1])
+    a = src.resize((max(1, int(round(src.size[0] * k))), max(1, int(round(src.size[1] * k)))), Image.LANCZOS)
+    S = img.size[0]
+    L = min(a.size[1], int(c))                                  # 絵の外へははみ出さない (alpha_composite の位置は 0 以上)
+    if L < a.size[1]:
+        a = a.crop((0, a.size[1] - L, a.size[0], a.size[1]))
+    canvas = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    canvas.alpha_composite(a, (max(0, int(round(c - a.size[0] / 2.0))), max(0, int(round(c - L)))))   # 下の端の真ん中 = 絵の中心
+    img.alpha_composite(canvas.rotate(-float(angle_deg), resample=Image.BICUBIC))   # 絵の中心のまわりに回す (時計回り)
+
+
+def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None, select_alpha=None, text_scale=None,
+                     select_mark=None, arrow_scale=None):
     """(0.1.36) PanelState の今の階層を、ラジアルのパネルの絵 (PIL の RGBA) にする。
     (0.1.47) bg_shape = 'circle' / 'square' / 'none' (None = PANEL_BG_SHAPE)。
     (0.1.52) bg_alpha = 背景の濃さ 0〜1 (None = PANEL_BG の 4 つ目の値)。
     (0.1.54) select_shape = 選んでいる扇形の辺 'straight' / 'arc' (None = PANEL_SELECT_SHAPE)。
     (0.1.55) select_alpha = 選んでいる扇形の濃さ 0〜1 (None = PANEL_COLOR_SELECT の 4 つ目の値)。
-    (0.1.61) text_scale = 文字の大きさの倍率 (None = PANEL_TEXT_SCALE)。"""
+    (0.1.61) text_scale = 文字の大きさの倍率 (None = PANEL_TEXT_SCALE)。select_mark = 'sector' / 'arrow' / 'both'
+    (None = PANEL_SELECT_MARK)。arrow_scale = 矢印の長さの倍率 (None = PANEL_ARROW_SCALE)。"""
     S = int(size or PANEL_TEX_PX)
     ts = max(0.5, min(2.0, float(PANEL_TEXT_SCALE if text_scale is None else text_scale)))
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
@@ -9305,7 +9364,8 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
         d.rectangle([c - R, c - R, c + R, c + R], fill=bg)
     elif bg is not None and shape != 'none':
         d.ellipse([c - R, c - R, c + R, c + R], fill=bg)
-    if ps.selected is not None and int(ps.selected) <= n:
+    mark = select_mark if select_mark in PANEL_SELECT_MARKS else PANEL_SELECT_MARK
+    if ps.selected is not None and int(ps.selected) <= n and mark != 'arrow':
         i = int(ps.selected) - 1
         a0, a1 = i * w - w / 2.0, i * w + w / 2.0
         straight = (select_shape or PANEL_SELECT_SHAPE) == 'straight'  # 0.1.54: 外側も内側も、両端の 2 点だけ (直線)
@@ -9316,6 +9376,12 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
         ImageDraw.Draw(sel).polygon(_panel_ring(c, R, a0, a1, 1 if straight else 24) + _panel_ring(c, r_in, a1, a0, 1 if straight else 12),
                                     fill=sel_fill)
         img.alpha_composite(sel)
+    if ps.selected is not None and int(ps.selected) <= n and n > 1 and mark in ('arrow', 'both'):
+        k = max(0.2, min(2.0, float(PANEL_ARROW_SCALE if arrow_scale is None else arrow_scale)))
+        try:
+            _panel_draw_arrow(img, c, (r_lab - S * 0.06) * k, (int(ps.selected) - 1) * w)   # 0.1.61: 中心から項目の文字の手前まで
+        except Exception as e:
+            print("[Panel] Warning: 矢印を描けません: {}".format(e))
     fg = Image.new('RGBA', (S, S), (0, 0, 0, 0))     # 0.1.61: 線と文字の層。最後に重ねる
     d = ImageDraw.Draw(fg)
     if PANEL_RINGS:
@@ -10593,11 +10659,15 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 sel_alpha = float(c.get('panel.select_alpha', PANEL_SELECT_ALPHA))          # 0.1.55
                 width = float(c.get('panel.width_m', PANEL_OVERLAY_WIDTH_M))                # 0.1.61
                 tscale = float(c.get('panel.text_scale', PANEL_TEXT_SCALE))
-                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape, sel_alpha, width, tscale)
+                smark = c.get('panel.select_mark', PANEL_SELECT_MARK)
+                ascale = float(c.get('panel.arrow_scale', PANEL_ARROW_SCALE))
+                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape, sel_alpha, width, tscale,
+                       smark, ascale)
                 if sig == self._panel_sent.get(side):
                     continue
                 self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha, select_shape=sel_shape,
-                                                        select_alpha=sel_alpha, text_scale=tscale), pos,
+                                                        select_alpha=sel_alpha, text_scale=tscale, select_mark=smark,
+                                                        arrow_scale=ascale), pos,
                                        width, tilt)
                 self._panel_sent[side] = sig
             except Exception as e:
