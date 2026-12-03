@@ -251,7 +251,7 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
   0.1.60: HUD の配置を作り直した (配置表 2026-12-03、ユーザーが Blender の土台で組んだもの)。HUD_LAYOUT = 'table' (既定):
     基準点 = 窓 (覗く枠。FAR の切り取りの基準) の中心 = 十字線。窓は基準点のまわりで上下左右とも対称 (ユーザーの前提)。大きさは
     窓の大きさは HUD_WINDOW_SCALE (全体) と HUD_WINDOW_WIDTH_SCALE (横) で、部品と余白が入るまで広げる。部品の中心は HUD_PART_POS_M (基準点から 右, 上 [m]、実寸)。
-    cfg の段と版の表記は B の段の上端を基準に置く (HUD_CFG_VERSION_REF)。HUD_CENTER の既定を 'eye' に (基準は目の高さ、
+    cfg の段と版の表記は配置表の絶対の角度に置く (HUD_CFG_VERSION_REF = 'abs'。'b_top' = B の段の上端が基準)。HUD_CENTER の既定を 'eye' に (基準は目の高さ、
     'low' はオプション)。HUD_PLATE_POS の x +0.02 をなくした (二本線とパネルが右へ約 6 cm ずれていた原因の 1 つ)。
     起動時に、窓の大きさと部品の中心をコンソールに 1 行で出す。'auto' にすると 0.1.59 までの置き方。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
@@ -425,13 +425,13 @@ HUD_PART_POS_M = {                         # [CONFIG] 'table' の部品の中心
     'clock': (-0.1485, -0.0764),           #   時計の段 (左 15.1° / 下 7.9°)
     'B': (0.1469, 0.0143),                 #   B の段 (BRAKE / MNVR。右 15.0° / 上 1.5°)
     'cruise': (0.1469, -0.0243),           #   CRUISE の段 (右 15.0° / 下 2.5°)
-    'cfg': (0.1499, 0.2098),               #   コンフィグの段 (HUD_CFG_VERSION_REF = 'abs' のときだけ使う。右 15.2° / 上 20.9°)
+    'cfg': (0.1499, 0.2098),               #   コンフィグの段 (HUD_CFG_VERSION_REF = 'abs' (既定) のとき。右 15.2° / 上 20.9°)
     'version': (0.1618, 0.1794),           #   版の表記 (同上。右 16.4° / 上 18.1°)
 }
 HUD_LOG_SIZE_M = (0.1321, 0.1195)          # [CONFIG] 'table' のデバッグログの大きさ (幅, 高さ) [m、実寸]。行数はこの高さに入る数
-HUD_CFG_VERSION_REF = 'b_top'              # [CONFIG] 'table' のコンフィグの段と版の表記の置き方:
-                                           #   'b_top' (既定、Muse の勧め) = B の段の上端から HUD_ABOVE_B_M の間隔で上に置く (B の大きさが変わってもついてくる)
-                                           #   'abs' = HUD_PART_POS_M の位置 (配置表の絶対の角度)
+HUD_CFG_VERSION_REF = 'abs'                # [CONFIG] 'table' のコンフィグの段と版の表記の置き方 (#145/026 の決定: 絶対角度が主、B 基準は補助):
+                                           #   'abs' (既定) = HUD_PART_POS_M の位置 (配置表の絶対の角度)
+                                           #   'b_top' = B の段の上端から HUD_ABOVE_B_M の間隔で上に置く (B の大きさが変わってもついてくる)
 HUD_ABOVE_B_M = {                          # [CONFIG] 'b_top' のときの (B の中心から右へのずれ, B の上端からその部品の下端までの間隔) [m、実寸]
     'version': (0.0149, 0.1485),
     'cfg': (0.0030, 0.1774),
