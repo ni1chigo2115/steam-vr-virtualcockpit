@@ -265,6 +265,8 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     パネルの絵のテクスチャの大きさ (PANEL_TEX_PX) は変えない (オーバーレイの幅だけ変える)。文字は扇形の幅に入るまで今までどおり縮める。
     選んでいる項目に、中心から項目へ向く矢印を出す (素材 selectdiaglam_arrow.png)。'panel.select_mark' = sector / arrow / both (既定 both)、
     'panel.arrow_scale' で長さ。コンフィグは POSITION ▸ PNL SIZE ▸ SEL MARK / ARROW SIZE。
+    パネルの項目の名前を改行できる (3 行まで)。プロファイルの "label" に "GEAR\nDOWN" のように書く (JSON の改行でも、文字の \n でもよい)。
+    各行を扇形の幅に、全体を決まった高さに収まるまで文字を縮める。
     VC コンソールからの同じ値の命令は、小数 4 桁の差まで同じとみなして捨てる (#159、Muse の指摘)。
     パネルの絵を層に分けた: 背景 → 選んでいる扇形 → 線と文字 の順に alpha_composite で重ねる。0.1.60 までは PIL の ImageDraw が
     下の色を置き換えていたので、選んでいる扇形が背景より薄いとそこだけ透けて見え、文字のふちも背景を消していた (01 の改善の 1)。
@@ -9409,34 +9411,42 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
             text, color = str(row.get('label', kind.upper())), PANEL_COLOR_DIM
         else:
             text = str(row.get('label', slot))
-        text = text.upper()
+        text = text.upper().replace('\\N', '\n')     # 0.1.61: 改行。JSON の "\n" (本当の改行) か、文字の \n (バックスラッシュと n) で行を分ける
+        lines = [t.strip() for t in text.split('\n')][:3] or ['']   #   3 行まで
         glyph = panel_label_glyph(ps, row) if kind not in ('back', 'error_none') else None   # 0.1.46: パッドの印
         if glyph:
             tok = '{btn:' + glyph + '}'
-            text = (text + ' ' + tok) if getattr(ps, 'glyph_side', 'left') == 'right' else (tok + ' ' + text)
+            if getattr(ps, 'glyph_side', 'left') == 'right':
+                lines[-1] = lines[-1] + ' ' + tok
+            else:
+                lines[0] = tok + ' ' + lines[0]
         fs = int(S * 0.066 * ts)                        # 0.1.61: 倍率
-        runs, tw, top, bot = _panel_label_runs(fonts, text, fs)
-        th = bot - top
-        tri = fs * 0.55 if kind == 'folder' else 0.0     # フォルダの印 (▸ を描く。HUD のフォントに '>' が無いので図形で)
-        while tw + tri * 1.4 > max_w and fs > 10:
+        nl = len(lines)
+        while True:
+            meas = [_panel_label_runs(fonts, t, fs) for t in lines]   # 各行 (runs, 幅, 上, 下)
+            tri = fs * 0.55 if kind == 'folder' else 0.0     # フォルダの印 (▸ を描く。HUD のフォントに '>' が無いので図形で。最後の行の右)
+            widest = max(m[1] + (tri * 1.4 if j == nl - 1 else 0.0) for j, m in enumerate(meas))
+            pitch = fs * 1.15
+            if (widest <= max_w and pitch * nl <= S * 0.20) or fs <= 10:
+                break
             fs -= 2
-            runs, tw, top, bot = _panel_label_runs(fonts, text, fs)
-            th = bot - top
-            tri = fs * 0.55 if kind == 'folder' else 0.0
         if n == 1:
             x, y = c, c - (r_in + R) / 2.0
         else:
             a = math.radians(i * w)
             k = 1.08 if n > 4 else 0.92                  # 項目が少ないと扇形が広いので、文字を少し内側へ
             x, y = c + r_lab * math.sin(a) * k, c - r_lab * math.cos(a) * k
-        x0 = x - (tw + tri * 1.4) / 2.0
-        rx = x0
-        for t, f, adv in runs:                           # 0.1.46: 文字と印を順に描く (上下は全体の真ん中にそろえる)
-            d.text((rx, y - (top + bot) / 2.0), t, font=f, fill=color)
-            rx += adv
-        if tri:
-            tx = x0 + tw + tri * 0.4
-            d.polygon([(tx, y - tri / 2.0), (tx + tri, y), (tx, y + tri / 2.0)], fill=color)
+        for j, (runs, tw, top, bot) in enumerate(meas):
+            ly = y + (j - (nl - 1) / 2.0) * pitch        # 行の中心 (全体の真ん中が y)
+            tri_j = tri if j == nl - 1 else 0.0
+            x0 = x - (tw + tri_j * 1.4) / 2.0
+            rx = x0
+            for t, f, adv in runs:                       # 0.1.46: 文字と印を順に描く (上下は行の真ん中にそろえる)
+                d.text((rx, ly - (top + bot) / 2.0), t, font=f, fill=color)
+                rx += adv
+            if tri_j:
+                tx = x0 + tw + tri_j * 0.4
+                d.polygon([(tx, ly - tri_j / 2.0), (tx + tri_j, ly), (tx, ly + tri_j / 2.0)], fill=color)
     # 上に今の階層 (区切りは '/'。HUD のフォントに '>' が無い)
     crumb = ' / '.join(ps.stack).upper()
     font = fonts.get(HUD_TEXT_FONT, int(S * 0.045 * ts))
