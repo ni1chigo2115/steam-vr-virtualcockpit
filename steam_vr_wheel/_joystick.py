@@ -264,6 +264,8 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     プロファイル・GUI・コンフィグ (POSITION ▸ PNL SIZE ▸ PNL WIDTH / TEXT SIZE) からその場で変えられる。
     パネルの絵のテクスチャの大きさ (PANEL_TEX_PX) は変えない (オーバーレイの幅だけ変える)。文字は扇形の幅に入るまで今までどおり縮める。
     VC コンソールからの同じ値の命令は、小数 4 桁の差まで同じとみなして捨てる (#159、Muse の指摘)。
+    パネルの絵を層に分けた: 背景 → 選んでいる扇形 → 線と文字 の順に alpha_composite で重ねる。0.1.60 までは PIL の ImageDraw が
+    下の色を置き換えていたので、選んでいる扇形が背景より薄いとそこだけ透けて見え、文字のふちも背景を消していた (01 の改善の 1)。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -9310,8 +9312,12 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
         sel_fill = PANEL_COLOR_SELECT
         if select_alpha is not None:                                    # 0.1.55
             sel_fill = tuple(PANEL_COLOR_SELECT[:3]) + (int(round(255 * max(0.0, min(1.0, float(select_alpha))))),)
-        d.polygon(_panel_ring(c, R, a0, a1, 1 if straight else 24) + _panel_ring(c, r_in, a1, a0, 1 if straight else 12),
-                  fill=sel_fill)
+        sel = Image.new('RGBA', (S, S), (0, 0, 0, 0))                  # 0.1.61: 別の層に描いて重ねる (下の背景に足す)
+        ImageDraw.Draw(sel).polygon(_panel_ring(c, R, a0, a1, 1 if straight else 24) + _panel_ring(c, r_in, a1, a0, 1 if straight else 12),
+                                    fill=sel_fill)
+        img.alpha_composite(sel)
+    fg = Image.new('RGBA', (S, S), (0, 0, 0, 0))     # 0.1.61: 線と文字の層。最後に重ねる
+    d = ImageDraw.Draw(fg)
     if PANEL_RINGS:
         d.line(_panel_ring(c, R, 0, 360, 96), fill=PANEL_COLOR, width=lw)
         d.line(_panel_ring(c, r_in, 0, 360, 48), fill=PANEL_COLOR, width=lw)
@@ -9370,6 +9376,7 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
     font = fonts.get(HUD_TEXT_FONT, int(S * 0.045 * ts))
     tw, th = _panel_text_size(font, crumb)
     d.text((c - tw / 2.0, S * 0.005), crumb, font=font, fill=PANEL_COLOR)
+    img.alpha_composite(fg)
     return img
 
 
