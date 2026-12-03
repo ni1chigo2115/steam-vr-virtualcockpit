@@ -254,6 +254,12 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     cfg の段と版の表記は配置表の絶対の角度に置く (HUD_CFG_VERSION_REF = 'abs'。'b_top' = B の段の上端が基準)。HUD_CENTER の既定を 'eye' に (基準は目の高さ、
     'low' はオプション)。HUD_PLATE_POS の x +0.02 をなくした (二本線とパネルが右へ約 6 cm ずれていた原因の 1 つ)。
     起動時に、窓の大きさと部品の中心をコンソールに 1 行で出す。'auto' にすると 0.1.59 までの置き方。
+    その後 (ユーザーと確認): 板 (部品を並べる面、0.536 m の正方形) と覗く窓 (FAR / FAKEFAR の切り取り、0.438 x 0.391 m) を分けた。
+    部品の位置は度で書く (HUD_PART_POS_DEG)。角度に一律の倍率 HUD_PART_ANGLE_SCALE (0.7、密度)。覗く窓の大きさ 'hud.window_scale' と
+    横幅 'hud.window_width_scale' は、プロファイル・GUI・コンフィグ (POSITION ▸ HUD ▸ WIN SIZE / WIN WIDTH) からその場で変えられる。
+    コンフィグの段はクロスヘアの下、頭の 'CONFIG' を外した。
+    右パネルを上に倒して実行する項目は PANEL_GESTURE_GRACE_SEC (0.15 秒) 待つ。両スティックを上 (コンフィグの出入り) の途中で、
+    右パネルの 1 番が実行されていた (ユーザーの報告)。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -415,10 +421,11 @@ HUD_WINDOW_BASE_M = (0.438, 0.391)         # 'table' の覗く窓の元の大き
                                            #   見える範囲だけ遠くの HUD を描く (外は切れる)。頭を動かすと視差で板の別の所が見えるので、
                                            #   窓より大きい板の全体を見渡せる。窓の中心は基準点 (= 十字線) で、上下左右とも対称。
                                            #   コードでは窓を板の面に写して持つ (目から見た角度が同じなので切り取りも同じ)
-HUD_WINDOW_SCALE = 1.0                     # [CONFIG] 覗く窓の全体の大きさ (縦横まとめての倍率)。ユーザーの決定: 配置で設定にするのは
+HUD_WINDOW_SCALE = 1.0                     # [CONFIG] 覗く窓の全体の大きさ (縦横まとめての倍率)。'hud.window_scale' (プロファイル・GUI・コンフィグ POSITION ▸ HUD ▸ WIN SIZE)。ユーザーの決定: 配置で設定にするのは
                                            #   窓の大きさだけで、「全体」と「横」の 2 つに分ける (設計を簡単にするため)。機種に合わせて小さくする用
-HUD_WINDOW_WIDTH_SCALE = 1.0               # [CONFIG] 覗く窓の横の大きさ (横幅だけに掛ける倍率。全体の倍率の上に掛ける)。
-                                           #   実行中には変えられない (変えたら再起動)。実際の大きさは起動時のログに出る
+HUD_WINDOW_WIDTH_SCALE = 1.0               # [CONFIG] 覗く窓の横の大きさ (横幅だけに掛ける倍率。全体の倍率の上に掛ける)。'hud.window_width_scale' (WIN WIDTH)。
+                                           #   どちらも実行中にその場で変わる (切り取りの四角とふちの線だけが変わり、板・部品の角度・倍率は変わらない)。
+                                           #   起動時の大きさはログに出る
 HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心の向き (水平角 右+, 垂直角 上+) [度]。基準の目から見た角度。
                                            #   ユーザーの決定 (2026-12-03): 配置は度で書く。板の距離 (HUD_PLATE_POS の z) を変えても角度は保つ。
                                            #   値は配置表 2026-12-03 (確定版) の実寸を atan(実寸 / 0.55 m) で度にしたもの。キーは部品の名前か通知の段の id
@@ -427,7 +434,8 @@ HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心
     'clock': (-15.11, -7.91),              #   時計の段
     'B': (14.95, 1.49),                    #   B の段 (BRAKE / MNVR)
     'cruise': (14.95, -2.53),              #   CRUISE の段
-    'cfg': (15.25, 20.88),                 #   コンフィグの段。ユーザー: 置き場所は後で変えそう。動かすときはこの 1 行だけ書き換える
+    'cfg': (0.0, -8.6),                    #   コンフィグの段。0.1.60: クロスヘアの真下へ (ユーザー 2026-12-03 の案。HUD_PART_ANGLE_SCALE 0.7 を
+                                           #   掛けて約 -6°)。配置表の位置は (15.25, 20.88)。動かすときはこの 1 行だけ書き換える
     'version': (16.39, 18.07),             #   版の表記
 }
 HUD_PART_ANGLE_SCALE = 0.7                 # [CONFIG] HUD_PART_POS_DEG の角度に一律に掛ける倍率 (部品の密度)。1.0 = 配置表のまま /
@@ -788,10 +796,12 @@ def hud_text_config(v):
 
 
 def hud_row_config():
-    """(0.1.43) コンフィグの段。出入りの操作の間は進み具合 (黄色)、コンフィグ中は今の項目と値。"""
+    """(0.1.43) コンフィグの段。出入りの操作の間は進み具合 (黄色)、コンフィグ中は今の項目と値。
+    (0.1.60) クロスヘアの下に置く (HUD_PART_POS_DEG['cfg'])。文字は段の真ん中にそろえる。コンフィグ中は頭の 'CONFIG' を外して
+    幅を詰めた (ユーザー 2026-12-03: 場所でコンフィグ中だと分かる)。項目を選んでいないときだけ 'CONFIG' を出す。"""
     return {'id': 'cfg', 'on': ['sig:config', 'sig:config_gesture'],
             'color_rules': [{'when': ['sig:config_gesture'], 'color': HUD_COLOR_YELLOW}],
-            'parts': [{'text_fn': hud_text_config, 'reserve': 'CONFIG BRAKE SMOOTH 0.00S', 'align': 'left'}]}
+            'parts': [{'text_fn': hud_text_config, 'reserve': 'BRAKE SMOOTH 0.00S', 'align': 'center'}]}
 
 
 HUD_FONT_TEST = True                       # [CONFIG] フォント確認用の段を HUD に置く (場所を取る)。0.1.46: 出すかは HUD_DEBUG_ROWS。
@@ -2229,6 +2239,14 @@ class HudLayout(object):
         k = float(HUD_PART_ANGLE_SCALE)                    # 部品の密度 (角度に一律の倍率)
         return self._m2px((d * math.tan(math.radians(float(hv[0]) * k)), d * math.tan(math.radians(float(hv[1]) * k))))
 
+    def set_clip(self, ws, wws):
+        """0.1.60: 覗く窓の大きさを 全体の倍率 ws と横の倍率 wws から決める ('table' のみ。板・部品は変えない)。"""
+        ws = _hud_clamp(float(ws), 0.1, 3.0)
+        wws = _hud_clamp(float(wws), 0.1, 3.0)
+        cw = float(HUD_WINDOW_BASE_M[0]) * ws * wws / self.mpp_real
+        ch = float(HUD_WINDOW_BASE_M[1]) * ws / self.mpp_real
+        self.clip_w, self.clip_h = max(8, int(round(cw))), max(8, int(round(ch)))
+
     def _px2m(self, cx, cy):
         return (cx * self.mpp_real, -cy * self.mpp_real)
 
@@ -2631,9 +2649,7 @@ class HudLayout(object):
                       for g in [self.version, self.splash] + list(self.texts) if g is not None]
             mg = max(0, int(round(HUD_PLATE_MARGIN_PX * self.ss)))
             ws = float(HUD_WINDOW_SCALE)
-            cw = float(HUD_WINDOW_BASE_M[0]) * ws * float(HUD_WINDOW_WIDTH_SCALE) / self.mpp_real
-            ch = float(HUD_WINDOW_BASE_M[1]) * ws / self.mpp_real
-            self.clip_w, self.clip_h = max(8, int(round(cw))), max(8, int(round(ch)))
+            self.set_clip(ws, float(HUD_WINDOW_WIDTH_SCALE))
             hw = max(float(HUD_BOARD_BASE_M[0]) / 2.0 / self.mpp_real, self.clip_w / 2.0,
                      max(max(-r[0], r[2]) for r in rects) + mg)
             hh = max(float(HUD_BOARD_BASE_M[1]) / 2.0 / self.mpp_real, self.clip_h / 2.0,
@@ -4339,6 +4355,22 @@ class HudPlateOverlay(object):
         x0, y0 = far_px(pc[0] - cw / 2.0, pc[1] + ch / 2.0)
         x1, y1 = far_px(pc[0] + cw / 2.0, pc[1] - ch / 2.0)
         return (x0, y0, x1, y1)
+
+    def set_window_scale(self, ws, wws):
+        """0.1.60: 覗く窓の大きさをその場で変える (プロファイル・GUI・コンフィグの 'hud.window_scale' / 'hud.window_width_scale')。
+        変わるのは切り取りの四角とふちの線のオーバーレイの幅だけ。板のテクスチャの大きさは変えない (GL エラー 1281 を避ける)。"""
+        lay = self.layout
+        if not getattr(lay, 'table', False):
+            return
+        try:
+            lay.set_clip(ws, wws)
+            self._map_key = None                 # 写し方を計算し直す
+            if self.initialized:
+                self._place()                    # ふちの線のオーバーレイの幅 (_clip_size)
+            print("[HUD] 覗く窓: {:.3f} x {:.3f} m (全体 {:.2f}、横 {:.2f})".format(
+                lay.clip_w * self.mpp, lay.clip_h * self.mpp, float(ws), float(wws)))
+        except Exception as e:
+            print("[HUD Error] set_window_scale failed: {}".format(e))
 
     def _clip_size(self):
         """0.1.60: 覗く窓の大きさ (幅, 高さ) [m]。'table' では板より小さい。'auto' では板と同じ。"""
@@ -6937,6 +6969,10 @@ PANEL_TILT_REARM_MARGIN = 0.05   # [CONFIG] (0.1.53) 'threshold': T からこれ
                                  #   大きくしすぎない: 戻しが大きいと、押し直すときに角度がずれて隣の項目を選ぶ (ユーザーの体験、#154/006)
 PANEL_TILT_SLIDE_EXEC = False    # [CONFIG] (0.1.53) 'threshold': True = T を越えたまま隣の項目へ滑り込んでも実行する / False = しない。'panel.slide_exec'
                                  #   (一度 T - 幅 を下回ってから越えた項目だけ実行)。決定 B とは別の選択肢 (#154/006)
+PANEL_GESTURE_GRACE_SEC = 0.15   # [CONFIG] (0.1.60) 右パネルを上 (コンフィグの出入りの向き、CONFIG_GESTURE_ANGLE_DEG 以内) に倒して実行する項目は、
+                                 #   この時間 [秒] だけ待ってから実行する。その間に左スティックも倒れたら (両スティックを上の操作が始まる)、実行しない。
+                                 #   ユーザーの報告 (2026-12-03): コンフィグに入るとき、右パネルの 1 番が実行された。右は PANEL_STICK_DEADZONE (0.60) で
+                                 #   選んで実行し、出入りの操作は CONFIG_GESTURE_MIN (0.70) で始まるので、先に右の 1 番が動いていた。0 = 待たない (0.1.59 まで)
 PANEL_PRESS_SEC = 0.10       # [CONFIG] (0.1.34) パネルの項目でボタンを出すとき、押している時間 [秒] (0.1.41: 押しっぱなしのときは、これが最短の時間)
 PANEL_TILT_EXECS = ('centre', 'threshold')
 PANEL_ITEM_HOLD = True       # [CONFIG] (0.1.41) True = 実行した操作 (トリガーの半押し / スティックを倒したまま) を続けている間、項目のボタンを押したままにする。
@@ -7373,6 +7409,8 @@ class InputLayer(object):
         右の項目で exec が 'trigger' でないもの (既定 'tilt') は、倒した時点で実行する。
         一度中央 (遊びの中) に戻してから同じ向きに倒すと、同じ項目をもう一度実行する。"""
         self._panel_release_due()                    # 0.1.34
+        if self.panel_frozen or not right_enabled:
+            self._panel_tilt_pending = None          # 0.1.60: 出入りの操作が始まった (左も倒した) ので、待っていた右の実行を取り消す
         if not self.panels or self.panel_frozen:      # 0.1.43: 出入りの操作の間は選ばない
             return
         if not hasattr(self, '_panel_stick_out'):
@@ -7391,6 +7429,8 @@ class InputLayer(object):
                 if slot is None:
                     continue
             if slot is None:
+                if side == 'right_game':
+                    self._panel_tilt_pending_due(force=True)   # 0.1.60: 待ちの間に中央へ戻した (素早く倒して戻した) ときは、ここで実行する
                 if self._panel_stick_out.get(side) and ps.selected is not None and not self._panel_latches(ps):
                     back = ps.latched if (ps.latched is not None and ps.selectable(ps.latched)) else None
                     ps.select(back or '0')                # 0.1.43: latch: false の項目は、戻すと選びが消える (前の項目へ)
@@ -7409,9 +7449,10 @@ class InputLayer(object):
             if not was_out:
                 self._panel_tilted(side, slot)       # 0.1.42: 中央から倒した瞬間 (クルーズの 2 回倒し)
             if side == 'right_game' and not threshold and not self._panel_waits_trigger(side):
-                self._panel_run(side, 'tilt')
+                self._panel_tilt_run(side, x, y)     # 0.1.60: 上なら少し待つ
         if threshold:
             self._panel_tilt_threshold('right_game', rx, ry, right_enabled)   # 0.1.53
+        self._panel_tilt_pending_due()               # 0.1.60
         self._panel_release_due()                    # 0.1.41: 中央に戻したフレームで、押しっぱなしの項目を離す
 
     def _panel_tilt_threshold(self, side, x, y, on):
@@ -7441,13 +7482,35 @@ class InputLayer(object):
                 return                               #   0.1.58: ここでは T 以上を待たない (T − 幅 より外にいれば実行)
             if self._panel_waits_trigger(side) or panel_slot_from_stick(x, y, ps.slot_count(), 0.0) != ps.selected:
                 return
-            self._panel_run(side, 'tilt')
+            self._panel_tilt_run(side, x, y)         # 0.1.60
             return
         if mag < t_min or self._panel_waits_trigger(side):
             return                                   # 装填済み: T を越えた瞬間に実行
         if panel_slot_from_stick(x, y, ps.slot_count(), 0.0) != ps.selected:
             return                                   # スティックの向きの項目が選べない (NONE など): 実行しない
         st[0], st[1] = False, ps.selected
+        self._panel_tilt_run(side, x, y)             # 0.1.60
+
+    def _panel_tilt_run(self, side, x, y):
+        """(0.1.60) 右パネルの倒し実行。スティックが上 (コンフィグの出入りの向き) なら、すぐには実行せず PANEL_GESTURE_GRACE_SEC だけ待つ
+        (実行は _panel_tilt_pending_due)。待ちの間に出入りの操作が始まったら update_panel_selection が取り消す。"""
+        grace = float(PANEL_GESTURE_GRACE_SEC)
+        if grace > 0 and abs(math.degrees(math.atan2(x, y))) <= CONFIG_GESTURE_ANGLE_DEG:
+            self._panel_tilt_pending = (side, self.panels[side].selected, time.time() + grace)
+            return
+        self._panel_tilt_pending = None
+        self._panel_run(side, 'tilt')
+
+    def _panel_tilt_pending_due(self, force=False):
+        """(0.1.60) 待っていた右の実行を、時間が来たら (force なら今すぐ) 行う。選びが変わっていたら行わない。"""
+        p = getattr(self, '_panel_tilt_pending', None)
+        if p is None or (not force and time.time() < p[2]):
+            return
+        self._panel_tilt_pending = None
+        side, slot = p[0], p[1]
+        ps = (self.panels or {}).get(side)
+        if ps is None or ps.selected != slot or self.panel_frozen:
+            return
         self._panel_run(side, 'tilt')
 
     def _panel_latches(self, ps):
@@ -8098,6 +8161,8 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('config.flick_min', 'CONFIG_FLICK_MIN', 'float', 0.5, 1.0, None),
     ('config.flick_back', 'CONFIG_FLICK_BACK', 'float', 0.3, 0.95, None),
     ('panel.select_shape', 'PANEL_SELECT_SHAPE', 'choice', None, None, ('straight', 'arc')),
+    ('hud.window_scale', 'HUD_WINDOW_SCALE', 'float', 0.3, 1.5, None),                  # 0.1.60: 覗く窓の大きさ (全体)
+    ('hud.window_width_scale', 'HUD_WINDOW_WIDTH_SCALE', 'float', 0.3, 2.0, None),      # 0.1.60: 覗く窓の横幅
     ('panel.stick_deadzone', 'PANEL_STICK_DEADZONE', 'float', 0.2, 0.95, None),        # 0.1.55
     ('panel.stick_release', 'PANEL_STICK_RELEASE', 'float', 0.1, 0.9, None),
     ('config.exec', 'CONFIG_EXEC', 'choice', None, None, ('flick', 'hold')),
@@ -8539,6 +8604,8 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'panel.bg_alpha': (0.05, 0.20, 0.0, 1.0, 'pct'),
     'panel.tilt_deg': (5.0, 15.0, -30.0, 80.0, 'deg'),
     'panel.side_offset_m': (0.005, 0.02, 0.0, 0.5, 'cm'),
+    'hud.window_scale': (0.02, 0.1, 0.3, 1.5, 'pct'),          # 0.1.60
+    'hud.window_width_scale': (0.02, 0.1, 0.3, 2.0, 'pct'),
     'panel.below_gap_m': (0.005, 0.02, -0.3, 0.5, 'cm'),
     'stick.max_angle_y': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'stick.max_angle_z': (1.0, 5.0, 10.0, 120.0, 'deg'),
@@ -8555,7 +8622,8 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'config.flick_return_sec': (0.01, 0.05, 0.05, 1.0, 'sec'),
     'panel.select_alpha': (0.05, 0.20, 0.0, 1.0, 'pct'),
 }
-CONFIG_LABELS = {'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.method': 'BRAKE TYPE', 'brake.max': 'BRAKE MAX',
+CONFIG_LABELS = {'hud.window_scale': 'WIN SIZE', 'hud.window_width_scale': 'WIN WIDTH',     # 0.1.60
+                 'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.method': 'BRAKE TYPE', 'brake.max': 'BRAKE MAX',
                  'brake.curve': 'BRAKE CURVE', 'brake.smooth_sec': 'BRAKE SMOOTH', 'cruise.adjust': 'CRUISE ADJ',
                  'stick.anti_deadzone_x': 'ADZ ROLL', 'stick.anti_deadzone_y': 'ADZ PITCH', 'stick.anti_deadzone_z': 'ADZ YAW',
                  'throttle.anti_deadzone': 'ADZ THR', 'stick.adz_buffer': 'ADZ BUFFER', 'debug.keys': 'KEYS',
@@ -8686,6 +8754,8 @@ def config_menu_folders(profiles, has_prev):
             '3': {'label': 'HUD DOWN', 'act': 'cmd', 'cmd': 'hud_center_down'},
             '4': {'label': 'HUD CENTER', 'act': 'cmd', 'cmd': 'hud_center_toggle'},
             '5': {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset'},  # 0.1.47: 保存した HUD の位置を消す
+            '6': {'label': 'WIN SIZE', 'cfg': 'hud.window_scale'},              # 0.1.60: 覗く窓の大きさ (全体)
+            '7': {'label': 'WIN WIDTH', 'cfg': 'hud.window_width_scale'},       # 0.1.60: 覗く窓の横幅
         },
         'panelpos': {                                   # 0.1.52: パネルの置き場所と見た目
             '2': {'label': 'PNL TILT', 'cfg': 'panel.tilt_deg'},
@@ -9047,7 +9117,8 @@ class ConfigMode(object):
         row = self._left_row()
         key = row.get('cfg') if row else None
         if key:
-            return 'CONFIG {} {}'.format(CONFIG_LABELS.get(key, key), config_value_text(key, self.get_value(key)))
+            # 0.1.60: 頭の 'CONFIG' を外した (段はクロスヘアの下。幅を詰める)
+            return '{} {}'.format(CONFIG_LABELS.get(key, key), config_value_text(key, self.get_value(key)))
         return 'CONFIG'
 
 
@@ -10448,6 +10519,21 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         dx = float(c.get('panel.side_offset_m', PANEL_SIDE_OFFSET_M))
         return (cx - dx if side == 'left_game' else cx + dx, y, cz)
 
+    def _hud_window_frame(self):
+        """(0.1.60) 'hud.window_scale' / 'hud.window_width_scale' (プロファイル・GUI・コンフィグ) が変わったら覗く窓に渡す。"""
+        hud = getattr(self, 'hud', None)
+        if hud is None or not getattr(hud, 'initialized', False):
+            return
+        c = self.assist.cfg if getattr(self, 'assist', None) is not None else {}
+        try:
+            v = (float(c.get('hud.window_scale', HUD_WINDOW_SCALE)), float(c.get('hud.window_width_scale', HUD_WINDOW_WIDTH_SCALE)))
+        except (TypeError, ValueError):
+            return
+        if v != getattr(self, '_hud_window_sent', None):
+            if getattr(self, '_hud_window_sent', None) is not None or v != (float(HUD_WINDOW_SCALE), float(HUD_WINDOW_WIDTH_SCALE)):
+                hud.set_window_scale(v[0], v[1])
+            self._hud_window_sent = v
+
     def _panel_draw_frame(self):
         """(0.1.36) 左右のパネルを、パネルの今の状態に合わせる。プロファイルに無いパネルは隠す。
         (0.1.37) 絵は PIL で描いて HUD に渡す (HUD の描画スレッドが GL のテクスチャに上げる)。変わったときだけ。"""
@@ -10518,6 +10604,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._update_pad_and_pov(left_ctr, right_ctr)
         self._panel_and_config_frame(left_ctr, right_ctr)            # 0.1.32 / 0.1.43: パネルとコンフィグモード
         self._panel_draw_frame()                                      # 0.1.36: パネルを描く (変わったときだけ)
+        self._hud_window_frame()                                      # 0.1.60: 覗く窓の大きさ (変わったときだけ)
 
         if not hold_axes:
             thr_y, thr_z = self._left_throttle_inputs(left_ctr)
