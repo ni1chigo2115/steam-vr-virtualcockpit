@@ -227,6 +227,13 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
   0.1.54: 0.1.53 の定数を設定に (2026-12-02、ユーザーの試用から)。'panel.tilt_exec' / 'panel.tilt_exec_min' / 'panel.rearm_margin' /
     'panel.slide_exec' / 'config.flick_min' / 'config.flick_back' (コンフィグの STICK ▸ PNL EXEC)、選んだ扇形の辺 'panel.select_shape'
     (POSITION ▸ PANEL ▸ SEL SHAPE。'straight' は内側の辺も直線にした)。
+  0.1.55: 設定の即時反映と追加 (2026-12-03、ユーザーの試用から)。
+    (1) VC コンソールで変えた設定を、その場でコクピットが使う (命令 'setting'。保存はしない。VC コンソールの保存ボタンでプロファイルに入る)。
+        逆向き (コクピットで変えた値を VC コンソールがその場で出す) は VC コンソール 0.1.12 の側 (users/ のファイルを見る)。
+    (2) HUD MODE をプロファイルごとに: プロファイルの 'hud.mode' → users/vc_user.json の 'hud.mode' → HUD_DEPTH_MODE の順。
+        コンフィグの HUD MODE は、今のプロファイルの users/profiles/<名前>.json に保存する (0.1.54 までは全体の vc_user.json)。
+    (3) 設定に: 'panel.stick_deadzone' / 'panel.stick_release' (選び始めと戻り)、'config.exec' (flick / hold)、
+        'config.flick_return_sec'、'panel.select_alpha' (選んだ扇形の濃さ)。コンフィグの STICK ▸ PNL EXEC ▸ PNL SEL ほか。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -330,7 +337,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.54'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.55'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -1476,7 +1483,8 @@ vc_log_install()
 #                      "profiles": [ファイル名...], "config_mode", "console_hidden", "time"}。変わったときと VC_STATUS_EVERY_SEC ごと。
 #   VC_CMD_FILE        VC コンソールが 1 行に 1 つの JSON を書き足す。本体は起動時に空にし、読んだところから先を読む。
 #                      {"cmd": "profile_load", "file": "x.json"} / {"cmd": "profile_reload"} / {"cmd": "debug", "name": "..."} /
-#                      {"cmd": "console", "show": true か false} / {"cmd": "quit"}
+#                      {"cmd": "console", "show": true か false} / {"cmd": "quit"} /
+#                      {"cmd": "setting", "file": "x.json", "key": "...", "value": 値, "remove": false} (0.1.55: その場で使う。保存はしない)
 #   VC_GUI_ALIVE_FILE  VC コンソールが 1 秒ごとに今の時刻 (time.time() の数) を書く。本体は VC_GUI_ALIVE_SEC より古ければ「いない」とみなす。
 VC_STATUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'vc_status.json')   # [CONFIG] (0.1.44)
 VC_CMD_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'vc_cmd.txt')          # [CONFIG] (0.1.44)
@@ -1639,6 +1647,8 @@ class VcLink(object):
             self._console_frame()
         elif cmd == 'quit':
             js.vc_quit()
+        elif cmd == 'setting':
+            js.gui_setting(c)                            # 0.1.55
         else:
             print("[GUI] Warning: 知らない命令 {!r}".format(cmd))
 
@@ -6677,8 +6687,8 @@ def build_panel_states(profile):
     return out
 
 
-PANEL_STICK_DEADZONE = 0.60  # [CONFIG] (0.1.30) 倒した量 (0〜1) がこれ以上になったら選ぶ (それ未満では選びを変えない。選んだ項目は残る)
-PANEL_STICK_RELEASE = 0.45   # [CONFIG] (0.1.35) 一度倒したあと、これ未満に戻るまでは倒したままとみなす (01 の Q19、VirtualDPad と同じ)
+PANEL_STICK_DEADZONE = 0.60  # [CONFIG] (0.1.30) 倒した量 (0〜1) がこれ以上になったら選ぶ (それ未満では選びを変えない。選んだ項目は残る)。'panel.stick_deadzone' (0.1.55)
+PANEL_STICK_RELEASE = 0.45   # [CONFIG] (0.1.35) 一度倒したあと、これ未満に戻るまでは倒したままとみなす (01 の Q19、VirtualDPad と同じ)。'panel.stick_release' (0.1.55)
 PANEL_TILT_EXEC = 'centre'   # [CONFIG] (0.1.53) 右パネルの「倒して実行する項目」の決め方 (連絡箱 #154/006)。'panel.tilt_exec' (0.1.54)
                              #   'centre' = 0.1.52 まで (中央から倒した瞬間と、倒したまま隣の項目へ滑ったときに実行。PANEL_STICK_RELEASE 未満まで戻すと次を実行できる)
                              #   'threshold' = 倒し量が PANEL_TILT_EXEC_MIN を越えた瞬間に実行。PANEL_TILT_EXEC_MIN - PANEL_TILT_REARM_MARGIN を下回ったら
@@ -7129,11 +7139,13 @@ class InputLayer(object):
         if not hasattr(self, '_panel_stick_out'):
             self._panel_stick_out = {}
         threshold = assist_cfg(self.owner, 'panel.tilt_exec', PANEL_TILT_EXEC) == 'threshold'   # 0.1.54: プロファイル / コンフィグで変えられる
+        p_dead = float(assist_cfg(self.owner, 'panel.stick_deadzone', PANEL_STICK_DEADZONE))      # 0.1.55
+        p_release = min(float(assist_cfg(self.owner, 'panel.stick_release', PANEL_STICK_RELEASE)), p_dead)
         for side, x, y, on in (('left_game', lx, ly, True), ('right_game', rx, ry, right_enabled)):
             ps = self.panels.get(side)
             if ps is None:
                 continue
-            dz = PANEL_STICK_RELEASE if self._panel_stick_out.get(side) else PANEL_STICK_DEADZONE   # 0.1.35
+            dz = p_release if self._panel_stick_out.get(side) else p_dead   # 0.1.35 (0.1.55: 設定で変えられる)
             slot = panel_slot_from_stick(x, y, ps.slot_count(), dz) if on else None
             if slot is not None and not ps.selectable(slot):
                 slot = None if not self._panel_stick_out.get(side) else ps.selected   # NONE は選べない (選びはそのまま)
@@ -7838,6 +7850,11 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('config.flick_min', 'CONFIG_FLICK_MIN', 'float', 0.5, 1.0, None),
     ('config.flick_back', 'CONFIG_FLICK_BACK', 'float', 0.3, 0.95, None),
     ('panel.select_shape', 'PANEL_SELECT_SHAPE', 'choice', None, None, ('straight', 'arc')),
+    ('panel.stick_deadzone', 'PANEL_STICK_DEADZONE', 'float', 0.2, 0.95, None),        # 0.1.55
+    ('panel.stick_release', 'PANEL_STICK_RELEASE', 'float', 0.1, 0.9, None),
+    ('config.exec', 'CONFIG_EXEC', 'choice', None, None, ('flick', 'hold')),
+    ('config.flick_return_sec', 'CONFIG_FLICK_RETURN_SEC', 'float', 0.05, 1.0, None),
+    ('panel.select_alpha', 'PANEL_SELECT_ALPHA', 'float', 0.0, 1.0, None),
 ]
 
 
@@ -8170,13 +8187,14 @@ CONFIG_GESTURE_SEC = 1.5                   # [CONFIG] (0.1.43) 両スティッ�
 CONFIG_GESTURE_ANGLE_DEG = 30.0            # [CONFIG] (0.1.43) 真上からこの角度以内なら「上」
 CONFIG_GESTURE_MIN = 0.70                  # [CONFIG] (0.1.43) 「上」とみなす倒し量 (R2 の確かめの道具と同じ 0.7)
 CONFIG_TILT_CONFIRM_SEC = 0.25             # [CONFIG] (0.1.43) CONFIG_EXEC = 'hold' のとき、倒しただけで動く項目の待ち [秒]
-CONFIG_EXEC = 'flick'                      # [CONFIG] (0.1.45) コンフィグのパネルの実行: 'flick' = 倒しきって素早く中央に戻したとき (VRChat の
+CONFIG_EXECS = ('flick', 'hold')
+CONFIG_EXEC = 'flick'                      # [CONFIG] (0.1.45) 'config.exec' (0.1.55)。コンフィグのパネルの実行: 'flick' = 倒しきって素早く中央に戻したとき (VRChat の
                                            #   アクションメニュー風。倒したままでは何も起きない) / 'hold' = 倒したまま CONFIG_TILT_CONFIRM_SEC (0.1.44 まで)。
                                            #   どちらでも、左トリガーの半押しで左の選んでいる項目を実行できる
 CONFIG_FLICK_MIN = 0.80                    # [CONFIG] (0.1.45) 'flick': 倒しきったとみなす倒し量 (0.1.53: 0.85 → 0.80、ユーザー案「80% を行き戻り」)。'config.flick_min' (0.1.54)
 CONFIG_FLICK_BACK = 0.75                   # [CONFIG] (0.1.53) 'flick': 倒しきった後、これ未満に戻したら実行 (0.1.52 までは PANEL_STICK_RELEASE 未満 = 中央まで)。'config.flick_back' (0.1.54)。
                                            #   戻しを小さくして、押し直すときに角度がずれて隣を選ぶのを防ぐ (#154/006)。実行したら、もう一度倒しきるまで実行しない
-CONFIG_FLICK_RETURN_SEC = 0.25             # [CONFIG] (0.1.45) 'flick': 倒しきった所から中央 (PANEL_STICK_RELEASE 未満) までをこの時間以内に戻したら実行
+CONFIG_FLICK_RETURN_SEC = 0.25             # [CONFIG] (0.1.45) 'flick': 倒しきった所から戻し (CONFIG_FLICK_BACK 未満) までをこの時間以内にしたら実行。'config.flick_return_sec' (0.1.55)
 CONFIG_HOLD_AXES = True                    # [CONFIG] (0.1.43) コンフィグ中、操縦桿とスロットルの軸を入ったときの値のままにする (False = 動かせる)
 RIGHT_PANEL_BLOCKED_BY_LEFT = True         # [CONFIG] (0.1.43) 左スティックを倒している間は右パネルを動かさない (01 の 3.4。出入りの操作と右パネルの 1 番がぶつからないように)
 
@@ -8251,6 +8269,7 @@ CONFIG_CHOICES = {
     'panel.tilt_exec': ['centre', 'threshold'],       # 0.1.54
     'panel.slide_exec': [False, True],
     'panel.select_shape': ['straight', 'arc'],
+    'config.exec': ['flick', 'hold'],                 # 0.1.55
 }
 CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限, 見せ方)
     'stick.anti_deadzone_x': (0.01, 0.05, 0.0, 0.5, 'pct'),
@@ -8283,6 +8302,10 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'panel.rearm_margin': (0.01, 0.05, 0.0, 0.2, 'pct'),
     'config.flick_min': (0.01, 0.05, 0.5, 1.0, 'pct'),
     'config.flick_back': (0.01, 0.05, 0.3, 0.95, 'pct'),
+    'panel.stick_deadzone': (0.01, 0.05, 0.2, 0.95, 'pct'),     # 0.1.55
+    'panel.stick_release': (0.01, 0.05, 0.1, 0.9, 'pct'),
+    'config.flick_return_sec': (0.01, 0.05, 0.05, 1.0, 'sec'),
+    'panel.select_alpha': (0.05, 0.20, 0.0, 1.0, 'pct'),
 }
 CONFIG_LABELS = {'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.method': 'BRAKE TYPE', 'brake.max': 'BRAKE MAX',
                  'brake.curve': 'BRAKE CURVE', 'brake.smooth_sec': 'BRAKE SMOOTH', 'cruise.adjust': 'CRUISE ADJ',
@@ -8297,7 +8320,9 @@ CONFIG_LABELS = {'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.met
                  'panel.side_offset_m': 'PNL SIDE', 'panel.below_gap_m': 'PNL GAP',
                  'panel.tilt_exec': 'TILT EXEC', 'panel.tilt_exec_min': 'EXEC AT', 'panel.rearm_margin': 'REARM',   # 0.1.54
                  'panel.slide_exec': 'SLIDE EXEC', 'config.flick_min': 'FLICK AT', 'config.flick_back': 'FLICK BACK',
-                 'panel.select_shape': 'SEL SHAPE'}
+                 'panel.select_shape': 'SEL SHAPE',
+                 'panel.stick_deadzone': 'SELECT AT', 'panel.stick_release': 'RELEASE AT', 'config.exec': 'CFG EXEC',   # 0.1.55
+                 'config.flick_return_sec': 'FLICK TIME', 'panel.select_alpha': 'SEL ALPHA'}
 
 
 def config_value_text(key, v):
@@ -8353,6 +8378,13 @@ def config_menu_folders(profiles, has_prev):
             '5': {'label': 'SLIDE EXEC', 'cfg': 'panel.slide_exec'},
             '6': {'label': 'FLICK AT', 'cfg': 'config.flick_min'},
             '7': {'label': 'FLICK BACK', 'cfg': 'config.flick_back'},
+            '8': {'label': 'MORE', 'folder': 'panelexec2'},                      # 0.1.55
+        },
+        'panelexec2': {                                 # 0.1.55: 選び始めと戻り、コンフィグの実行の方式
+            '2': {'label': 'SELECT AT', 'cfg': 'panel.stick_deadzone'},
+            '3': {'label': 'RELEASE AT', 'cfg': 'panel.stick_release'},
+            '4': {'label': 'CFG EXEC', 'cfg': 'config.exec'},
+            '5': {'label': 'FLICK TIME', 'cfg': 'config.flick_return_sec'},
         },
         'adz': {                                        # アンチデッドゾーン (ゲーム側のデッドゾーンを打ち消す)
             '2': {'label': 'ADZ ROLL', 'cfg': 'stick.anti_deadzone_x'},
@@ -8414,6 +8446,7 @@ def config_menu_folders(profiles, has_prev):
             '5': {'label': 'PNL ALPHA', 'cfg': 'panel.bg_alpha'},
             '6': {'label': 'PNL SHAPE', 'cfg': 'panel.bg_shape'},
             '7': {'label': 'SEL SHAPE', 'cfg': 'panel.select_shape'},            # 0.1.54
+            '8': {'label': 'SEL ALPHA', 'cfg': 'panel.select_alpha'},            # 0.1.55
         },
         'log': {
             '2': {'label': 'LOG SIZE', 'act': 'cmd', 'cmd': 'hud_log_cycle'},
@@ -8578,7 +8611,7 @@ class ConfigMode(object):
     def _default_value(self, key):
         js = self.owner
         if key == 'hud.mode':
-            return HUD_DEPTH_MODE
+            return load_user_settings(None).get('hud.mode') or HUD_DEPTH_MODE   # 0.1.55: プロファイルに無いときの値
         if key == 'debug.keys':
             return DEBUG_KEYS_ENABLED
         base = js.inputs.settings_base if js.inputs is not None else {}
@@ -8594,7 +8627,13 @@ class ConfigMode(object):
             if js.hud is None or not js.hud.set_mode(v):
                 print("[Config] HUD MODE を {} にできません".format(config_value_text(key, v)))
                 return
-            path = save_user_setting(key, v, None, remove=reset)
+            prof = js.inputs.profile_path if js.inputs is not None else None
+            path = save_user_setting(key, v, prof, remove=reset)       # 0.1.55: プロファイルごと (プロファイルが無ければ全体)
+            if js.inputs is not None:
+                if reset:
+                    js.inputs.settings.pop(key, None)
+                else:
+                    js.inputs.settings[key] = v
         elif key == 'debug.keys':
             js._debug_keys = bool(v)
             js._keys_off_said = False
@@ -8673,7 +8712,7 @@ class ConfigMode(object):
         if hand == 'left':
             if ps.slot_kind(slot) in ('folder', 'back'):
                 self._move(ps)
-            elif CONFIG_EXEC == 'flick':
+            elif assist_cfg(self.owner, 'config.exec', CONFIG_EXEC) == 'flick':     # 0.1.55: 設定で変えられる
                 self._run_left()
             return
         row = ps.table().get(slot)
@@ -8698,16 +8737,20 @@ class ConfigMode(object):
         # 左右: 倒して選ぶ。CONFIG_EXEC = 'flick' なら倒しきって素早く戻したとき、'hold' なら倒したまま待ったときに実行
         f_min = float(assist_cfg(js, 'config.flick_min', CONFIG_FLICK_MIN))      # 0.1.54: プロファイル / コンフィグで変えられる
         f_back = min(float(assist_cfg(js, 'config.flick_back', CONFIG_FLICK_BACK)), f_min - 0.01)   # 戻しは倒しきりより内側
+        mode = assist_cfg(js, 'config.exec', CONFIG_EXEC)                         # 0.1.55
+        f_sec = float(assist_cfg(js, 'config.flick_return_sec', CONFIG_FLICK_RETURN_SEC))
+        p_dead = float(assist_cfg(js, 'panel.stick_deadzone', PANEL_STICK_DEADZONE))
+        p_release = min(float(assist_cfg(js, 'panel.stick_release', PANEL_STICK_RELEASE)), p_dead)
         for hand, ps, x, y in (('left', self.left, lx, ly), ('right', self.right, rx, ry)):
             t = self._tilt.get(hand)        # [スロット, 倒した時刻, 実行したか, 最後に倒しきっていた時刻] (0.1.53: スロット None = フォルダを移った後)
             if ps is None:
                 self._tilt[hand] = None
                 continue
-            dz = PANEL_STICK_RELEASE if t else PANEL_STICK_DEADZONE
+            dz = p_release if t else p_dead
             slot = panel_slot_from_stick(x, y, 8, dz)
             if slot is None:
-                if (t is not None and CONFIG_EXEC == 'flick' and not t[2] and t[3] is not None
-                        and now - t[3] <= CONFIG_FLICK_RETURN_SEC):
+                if (t is not None and mode == 'flick' and not t[2] and t[3] is not None
+                        and now - t[3] <= f_sec):
                     self._exec_slot(hand, ps, t[0])     # 倒しきって素早く戻した
                 self._tilt[hand] = None
                 if hand == 'right' and ps.selected is not None:
@@ -8728,8 +8771,8 @@ class ConfigMode(object):
                 continue
             if full:
                 t[3] = now
-            elif (CONFIG_EXEC == 'flick' and t[3] is not None and mag < f_back
-                    and now - t[3] <= CONFIG_FLICK_RETURN_SEC):
+            elif (mode == 'flick' and t[3] is not None and mag < f_back
+                    and now - t[3] <= f_sec):
                 moved = hand == 'left' and ps.slot_kind(slot) in ('folder', 'back')
                 self._exec_slot(hand, ps, slot)         # 0.1.53: 少し戻しただけで実行 (中央まで戻さなくてよい)
                 if moved:
@@ -8737,7 +8780,7 @@ class ConfigMode(object):
                 else:
                     t[3] = None                         # 再装填: もう一度倒しきると、また実行できる
                 continue
-            if CONFIG_EXEC != 'hold' or t[2] or now - t[1] < CONFIG_TILT_CONFIRM_SEC:
+            if mode != 'hold' or t[2] or now - t[1] < CONFIG_TILT_CONFIRM_SEC:
                 continue
             t[2] = True
             self._exec_slot(hand, ps, slot)
@@ -8790,6 +8833,7 @@ PANEL_COLOR_DIM = (130, 255, 180, 110)     # [CONFIG] (0.1.36) NONE / REST の�
 PANEL_COLOR_ERROR = (255, 0, 255, 255)     # [CONFIG] (0.1.36) エラーの NONE (書いていない番号) の色 (赤紫、Q29-1)
 PANEL_COLOR_SELECT = (0, 45, 25, 200)      # [CONFIG] (0.1.36) 選んでいる扇形の塗り。(0.1.47) 明るい緑 (130, 255, 180, 70) だと文字が読みにくいので、
                                            #   暗い緑にした (ユーザー 2026-11-26)。色を付けない暗さだけなら (0, 0, 0, 200)
+PANEL_SELECT_ALPHA = round(PANEL_COLOR_SELECT[3] / 255.0, 2)   # [CONFIG] (0.1.55) 選んでいる扇形の塗りの濃さ 0 (透明)〜1。既定は上の 4 つ目の値 (200)。'panel.select_alpha'
 PANEL_BG_SHAPES = ('circle', 'square', 'none')
 PANEL_BG_SHAPE = 'circle'                  # [CONFIG] (0.1.47) 背景 (PANEL_BG の色) の形: 'circle' = 丸 (0.1.46 まで) / 'square' = 四角 / 'none' = 出さない。
                                            #   プロファイルの 'panel.bg_shape' が優先 (VC コンソールで選べる。ユーザー 2026-11-26)
@@ -8905,11 +8949,12 @@ def panel_bg_shape(settings):
     return v if v in PANEL_BG_SHAPES else PANEL_BG_SHAPE
 
 
-def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None):
+def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None, select_alpha=None):
     """(0.1.36) PanelState の今の階層を、ラジアルのパネルの絵 (PIL の RGBA) にする。
     (0.1.47) bg_shape = 'circle' / 'square' / 'none' (None = PANEL_BG_SHAPE)。
     (0.1.52) bg_alpha = 背景の濃さ 0〜1 (None = PANEL_BG の 4 つ目の値)。
-    (0.1.54) select_shape = 選んでいる扇形の辺 'straight' / 'arc' (None = PANEL_SELECT_SHAPE)。"""
+    (0.1.54) select_shape = 選んでいる扇形の辺 'straight' / 'arc' (None = PANEL_SELECT_SHAPE)。
+    (0.1.55) select_alpha = 選んでいる扇形の濃さ 0〜1 (None = PANEL_COLOR_SELECT の 4 つ目の値)。"""
     S = int(size or PANEL_TEX_PX)
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -8932,8 +8977,11 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
         i = int(ps.selected) - 1
         a0, a1 = i * w - w / 2.0, i * w + w / 2.0
         straight = (select_shape or PANEL_SELECT_SHAPE) == 'straight'  # 0.1.54: 外側も内側も、両端の 2 点だけ (直線)
+        sel_fill = PANEL_COLOR_SELECT
+        if select_alpha is not None:                                    # 0.1.55
+            sel_fill = tuple(PANEL_COLOR_SELECT[:3]) + (int(round(255 * max(0.0, min(1.0, float(select_alpha))))),)
         d.polygon(_panel_ring(c, R, a0, a1, 1 if straight else 24) + _panel_ring(c, r_in, a1, a0, 1 if straight else 12),
-                  fill=PANEL_COLOR_SELECT)
+                  fill=sel_fill)
     if PANEL_RINGS:
         d.line(_panel_ring(c, R, 0, 360, 96), fill=PANEL_COLOR, width=lw)
         d.line(_panel_ring(c, r_in, 0, 360, 48), fill=PANEL_COLOR, width=lw)
@@ -9187,7 +9235,64 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             save_user_setting('profile.last', os.path.basename(name), None)   # 0.1.47: 次の起動でこれを読む
         self._print_input_layer()
         self._make_drive_assist()          # 0.1.42: ブレーキとクルーズも新しい settings で作り直す (クルーズは切れる)
+        self._apply_profile_hud_mode('プロファイルの切り替え')   # 0.1.55
         return True
+
+    def _apply_profile_hud_mode(self, why):
+        """(0.1.55) HUD MODE をプロファイルごとに。プロファイルの 'hud.mode' (users/ の上書きを含む) → users/vc_user.json の
+        'hud.mode' → HUD_DEPTH_MODE の順に使う。今と同じなら何もしない。HUD がまだ無ければ何もしない (起動時に呼び直す)。"""
+        hud = self.hud
+        if hud is None or not getattr(hud, 'initialized', False):
+            return
+        modes = getattr(hud, 'MODES', ())
+        s = self.inputs.settings if self.inputs is not None else {}
+        mode, src = s.get('hud.mode'), 'プロファイル'
+        if mode not in modes:
+            mode, src = load_user_settings(None).get('hud.mode'), 'users/vc_user.json'
+        if mode not in modes:
+            mode, src = HUD_DEPTH_MODE, '既定'
+        if getattr(hud, 'mode', None) != mode:
+            print("[Config] HUD MODE {} ({}、{})".format(str(mode).upper(), src, why))
+            hud.set_mode(mode)
+
+    def gui_setting(self, c):
+        """(0.1.55) VC コンソールで変えた設定 1 つを、その場で使う (保存はしない。VC コンソールの保存ボタンでプロファイルに入る)。
+        c = {"file", "key", "value", "remove"}。今のプロファイルと違うファイルの命令は捨てる。
+        remove = True (VC コンソールで「プロファイルに書く」を外した) なら、users/ の値か [CONFIG] の値に戻す。"""
+        inp = self.inputs
+        cur = os.path.basename(inp.profile_path) if (inp is not None and inp.profile_path) else None
+        f = os.path.basename(str(c.get('file') or ''))
+        key = str(c.get('key') or '')
+        if not cur or f.lower() != cur.lower():
+            print("[GUI] VC コンソールの設定 {} は、今のプロファイル ({}) のものではないので使いません".format(key, cur or '-'))
+            return
+        remove = bool(c.get('remove'))
+        value = c.get('value')
+        if remove:
+            over = load_user_settings(inp.profile_path)
+            if key in over:
+                value = over[key]
+                inp.settings[key] = value
+            else:
+                value = None
+                inp.settings.pop(key, None)
+        else:
+            inp.settings[key] = value
+        spec = [r for r in DRIVE_ASSIST_SETTINGS if r[0] == key]
+        if key == 'hud.mode':
+            self._apply_profile_hud_mode('VC コンソール')
+            what = str(getattr(self.hud, 'mode', '-')).upper() if self.hud is not None else '-'
+        elif spec and key != 'throttle.mode' and self.assist is not None:
+            k, cname, kind, lo, hi, choices = spec[0]
+            src = {k: value} if value is not None else {}
+            self.assist.cfg[k] = _assist_setting(src, k, globals()[cname], kind, lo, hi, choices, where='VC コンソール')
+            self.assist._item_cache = {}
+            self.assist.brake_cfg = self.assist.cfg
+            what = config_value_text(k, self.assist.cfg[k])
+        else:
+            print("[GUI] VC コンソールから: {} はその場では変えられません。保存すると読み直して効きます".format(key))
+            return
+        print("[GUI] VC コンソールから: {} → {} (その場で使う。保存はまだ)".format(CONFIG_LABELS.get(key, key), what))
 
     def _make_drive_assist(self):
         """(0.1.42) DriveAssist をプロファイルの settings から作る。前のものがクルーズ中なら切って、スロットルをその値から続ける。
@@ -9238,10 +9343,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if not self._user_applied and self.hud is not None and getattr(self.hud, 'initialized', False):
             self._user_applied = True
             us = load_user_settings(None)
-            mode = us.get('hud.mode')
-            if mode:
-                print("[Config] users/vc_user.json の HUD MODE {} を使います".format(str(mode).upper()))
-                self.hud.set_mode(mode)
+            self._apply_profile_hud_mode('起動時')          # 0.1.55: プロファイル → vc_user.json → 既定
             if isinstance(us.get('hud.position'), dict) and hasattr(self.hud, 'apply_position'):   # 0.1.47
                 self.hud.apply_position(us['hud.position'])
             elif hasattr(self.hud, 'log_base_eye'):
@@ -9262,7 +9364,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self.cfgmode.reset_tilt()                 # 0.1.45
             return
         right_ok = not self.is_pov_mode                               # 0.1.33: 十字キーモードの間、右パネルは動かない
-        if RIGHT_PANEL_BLOCKED_BY_LEFT and math.hypot(lx, ly) >= PANEL_STICK_DEADZONE:
+        if RIGHT_PANEL_BLOCKED_BY_LEFT and math.hypot(lx, ly) >= float(assist_cfg(self, 'panel.stick_deadzone', PANEL_STICK_DEADZONE)):
             right_ok = False                                          # 0.1.43: 左スティックを倒している間は右パネルを動かさない (01 の 3.4)
         self.inputs.update_panel_selection(lx, ly, rx, ry, right_enabled=right_ok)
 
@@ -10099,10 +10201,12 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 alpha = float(c.get('panel.bg_alpha', PANEL_BG_ALPHA))
                 tilt = float(c.get('panel.tilt_deg', PANEL_TILT_DEG))
                 sel_shape = c.get('panel.select_shape', PANEL_SELECT_SHAPE)                 # 0.1.54
-                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape)
+                sel_alpha = float(c.get('panel.select_alpha', PANEL_SELECT_ALPHA))          # 0.1.55
+                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape, sel_alpha)
                 if sig == self._panel_sent.get(side):
                     continue
-                self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha, select_shape=sel_shape), pos,
+                self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha, select_shape=sel_shape,
+                                                        select_alpha=sel_alpha), pos,
                                        PANEL_OVERLAY_WIDTH_M, tilt)
                 self._panel_sent[side] = sig
             except Exception as e:

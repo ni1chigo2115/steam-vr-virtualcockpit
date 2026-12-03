@@ -27,6 +27,14 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.12 の足したもの (_joystick.py v0.1.55 の形に合わせた)
+  - 即時反映 (ユーザー 2026-12-03): プロファイルのタブで値を変えると、そのプロファイルがコクピットの今のものなら、
+    命令 {"cmd": "setting", ...} ですぐにコクピットへ送る (コクピットはその場で使うだけ。保存は今まで通り保存ボタン)。
+    逆に、コクピットのコンフィグのメニューで変えた値 (users/profiles/<名前>.json) は、1 秒ごとに見て、変わったらその場で表に出す
+    (「保存していない変更」の印が付く。保存するとプロファイルに入る)。
+  - 設定: hud.mode (プロファイルごとの HUD MODE)、panel.stick_deadzone / panel.stick_release (選び始めと戻り)、
+    config.exec / config.flick_return_sec (コンフィグの実行)、panel.select_alpha (選んだ扇形の濃さ)。
+
 ■ 0.1.11 の足したもの (_joystick.py v0.1.54 の形に合わせた)
   - 設定: panel.tilt_exec / panel.tilt_exec_min / panel.rearm_margin / panel.slide_exec (右パネルの倒し実行)、
     config.flick_min / config.flick_back (コンフィグの flick)、panel.select_shape (選んだ扇形の辺)。
@@ -105,7 +113,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.11'
+VC_GUI_VERSION = '0.1.12'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -444,6 +452,19 @@ SETTING_SPECS = [
           'HUD の中心から左右のパネルの中心までの横の距離 [m] (0〜0.5)。', lo=0.0, hi=0.5, step=0.005),
     _spec('panel.below_gap_m', 'パネル: HUD からの下がり (m)', 'float', 0.02,
           'HUD の窓の下の端とパネルの上の端の間 [m] (-0.3〜0.5。マイナスで HUD に重なる)。', lo=-0.3, hi=0.5, step=0.005),
+    _spec('hud.mode', 'HUD の見せ方 (HUD MODE)', 'choice', 'fakefar',
+          'このプロファイルの HUD の見せ方。書かなければ、全体の設定 (users/vc_user.json) か既定の fakefar。', choices=['fakefar', 'far', 'plate']),
+    _spec('panel.stick_deadzone', 'パネル: 選び始めの倒し量', 'float', 0.60,
+          'スティックをこの倒し量 (0.2〜0.95) 以上倒すと、パネルの項目を選ぶ。', lo=0.2, hi=0.95, step=0.01),
+    _spec('panel.stick_release', 'パネル: 戻したとみなす倒し量', 'float', 0.45,
+          '一度倒したあと、この倒し量 (0.1〜0.9) より内側に戻すと「中央に戻した」とみなす。選び始めより小さく。', lo=0.1, hi=0.9, step=0.01),
+    _spec('panel.select_alpha', 'パネル: 選んだ扇形の濃さ', 'float', 0.78,
+          '選んだ扇形の塗りの濃さ。0 = 透明、1 = 透けない (既定 0.78)。', lo=0.0, hi=1.0, step=0.05),
+    _spec('config.exec', 'コンフィグ: 実行の方式', 'choice', 'flick',
+          'flick = 倒しきって素早く戻すと実行 (既定)。hold = 倒したまま少し待つと実行。どちらでも左トリガーの半押しで実行できる。',
+          choices=['flick', 'hold']),
+    _spec('config.flick_return_sec', 'コンフィグ: flick の戻しの時間 (秒)', 'float', 0.25,
+          '倒しきってから、この秒数 (0.05〜1) 以内に戻すと実行する。', lo=0.05, hi=1.0, step=0.01),
     _spec('panel.select_shape', 'パネル: 選んだ扇形の辺', 'choice', 'straight',
           'straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。', choices=['straight', 'arc']),
     _spec('panel.tilt_exec', 'パネル: 右の倒し実行の方式', 'choice', 'centre',
@@ -477,6 +498,7 @@ SETTING_GROUPS = [
     ('VIEW (頭の向き → RX / RY)', ['view.']),
     ('トリガー', ['input.']),
     ('十字キーとパネル', ['dpad.', 'panel.', 'config.']),
+    ('HUD', ['hud.']),
     ('デバッグ', ['debug.']),
 ]
 
@@ -1060,6 +1082,14 @@ def validate_binding_row(input_name, command, args_text):
     return errors, warnings, args
 
 
+def _mtime(path):
+    """0.1.12: ファイルの更新時刻。無い・読めないときは None。"""
+    try:
+        return os.path.getmtime(path) if path else None
+    except Exception:
+        return None
+
+
 def cockpit_override_path(profile_path):
     """0.1.11: コクピットのコンフィグのメニューで変えた値のファイル (users/profiles/<名前>.json)。無ければ None。"""
     if not profile_path:
@@ -1121,6 +1151,8 @@ class ProfileModel(object):
         self.dirty = False
         self.override_path = None     # 0.1.11: 重ねた users/ のファイル
         self.overrides = {}           # 0.1.11: 重ねた値 (キー → 値)
+        self.override_mtime = None    # 0.1.12: users/ のファイルの更新時刻 (変わったら読み直す)
+        self.override_seen = {}       # 0.1.12: 前に見た users/ の中身 (コクピットが新しく変えた値だけを拾う)
 
     def load(self, path):
         """読む。返り値 = (成功か, 状態バーに出す 1 行)。失敗したら今の中身は変えない。"""
@@ -1138,6 +1170,8 @@ class ProfileModel(object):
             note = ' (format が vc-profile / 1 ではないので、ジョイスティックは読みません)'
         self.override_path, over = read_cockpit_overrides(path)       # 0.1.11: コクピットで変えた値を重ねる
         self.overrides = {}
+        self.override_seen = dict(over)                               # 0.1.12
+        self.override_mtime = _mtime(cockpit_override_path(path))
         st = self.settings(create=bool(over))
         if over and st is not None:
             for k, v in over.items():
@@ -1167,6 +1201,32 @@ class ProfileModel(object):
         return True, '保存しました: {}{}{}。ジョイスティックが読み直したとき (N キーで切り替え、または再起動) に効きます'.format(
             os.path.basename(path), ' (古い中身は .bak に写しました)' if bak else '',
             ' (コクピットで変えた設定 {} 個をプロファイルに入れ、users/ から消しました)'.format(dropped) if dropped else '')
+
+    def poll_overrides(self):
+        """0.1.12: users/ のファイルが変わっていたら、コクピットが新しく変えた値を settings に重ねる。
+        返り値 = 変わったキーの一覧 (変わらなければ空)。"""
+        if not self.path:
+            return []
+        p = cockpit_override_path(self.path)
+        m = _mtime(p)
+        if m == self.override_mtime:
+            return []
+        self.override_mtime = m
+        _, over = read_cockpit_overrides(self.path)
+        changed = []
+        st = self.settings(create=bool(over))
+        if st is not None:
+            for k, v in over.items():
+                if self.override_seen.get(k, _NO_VALUE) == v:
+                    continue                   # 前に見たのと同じ (窓で直した値を、古い users/ の値で戻さない)
+                if st.get(k, _NO_VALUE) != v:
+                    st[k] = v
+                    changed.append(k)
+                self.overrides[k] = v
+        self.override_seen = dict(over)
+        if p:
+            self.override_path = p
+        return changed
 
     def settings(self, create=False):
         """settings の dict を返す。無ければ create=True で作る。dict でなければ None。"""
@@ -2256,6 +2316,7 @@ class SettingsTab(wx.Panel):
         elif key in settings:
             del settings[key]
         self.frame.mark_dirty()
+        self.frame.send_setting_live(key, settings.get(key), not row.chk.GetValue())   # 0.1.12: その場でコクピットへ
 
 
 # ------------------------------------------------------------------------------
@@ -3994,6 +4055,7 @@ class MainFrame(wx.Frame):
                 self.head_st.GetParent().Layout()
             self.cockpit_tab.update_status(st)
             self.follow_cockpit_profile(st)
+            self.poll_cockpit_overrides()       # 0.1.12
         except Exception as e:
             self.set_status('状態を表示できません: {}'.format(e))
 
@@ -4019,6 +4081,37 @@ class MainFrame(wx.Frame):
         self.fill_profile_choice(select_name=cur)
         self.load_selected(ask=False)
         msg = 'コクピットに合わせてプロファイルを {} にしました'.format(cur)
+        self.set_status(msg)
+        self.log_tab.add_note(msg)
+
+    def send_setting_live(self, key, value, remove):
+        """0.1.12: 窓で変えた設定 1 つを、すぐにコクピットへ送る (コクピットの今のプロファイルを開いているときだけ)。
+        コクピットはその場で使うだけで、保存はしない (保存はこの窓の保存ボタン)。"""
+        try:
+            st = self.cockpit_status
+            if st is None or not self.model.path or not same_profile_file(self.model.path, st.get('profile_file')):
+                return
+            ok, msg = send_cockpit_cmd(self.cmd_path, {'cmd': 'setting', 'file': os.path.basename(self.model.path),
+                                                       'key': key, 'value': value, 'remove': bool(remove)})
+            if ok:
+                self.set_status('コクピットに送りました (その場で使う。保存はまだ): {}'.format(key))
+            else:
+                self.set_status(msg)
+        except Exception as e:
+            self.set_status('コクピットに送れません: {}'.format(e))
+
+    def poll_cockpit_overrides(self):
+        """0.1.12: コクピットのコンフィグのメニューで変えた値 (users/) を、その場で表に出す。"""
+        try:
+            changed = self.model.poll_overrides()
+        except Exception as e:
+            self.set_status('users/ の設定を読めません: {}'.format(e))
+            return
+        if not changed:
+            return
+        self.settings_tab.on_model_loaded()
+        self.mark_dirty()
+        msg = 'コクピットで変えた設定を出しました (保存するとプロファイルに入ります): {}'.format(', '.join(sorted(changed)))
         self.set_status(msg)
         self.log_tab.add_note(msg)
 
