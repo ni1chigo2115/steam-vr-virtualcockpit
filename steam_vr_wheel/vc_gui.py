@@ -27,6 +27,9 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.13 の足したもの (_joystick.py v0.1.60 の形に合わせた)
+  - 設定: hud.window_scale / hud.window_width_scale (覗く窓の大きさ。全体と横幅。コクピットではその場で変わる)。
+
 ■ 0.1.12 の足したもの (_joystick.py v0.1.55 の形に合わせた)
   - 即時反映 (ユーザー 2026-12-03): プロファイルのタブで値を変えると、そのプロファイルがコクピットの今のものなら、
     命令 {"cmd": "setting", ...} ですぐにコクピットへ送る (コクピットはその場で使うだけ。保存は今まで通り保存ボタン)。
@@ -113,7 +116,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.12'
+VC_GUI_VERSION = '0.1.13'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -452,6 +455,11 @@ SETTING_SPECS = [
           'HUD の中心から左右のパネルの中心までの横の距離 [m] (0〜0.5)。', lo=0.0, hi=0.5, step=0.005),
     _spec('panel.below_gap_m', 'パネル: HUD からの下がり (m)', 'float', 0.02,
           'HUD の窓の下の端とパネルの上の端の間 [m] (-0.3〜0.5。マイナスで HUD に重なる)。', lo=-0.3, hi=0.5, step=0.005),
+    _spec('hud.window_scale', 'HUD: 覗く窓の大きさ (全体)', 'float', 1.0,
+          'FAR / FAKEFAR で HUD を切り取る覗く窓の大きさの倍率 (0.3〜1.5)。1.0 = 0.438 x 0.391 m (0.55 m 先)。'
+          '板・部品の角度・倍率は変わらない。機種に合わせて小さくする用。', lo=0.3, hi=1.5, step=0.02),
+    _spec('hud.window_width_scale', 'HUD: 覗く窓の横幅', 'float', 1.0,
+          '覗く窓の横幅だけに掛ける倍率 (0.3〜2.0)。全体の倍率の上に掛ける。横に長く・短くできる。', lo=0.3, hi=2.0, step=0.02),
     _spec('hud.mode', 'HUD の見せ方 (HUD MODE)', 'choice', 'fakefar',
           'このプロファイルの HUD の見せ方。書かなければ、全体の設定 (users/vc_user.json) か既定の fakefar。', choices=['fakefar', 'far', 'plate']),
     _spec('panel.stick_deadzone', 'パネル: 選び始めの倒し量', 'float', 0.60,
