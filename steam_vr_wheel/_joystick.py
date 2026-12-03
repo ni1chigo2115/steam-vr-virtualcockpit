@@ -248,6 +248,12 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
   0.1.59: 同じく滑り込みで、TGT / RDR / GEAR を往復すると効かなくなった (ユーザーの試用 2026-12-03)。原因: 「前の項目」を
     「最後に実行した項目」で覚えていたので、実行しない項目 (GEAR = トリガーで実行) を通って元の項目へ戻ると、選びが変わったと
     みなされなかった。装填が外れている間は「最後に選んでいた項目」を毎フレーム覚え、それと違う項目に入ったら実行する。
+  0.1.60: HUD の配置を作り直した (配置表 2026-12-03、ユーザーが Blender の土台で組んだもの)。HUD_LAYOUT = 'table' (既定):
+    基準点 = 窓 (HUD の絵の範囲) の中心 = 十字線。窓は基準点のまわりで上下左右とも対称 (ユーザーの前提)。大きさは
+    窓の大きさは HUD_WINDOW_SCALE (全体) と HUD_WINDOW_WIDTH_SCALE (横) で、部品と余白が入るまで広げる。部品の中心は HUD_PART_POS_M (基準点から 右, 上 [m]、実寸)。
+    cfg の段と版の表記は B の段の上端を基準に置く (HUD_CFG_VERSION_REF)。HUD_CENTER の既定を 'eye' に (基準は目の高さ、
+    'low' はオプション)。HUD_PLATE_POS の x +0.02 をなくした (二本線とパネルが右へ約 6 cm ずれていた原因の 1 つ)。
+    起動時に、窓の大きさと部品の中心をコンソールに 1 行で出す。'auto' にすると 0.1.59 までの置き方。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -351,7 +357,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.59'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.60'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -373,10 +379,13 @@ def app_version_short():
 
 # --- HUD板(1枚の板)の位置と大きさ -------------------------------------------------
 # 基準点 = 下の「操作インジゲータ」「通知インジゲータ」の位置を測る原点。z が板の奥行き位置 (頭からの距離)。
-HUD_PLATE_POS = (0.02, -0.13, -0.55)       # [CONFIG] 基準点 (x, y, z) [m]。y を上げると HUD 全体が上へ (前回 -0.225 は低すぎた)
-HUD_CENTER = 'low'                         # [CONFIG] (0.1.14) HUD の中心の位置。Y キーで切り替え:
-                                           #   'low' (既定) = HUD_PLATE_POS のまま (目より下。フラットのゲームの画面にかぶりにくい)
-                                           #   'eye' = 窓の中心を基準の目の真正面に合わせる (SACC と同じ。VR のゲーム向け)
+HUD_PLATE_POS = (0.0, -0.13, -0.55)        # [CONFIG] 基準点 (x, y, z) [m]。y を上げると HUD 全体が上へ (前回 -0.225 は低すぎた)
+                                           #   0.1.60: x を 0.02 から 0 に (左右の真ん中)。x, y を使うのは HUD_CENTER = 'low' のときだけ。
+                                           #   'eye' のときは基準点を基準の目の真正面に置く (z だけ使う)
+HUD_CENTER = 'eye'                         # [CONFIG] (0.1.14) HUD の中心の位置。Y キーで切り替え:
+                                           #   'eye' (0.1.60 から既定) = 窓の中心 (十字線) を基準の目の真正面に合わせる (SACC と同じ。
+                                           #         ユーザーの決定: HUD の基準は目の高さ。基準点・窓の中心・十字線が前後の一直線に並ぶ)
+                                           #   'low' = HUD_PLATE_POS のまま (目より下。フラットのゲームの画面にかぶりにくい。オプション)
 HUD_CENTER_LOW_ADJUST_M = (0.0, 0.0)       # [CONFIG] 'low' のときの微調整 (右, 上) [m]。, / . キーで探した値をここに書く
 HUD_CENTER_EYE_ADJUST_M = (0.0, 0.0)       # [CONFIG] 'eye' のときの微調整 (右, 上) [m]。同上
 HUD_PLATE_CENTER_ON_CORE = False           # [CONFIG] (0.1.17) True = 窓を HUD の中心 (十字線) を真ん中にした対称の大きさにする (HUD_PLATE_SIZE_M = None のとき)。False = 中身ぎりぎりの窓 (0.1.16 まで)
@@ -386,6 +395,42 @@ HUD_SCALE = 0.85                            # [CONFIG] HUD全体の大きさの�
 HUD_METERS_PER_PIXEL = 0.12 / 512.0        # [CONFIG] 1px の実寸 [m] (HUD_SCALE=1.0 のとき)
 HUD_PLATE_SIZE_M = None                    # [CONFIG] 板(窓)の大きさ (幅, 高さ)[m]。None = 中身に合わせて自動。数値にすると窓の外ははみ出さず切れる
 HUD_PLATE_MARGIN_PX = 48                   # [CONFIG] 窓の大きさが自動のとき、中身の周囲に足す余白 [px]。奥行き表示で絵が動ける範囲 (窓の外は切れる)
+
+# --- (0.1.60) 配置表による置き方 ---------------------------------------------------------
+# 「基準点から動かない盤の土台」に部品を置く。基準点 = 窓 (HUD の絵の範囲) の中心 = 十字線。
+# 値は配置表 (2026-12-03、ユーザーが Blender の土台で組み、Muse が測った) の実寸。0.55 m 先の面での (右, 上) [m]。
+# 角度で見ると 右 x = 0.55 * tan(水平角)、上 y = 0.55 * tan(垂直角)。HUD_SCALE を変えても、この位置 (実寸) は変わらない。
+# ※ ユーザーの言う「窓」は目のすぐ手前の覗く枠のこと。コードの「窓」は HUD の絵の範囲 (板)。どちらも中心は同じ軸の上。
+HUD_LAYOUT = 'table'                       # [CONFIG] 'table' (既定) = 下の HUD_PART_POS_M に置き、窓を基準点のまわりで対称にする /
+                                           #   'auto' = 0.1.59 までの置き方 (HUD_INDICATOR_OFFSET と HUD_NOTICE_OFFSET から並べ、窓は中身の大きさ)
+HUD_WINDOW_BASE_M = (0.438, 0.391)         # 'table' の窓の元の大きさ (幅, 高さ) [m、実寸]。0.1.59 の HUD の絵の範囲から推した値
+                                           #   (ユーザーの指示: 今はプログラムの値から推す)。大きさは下の 2 つの設定で変える
+HUD_WINDOW_SCALE = 1.0                     # [CONFIG] 窓の全体の大きさ (縦横まとめての倍率)。ユーザーの決定: 配置で設定にするのは
+                                           #   窓の大きさだけで、「全体」と「横」の 2 つに分ける (設計を簡単にするため)
+HUD_WINDOW_WIDTH_SCALE = 1.0               # [CONFIG] 窓の横の大きさ (横幅だけに掛ける倍率。全体の倍率の上に掛ける)
+                                           #   窓は常に基準点のまわりで対称。部品と余白 (HUD_PLATE_MARGIN_PX と立体視の左右の余白) が
+                                           #   入らない大きさのときは、対称のまま広げる (実際の大きさは起動時のログに出る)。
+                                           #   実行中には変えられない (オーバーレイのテクスチャの大きさが変わるため。変えたら再起動)
+HUD_PART_POS_M = {                         # [CONFIG] 'table' の部品の中心 (基準点から 右, 上) [m、実寸]。キーは部品の名前か通知の段の id
+    'indicator': (-0.1482, -0.1306),       #   操作インジゲータ (左 15.1° / 下 13.4°)
+    'log': (-0.1728, 0.1402),              #   デバッグログ (左 17.4° / 上 14.3°)。大きさは HUD_LOG_SIZE_M
+    'clock': (-0.1485, -0.0764),           #   時計の段 (左 15.1° / 下 7.9°)
+    'B': (0.1469, 0.0143),                 #   B の段 (BRAKE / MNVR。右 15.0° / 上 1.5°)
+    'cruise': (0.1469, -0.0243),           #   CRUISE の段 (右 15.0° / 下 2.5°)
+    'cfg': (0.1499, 0.2098),               #   コンフィグの段 (HUD_CFG_VERSION_REF = 'abs' のときだけ使う。右 15.2° / 上 20.9°)
+    'version': (0.1618, 0.1794),           #   版の表記 (同上。右 16.4° / 上 18.1°)
+}
+HUD_LOG_SIZE_M = (0.1321, 0.1195)          # [CONFIG] 'table' のデバッグログの大きさ (幅, 高さ) [m、実寸]。行数はこの高さに入る数
+HUD_CFG_VERSION_REF = 'b_top'              # [CONFIG] 'table' のコンフィグの段と版の表記の置き方:
+                                           #   'b_top' (既定、Muse の勧め) = B の段の上端から HUD_ABOVE_B_M の間隔で上に置く (B の大きさが変わってもついてくる)
+                                           #   'abs' = HUD_PART_POS_M の位置 (配置表の絶対の角度)
+HUD_ABOVE_B_M = {                          # [CONFIG] 'b_top' のときの (B の中心から右へのずれ, B の上端からその部品の下端までの間隔) [m、実寸]
+    'version': (0.0149, 0.1485),
+    'cfg': (0.0030, 0.1774),
+}
+HUD_ROW_OWN_PLACE_IDS = ('cfg', 'clock')   # [CONFIG] 'table' で、通知の列 (B → CRUISE → その下に積む段) に数えない段の id。
+                                           #   HUD_PART_POS_M に無い段 (デバッグ用など) は、列のいちばん下の段の下に左揃えで積む
+HUD_LAYOUT_LOG = True                      # [CONFIG] 'table' のとき、起動時に窓の大きさと部品の中心をコンソールに 1 行で出す
 # --- 画質 (解像度となめらかさ) ---------------------------------------------------------
 # HUD は3段階で描く: 内部の絵 (HUD_RENDER_SCALE 倍の細かさ) → 縮小・拡大して出力テクスチャへ → SteamVR が画面へ。
 # 縮小するときはミップマップ (前もって作った 1/2, 1/4... の絵) を使うので、小さく描いてもガビガビ・ちらつきが出にくい。
@@ -2137,6 +2182,10 @@ class HudLayout(object):
         self.extra_margin_x = max(0, int(extra_margin_x))   # 立体視で左右の目の絵がずれる分 (窓を横に広げる)
         self.mult = size_mult or {}        # 部品ごとの大きさの倍率 (内部用。既定はすべて 1.0)
         self.mpp = float(mpp)
+        # 0.1.60: 'table' の置き方。HUD_PART_POS_M などは実寸 [m] なので、HUD_SCALE を掛けた 1px の実寸で px にする
+        self.table = str(HUD_LAYOUT) == 'table'
+        self.mpp_real = self.mpp * float(HUD_SCALE)
+        self.b_geo = None                  # 'table': B の段の (中心 x, 上端 y) [px]。コンフィグの段と版の表記の基準
         self.panel_on = bool(HUD_PANEL_ENABLED)
         self.ss = hud_ss()
         self.panel_m = max(0, int(round(HUD_PANEL_MARGIN_PX * self.ss))) if self.panel_on else 0
@@ -2151,6 +2200,51 @@ class HudLayout(object):
         self._build_window()          # 起動時の表示の位置 (自動) は、ほかの部品で決まる窓から決める
         self._build_splash()
         self._build_window()
+        if self.table and HUD_LAYOUT_LOG:
+            self._print_table()
+
+    # ---- 0.1.60: 'table' の置き方の道具 ----
+    def _m2px(self, xy):
+        """実寸 (右, 上) [m] → 基準点からの px (右+, 下+)。"""
+        return (float(xy[0]) / self.mpp_real, -float(xy[1]) / self.mpp_real)
+
+    def _px2m(self, cx, cy):
+        return (cx * self.mpp_real, -cy * self.mpp_real)
+
+    def _above_b(self, name, w, h):
+        """'table' で、B の段を基準にした部品 (name = 'cfg' / 'version') の中心 [px]。B が無い・'abs' のときは HUD_PART_POS_M。"""
+        ab = HUD_ABOVE_B_M.get(name) if isinstance(HUD_ABOVE_B_M, dict) else None
+        if str(HUD_CFG_VERSION_REF) == 'b_top' and ab is not None and self.b_geo is not None:
+            bcx, btop = self.b_geo
+            bottom = btop - float(ab[1]) / self.mpp_real
+            return (bcx + float(ab[0]) / self.mpp_real, bottom - h / 2.0)
+        if name in HUD_PART_POS_M:
+            return self._m2px(HUD_PART_POS_M[name])
+        return None
+
+    def _print_table(self):
+        """起動時に 1 行: 窓の大きさと、部品の中心 (基準点から 右, 上) [m、実寸]。二本線やパネルのずれを確かめる手がかり。"""
+        try:
+            items = []
+
+            def add(name, g):
+                if g is None:
+                    return
+                x, y = self._px2m(g.topleft[0] + g.size[0] / 2.0, g.topleft[1] + g.size[1] / 2.0)
+                items.append('{} ({:+.3f}, {:+.3f})'.format(name, x, y))
+            add('IND', self.ind)
+            add('LOG', self.log)
+            for i, g in enumerate(self.row_geo):
+                rid = str(self.rows[i].get('id', '')) if i < len(self.rows) else ''
+                if rid.startswith(tuple(str(v) for v in (HUD_CENTER_CORE_SKIP or ()))):
+                    continue
+                add(rid, g)
+            add('VER', self.version)
+            wl, wt, wr, wb = self.window
+            print("[HUD] 配置 (table): 窓 {:.3f} x {:.3f} m (中心 = 基準点 = 十字線)、部品の中心 (右, 上) [m]: {}".format(
+                (wr - wl) * self.mpp_real, (wb - wt) * self.mpp_real, ', '.join(items)))
+        except Exception as e:
+            print("[HUD Warning] 配置のログを出せません: {}".format(e))
 
     # ---- 操作インジゲータ ----
     def _build_indicator(self):
@@ -2229,6 +2323,8 @@ class HudLayout(object):
         g.travel_x = max(0.0, (br - bl) / 2.0 - inset)
         g.travel_y = max(0.0, (bb - bt) / 2.0 - inset)
         g.center = (HUD_INDICATOR_OFFSET[0] / self.mpp, -HUD_INDICATOR_OFFSET[1] / self.mpp)
+        if self.table and 'indicator' in HUD_PART_POS_M:
+            g.center = self._m2px(HUD_PART_POS_M['indicator'])       # 0.1.60
         g.topleft = (int(round(g.center[0] - g.size[0] / 2.0)), int(round(g.center[1] - g.size[1] / 2.0)))
         self.ind = g
 
@@ -2269,6 +2365,9 @@ class HudLayout(object):
         ax = HUD_NOTICE_OFFSET[0] / self.mpp
         ay = -HUD_NOTICE_OFFSET[1] / self.mpp
         self.notice_col = (ax, colw)        # 通知の列の中心 x と幅 (バージョン表記の位置合わせに使う)
+        if self.table:
+            self._build_rows_table(sizes, colw)
+            return
         prev_cy = None
         prev_h = 0
         prev_space = 0.0
@@ -2284,6 +2383,41 @@ class HudLayout(object):
                                      topleft=(int(round(cx - w / 2.0)), int(round(cy - h / 2.0)))))
             prev_cy, prev_h = cy, h
             prev_space = float(self.rows[i].get('space_after_px', 0)) * mult
+
+    def _build_rows_table(self, sizes, colw):
+        """
+        0.1.60 'table': 段を HUD_PART_POS_M の位置 (中心) に置く。コンフィグの段は B の段の上端が基準 (HUD_CFG_VERSION_REF)。
+        位置の無い段は、通知の列 (HUD_ROW_OWN_PLACE_IDS に無い段) のいちばん下の段の下に、左端をそろえて積む。
+        段の順番 (HUD_NOTICE_ROWS) は B が先なので、B を置いてからコンフィグの段を置ける。
+        """
+        own = tuple(str(v) for v in (HUD_ROW_OWN_PLACE_IDS or ()))
+        gap = HUD_NOTICE_ROW_GAP_PX * self.ss
+        cur = None                            # 通知の列のいちばん下の段: (左端, 中心 y, 高さ, 後ろの空き)
+        for i, (w, h, m) in enumerate(sizes):
+            row = self.rows[i]
+            rid = str(row.get('id', ''))
+            c = None
+            if rid == 'cfg':
+                c = self._above_b('cfg', w, h)
+            elif rid in HUD_PART_POS_M:
+                c = self._m2px(HUD_PART_POS_M[rid])
+            if c is None:
+                if cur is None:
+                    left = HUD_NOTICE_OFFSET[0] / self.mpp - colw / 2.0
+                    cy = -HUD_NOTICE_OFFSET[1] / self.mpp
+                else:
+                    left = cur[0]
+                    cy = cur[1] + cur[2] / 2.0 + gap + cur[3] + h / 2.0
+                cx = left + w / 2.0
+            else:
+                cx, cy = c
+            geo = _Bag(size=(w, h), margin=m, topleft=(int(round(cx - w / 2.0)), int(round(cy - h / 2.0))))
+            self.row_geo.append(geo)
+            if rid == 'B':
+                self.b_geo = (cx, geo.topleft[1])
+                self.notice_col = (cx, colw)
+            if rid not in own:
+                cur = (geo.topleft[0], cy, h, float(row.get('space_after_px', 0)) * self.mult.get('notice', 1.0))
 
     def _static_text(self, text, size, color, panel, opacity=None):
         """にじみ + (必要なら) 薄板付きの文字の絵。"""
@@ -2304,6 +2438,12 @@ class HudLayout(object):
         mult = self.mult.get('notice', 1.0)
         img, m = self._static_text(app_version_short(), float(HUD_VERSION_FONT_PX) * mult,
                                    tuple(HUD_VERSION_COLOR), HUD_VERSION_PANEL)
+        if self.table:
+            c = self._above_b('version', img.width, img.height)      # 0.1.60
+            if c is not None:
+                self.version = _Bag(img=img, size=img.size,
+                                    topleft=(int(round(c[0] - img.width / 2.0)), int(round(c[1] - img.height / 2.0))))
+                return
         ax, colw = self.notice_col
         top0 = self.row_geo[0].topleft[1] if self.row_geo else int(round(-HUD_NOTICE_OFFSET[1] / self.mpp))
         step = (HUD_NOTICE_ROW_HEIGHT_PX + HUD_NOTICE_ROW_GAP_PX) * mult
@@ -2354,6 +2494,8 @@ class HudLayout(object):
             top = (self.version.topleft[1] + self.version.size[1]) if self.version is not None else wt
             low = min(r.topleft[1] for r in self.row_geo) if self.row_geo else 0
             cy = (top + low) / 2.0 if low - top >= h else (wt + wb) / 2.0
+            if self.table:
+                cx, cy = 0.0, 0.0             # 0.1.60: 窓の真ん中 (十字線の上。起動の数秒だけ)
         self.splash = _Bag(img=img, size=img.size, topleft=(int(round(cx - w / 2.0)), int(round(cy - h / 2.0))))
 
     # ---- デバッグログ (操作インジゲータの上、左揃え) ----
@@ -2398,6 +2540,11 @@ class HudLayout(object):
             self.assets.fonts.font_for_char(u'\u3042', float(HUD_LOG_FONT_PX) * mult)    # 日本語のフォントを先に読んでおく
         except Exception:
             pass
+        tbl = None
+        if self.table and 'log' in HUD_PART_POS_M:
+            # 0.1.60: 置き場所と大きさは配置表 (HUD_PART_POS_M['log'] が中心、HUD_LOG_SIZE_M が外形)
+            tcx, tcy = self._m2px(HUD_PART_POS_M['log'])
+            tbl = (tcx, tcy, float(HUD_LOG_SIZE_M[0]) / self.mpp_real, float(HUD_LOG_SIZE_M[1]) / self.mpp_real)
         for scale in (1.0, max(0.5, float(HUD_LOG_LARGE_SCALE))):
             g = _Bag()
             g.font_px = max(4.0, float(HUD_LOG_FONT_PX) * mult * scale)
@@ -2416,6 +2563,13 @@ class HudLayout(object):
             g.size = (g.text_w + 2 * p, g.n_lines * g.pitch + 2 * p)
             off = [float(v) for v in HUD_LOG_OFFSET_PX][:2]
             g.topleft = (int(left - p + round(off[0] * mult)), int(bottom - g.n_lines * g.pitch - p - round(off[1] * mult)))
+            if tbl is not None:
+                g.text_w = max(64, int(tbl[2] - 2 * p))
+                n = int(HUD_LOG_LINES / scale) if HUD_LOG_LINES is not None else int((tbl[3] - 2 * p) // g.pitch)
+                g.n_lines = max(2, n)
+                g.size = (g.text_w + 2 * p, g.n_lines * g.pitch + 2 * p)
+                g.topleft = (int(round(tbl[0] - g.size[0] / 2.0 + off[0] * mult)),
+                             int(round(tbl[1] - g.size[1] / 2.0 - off[1] * mult)))
             self.logs.append(g)
         self.log, self.log_large = self.logs[0], self.logs[1]
 
@@ -2442,7 +2596,25 @@ class HudLayout(object):
         if cr:
             core_center = ((min(r[0] for r in cr) + max(r[2] for r in cr)) / 2.0,
                            (min(r[1] for r in cr) + max(r[3] for r in cr)) / 2.0)
-        if HUD_PLATE_SIZE_M is None:
+        if self.table:
+            # 0.1.60: 窓は基準点 (= 十字線) のまわりで上下左右とも対称 (ユーザーの前提)。HUD_WINDOW_BASE_M × 倍率を最小に、
+            # 部品 + 余白 (HUD_PLATE_MARGIN_PX、左右は立体視の余白も) が入るまで広げる。HUD の中心も基準点
+            # デバッグ用・文字テスト用の段 (HUD_CENTER_CORE_SKIP) は窓の大きさに数えない (数えると窓が下と右へ大きく広がる)。
+            # 出したときは CRUISE の下に積まれ、窓からはみ出す分は切れる
+            rects = [(g.topleft[0], g.topleft[1], g.topleft[0] + g.size[0], g.topleft[1] + g.size[1]) for g in core if g is not None]
+            rects += [(g.topleft[0], g.topleft[1], g.topleft[0] + g.size[0], g.topleft[1] + g.size[1])
+                      for g in [self.version, self.splash] + list(self.texts) if g is not None]
+            mg = max(0, int(round(HUD_PLATE_MARGIN_PX * self.ss)))
+            mx = mg + self.extra_margin_x
+            ws = float(HUD_WINDOW_SCALE)
+            hw = max(float(HUD_WINDOW_BASE_M[0]) * ws * float(HUD_WINDOW_WIDTH_SCALE) / 2.0 / self.mpp_real,
+                     max(max(-r[0], r[2]) for r in rects) + mx)
+            hh = max(float(HUD_WINDOW_BASE_M[1]) * ws / 2.0 / self.mpp_real,
+                     max(max(-r[1], r[3]) for r in rects) + mg)
+            hw, hh = int(math.ceil(hw)), int(math.ceil(hh))
+            wl, wr, wt, wb = -hw, hw, -hh, hh
+            core_center = (0.0, 0.0)
+        elif HUD_PLATE_SIZE_M is None:
             mg = max(0, int(round(HUD_PLATE_MARGIN_PX * self.ss)))
             mx = mg + self.extra_margin_x
             wl = min(r[0] for r in rects) - mx
