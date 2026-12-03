@@ -245,6 +245,9 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     (ユーザーの試用 2026-12-03)。原因: 滑り込んだ先でも倒し量が T (panel.tilt_exec_min) 以上になるまで実行を待っていたので、
     スティックを回す途中で倒し量が T 未満 (T − 幅 以上) のまま隣へ移ると実行されなかった。装填が外れている (T − 幅 より外にいる)
     ときは、選びが変わった時点で実行するようにした。装填済みのとき (最初に倒す・再装填の後) は今までどおり T を越えた瞬間。
+  0.1.59: 同じく滑り込みで、TGT / RDR / GEAR を往復すると効かなくなった (ユーザーの試用 2026-12-03)。原因: 「前の項目」を
+    「最後に実行した項目」で覚えていたので、実行しない項目 (GEAR = トリガーで実行) を通って元の項目へ戻ると、選びが変わったと
+    みなされなかった。装填が外れている間は「最後に選んでいた項目」を毎フレーム覚え、それと違う項目に入ったら実行する。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -348,7 +351,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.58'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.59'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -7217,16 +7220,21 @@ class InputLayer(object):
                 print("[Panel] {}: 再装填 (倒し量 {:.2f})".format(side, mag))
             st[0], st[1] = True, None
             return
-        if ps.selected is None or self._panel_waits_trigger(side):
+        if ps.selected is None:
             return
+        if not st[0]:
+            changed = ps.selected != st[1]           # 装填が外れている: 滑り込み (選びが変わった) のときだけ実行
+            st[1] = ps.selected                      # 0.1.59: 実行しない項目 (GEAR など) を通っても「前の項目」を更新する
+            if not (slide and changed):
+                return                               #   0.1.58: ここでは T 以上を待たない (T − 幅 より外にいれば実行)
+            if self._panel_waits_trigger(side) or panel_slot_from_stick(x, y, ps.slot_count(), 0.0) != ps.selected:
+                return
+            self._panel_run(side, 'tilt')
+            return
+        if mag < t_min or self._panel_waits_trigger(side):
+            return                                   # 装填済み: T を越えた瞬間に実行
         if panel_slot_from_stick(x, y, ps.slot_count(), 0.0) != ps.selected:
             return                                   # スティックの向きの項目が選べない (NONE など): 実行しない
-        if st[0]:
-            if mag < t_min:
-                return                               # 装填済み: T を越えた瞬間に実行
-        elif not (slide and ps.selected != st[1]):
-            return                                   # 装填が外れている: 滑り込み (選びが変わった) のときだけ。
-                                                     #   0.1.58: ここでは T 以上を待たない (T − 幅 より外にいれば実行)
         st[0], st[1] = False, ps.selected
         self._panel_run(side, 'tilt')
 
