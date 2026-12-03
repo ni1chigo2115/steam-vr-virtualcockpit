@@ -430,6 +430,9 @@ HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心
     'cfg': (15.25, 20.88),                 #   コンフィグの段。ユーザー: 置き場所は後で変えそう。動かすときはこの 1 行だけ書き換える
     'version': (16.39, 18.07),             #   版の表記
 }
+HUD_PART_ANGLE_SCALE = 0.7                 # [CONFIG] HUD_PART_POS_DEG の角度に一律に掛ける倍率 (部品の密度)。1.0 = 配置表のまま /
+                                           #   小さいほど部品が十字線の方へ寄る (大きさは変えない)。ユーザーの実機の所感 (2026-12-03、VRChat の SACC):
+                                           #   配置表の ±15° は SACC 自身の部品 (約 ±10°) より外側に見える → 0.7 から試す
 HUD_LOG_SIZE_M = (0.1321, 0.1195)          # [CONFIG] 'table' のデバッグログの大きさ (幅, 高さ) [m、実寸]。行数はこの高さに入る数
 HUD_CFG_VERSION_REF = 'abs'                # [CONFIG] 'table' のコンフィグの段と版の表記の置き方 (#145/026 の決定: 絶対角度が主、B 基準は補助):
                                            #   'abs' (既定) = HUD_PART_POS_DEG の位置 (配置表の絶対の角度)
@@ -2223,7 +2226,8 @@ class HudLayout(object):
     def _deg2px(self, hv):
         """0.1.60: 向き (水平角 右+, 垂直角 上+) [度] → 基準点からの px。板の上の実寸 = 距離 * tan(角度)。"""
         d = self.view_d
-        return self._m2px((d * math.tan(math.radians(float(hv[0]))), d * math.tan(math.radians(float(hv[1])))))
+        k = float(HUD_PART_ANGLE_SCALE)                    # 部品の密度 (角度に一律の倍率)
+        return self._m2px((d * math.tan(math.radians(float(hv[0]) * k)), d * math.tan(math.radians(float(hv[1]) * k))))
 
     def _px2m(self, cx, cy):
         return (cx * self.mpp_real, -cy * self.mpp_real)
