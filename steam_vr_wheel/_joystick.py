@@ -259,8 +259,6 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     横幅 'hud.window_width_scale' は、プロファイル・GUI・コンフィグ (POSITION ▸ HUD ▸ WIN SIZE / WIN WIDTH) からその場で変えられる。
     コンフィグの段はクロスヘアの下、頭の 'CONFIG' を外した。
     コンフィグの左パネルで値を持つ項目 (HUD MODE など) は、倒しでは選ぶだけにした (倒しきって戻すと値が 1 つ進んでいた)。
-    右パネルを上に倒して実行する項目は PANEL_GESTURE_GRACE_SEC (0.15 秒) 待つ。両スティックを上 (コンフィグの出入り) の途中で、
-    右パネルの 1 番が実行されていた (ユーザーの報告)。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -6970,10 +6968,6 @@ PANEL_TILT_REARM_MARGIN = 0.05   # [CONFIG] (0.1.53) 'threshold': T からこれ
                                  #   大きくしすぎない: 戻しが大きいと、押し直すときに角度がずれて隣の項目を選ぶ (ユーザーの体験、#154/006)
 PANEL_TILT_SLIDE_EXEC = False    # [CONFIG] (0.1.53) 'threshold': True = T を越えたまま隣の項目へ滑り込んでも実行する / False = しない。'panel.slide_exec'
                                  #   (一度 T - 幅 を下回ってから越えた項目だけ実行)。決定 B とは別の選択肢 (#154/006)
-PANEL_GESTURE_GRACE_SEC = 0.15   # [CONFIG] (0.1.60) 右パネルを上 (コンフィグの出入りの向き、CONFIG_GESTURE_ANGLE_DEG 以内) に倒して実行する項目は、
-                                 #   この時間 [秒] だけ待ってから実行する。その間に左スティックも倒れたら (両スティックを上の操作が始まる)、実行しない。
-                                 #   ユーザーの報告 (2026-12-03): コンフィグに入るとき、右パネルの 1 番が実行された。右は PANEL_STICK_DEADZONE (0.60) で
-                                 #   選んで実行し、出入りの操作は CONFIG_GESTURE_MIN (0.70) で始まるので、先に右の 1 番が動いていた。0 = 待たない (0.1.59 まで)
 PANEL_PRESS_SEC = 0.10       # [CONFIG] (0.1.34) パネルの項目でボタンを出すとき、押している時間 [秒] (0.1.41: 押しっぱなしのときは、これが最短の時間)
 PANEL_TILT_EXECS = ('centre', 'threshold')
 PANEL_ITEM_HOLD = True       # [CONFIG] (0.1.41) True = 実行した操作 (トリガーの半押し / スティックを倒したまま) を続けている間、項目のボタンを押したままにする。
@@ -7410,8 +7404,6 @@ class InputLayer(object):
         右の項目で exec が 'trigger' でないもの (既定 'tilt') は、倒した時点で実行する。
         一度中央 (遊びの中) に戻してから同じ向きに倒すと、同じ項目をもう一度実行する。"""
         self._panel_release_due()                    # 0.1.34
-        if self.panel_frozen or not right_enabled:
-            self._panel_tilt_pending = None          # 0.1.60: 出入りの操作が始まった (左も倒した) ので、待っていた右の実行を取り消す
         if not self.panels or self.panel_frozen:      # 0.1.43: 出入りの操作の間は選ばない
             return
         if not hasattr(self, '_panel_stick_out'):
@@ -7430,8 +7422,6 @@ class InputLayer(object):
                 if slot is None:
                     continue
             if slot is None:
-                if side == 'right_game':
-                    self._panel_tilt_pending_due(force=True)   # 0.1.60: 待ちの間に中央へ戻した (素早く倒して戻した) ときは、ここで実行する
                 if self._panel_stick_out.get(side) and ps.selected is not None and not self._panel_latches(ps):
                     back = ps.latched if (ps.latched is not None and ps.selectable(ps.latched)) else None
                     ps.select(back or '0')                # 0.1.43: latch: false の項目は、戻すと選びが消える (前の項目へ)
@@ -7450,10 +7440,9 @@ class InputLayer(object):
             if not was_out:
                 self._panel_tilted(side, slot)       # 0.1.42: 中央から倒した瞬間 (クルーズの 2 回倒し)
             if side == 'right_game' and not threshold and not self._panel_waits_trigger(side):
-                self._panel_tilt_run(side, x, y)     # 0.1.60: 上なら少し待つ
+                self._panel_run(side, 'tilt')
         if threshold:
             self._panel_tilt_threshold('right_game', rx, ry, right_enabled)   # 0.1.53
-        self._panel_tilt_pending_due()               # 0.1.60
         self._panel_release_due()                    # 0.1.41: 中央に戻したフレームで、押しっぱなしの項目を離す
 
     def _panel_tilt_threshold(self, side, x, y, on):
@@ -7483,35 +7472,13 @@ class InputLayer(object):
                 return                               #   0.1.58: ここでは T 以上を待たない (T − 幅 より外にいれば実行)
             if self._panel_waits_trigger(side) or panel_slot_from_stick(x, y, ps.slot_count(), 0.0) != ps.selected:
                 return
-            self._panel_tilt_run(side, x, y)         # 0.1.60
+            self._panel_run(side, 'tilt')
             return
         if mag < t_min or self._panel_waits_trigger(side):
             return                                   # 装填済み: T を越えた瞬間に実行
         if panel_slot_from_stick(x, y, ps.slot_count(), 0.0) != ps.selected:
             return                                   # スティックの向きの項目が選べない (NONE など): 実行しない
         st[0], st[1] = False, ps.selected
-        self._panel_tilt_run(side, x, y)             # 0.1.60
-
-    def _panel_tilt_run(self, side, x, y):
-        """(0.1.60) 右パネルの倒し実行。スティックが上 (コンフィグの出入りの向き) なら、すぐには実行せず PANEL_GESTURE_GRACE_SEC だけ待つ
-        (実行は _panel_tilt_pending_due)。待ちの間に出入りの操作が始まったら update_panel_selection が取り消す。"""
-        grace = float(PANEL_GESTURE_GRACE_SEC)
-        if grace > 0 and abs(math.degrees(math.atan2(x, y))) <= CONFIG_GESTURE_ANGLE_DEG:
-            self._panel_tilt_pending = (side, self.panels[side].selected, time.time() + grace)
-            return
-        self._panel_tilt_pending = None
-        self._panel_run(side, 'tilt')
-
-    def _panel_tilt_pending_due(self, force=False):
-        """(0.1.60) 待っていた右の実行を、時間が来たら (force なら今すぐ) 行う。選びが変わっていたら行わない。"""
-        p = getattr(self, '_panel_tilt_pending', None)
-        if p is None or (not force and time.time() < p[2]):
-            return
-        self._panel_tilt_pending = None
-        side, slot = p[0], p[1]
-        ps = (self.panels or {}).get(side)
-        if ps is None or ps.selected != slot or self.panel_frozen:
-            return
         self._panel_run(side, 'tilt')
 
     def _panel_latches(self, ps):
