@@ -27,6 +27,41 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.12 の足したもの (_joystick.py v0.1.55 の形に合わせた)
+  - 即時反映 (ユーザー 2026-12-03): プロファイルのタブで値を変えると、そのプロファイルがコクピットの今のものなら、
+    命令 {"cmd": "setting", ...} ですぐにコクピットへ送る (コクピットはその場で使うだけ。保存は今まで通り保存ボタン)。
+    逆に、コクピットのコンフィグのメニューで変えた値 (users/profiles/<名前>.json) は、1 秒ごとに見て、変わったらその場で表に出す
+    (「保存していない変更」の印が付く。保存するとプロファイルに入る)。
+  - 設定: hud.mode (プロファイルごとの HUD MODE)、panel.stick_deadzone / panel.stick_release (選び始めと戻り)、
+    config.exec / config.flick_return_sec (コンフィグの実行)、panel.select_alpha (選んだ扇形の濃さ)。
+
+■ 0.1.11 の足したもの (_joystick.py v0.1.54 の形に合わせた)
+  - 設定: panel.tilt_exec / panel.tilt_exec_min / panel.rearm_margin / panel.slide_exec (右パネルの倒し実行)、
+    config.flick_min / config.flick_back (コンフィグの flick)、panel.select_shape (選んだ扇形の辺)。
+  - コクピットのコンフィグのメニューで変えた値は、本体が users/profiles/<名前>.json に保存する (プロファイルの JSON とは別のファイル)。
+    0.1.10 までの窓はそれを読まなかったので、コクピットで変えた値が窓に出なかった。0.1.11 からは、プロファイルを読むときに重ねて出す。
+    窓で保存すると、重ねた値はプロファイルに入り、users/ の同じ値は消す (窓で直した値が、users/ の古い値に負けないように)。
+
+■ 0.1.10 の足したもの (_joystick.py v0.1.52 の形に合わせた)
+  - 設定: throttle.sensitivity (スロットルの感度)、cruise.travel_cut / cruise.travel_cut_center (クルーズ中の稼働距離を何 % 短くするか)、
+    panel.bg_alpha (パネルの背景の濃さ)、panel.tilt_deg (傾き)、panel.side_offset_m / panel.below_gap_m (置き場所)。
+
+■ 0.1.9 の足したもの (_joystick.py v0.1.51 の形に合わせた)
+  - 設定: view.double (button / key / off)、view.double_button (vJoy ボタン)、view.double_key (キー)。
+    VIEW のダブルクリックで押すもの。パネルの項目の「ダブルクリック」の欄 (double) を書いた項目は、そちらが優先。
+
+■ 0.1.8 の足したもの (_joystick.py v0.1.50 の形に合わせた)
+  - 設定: stick.max_angle_x/y/z (操縦桿の角度の範囲。この角度で出力が端)。
+
+■ 0.1.7 の足したもの (_joystick.py v0.1.49 の形に合わせた)
+  - パネルの項目の命令が view のとき「ダブルクリック」の欄 (既定: vJoy ボタン 10 / vJoy ボタン / キーボード / 使わない) と番号・キーの欄。
+    項目の "double" に書く。命令を view 以外にすると double は消す。知らない形の double は書き換えない。
+  - 設定: stick.ramp_min_x/y、stick.ramp_max_x/y (出力ランプ。ロールとピッチ)。
+
+■ 0.1.6 の足したもの (_joystick.py v0.1.48 の形に合わせた)
+  - 設定 cruise.double_click_sec を panel.double_click_sec に改名 (クルーズと VIEW のダブルクリックで使う)。
+  - パネルの項目のキー double (VIEW のダブルクリックで押すもの) を、知らないキーとして警告しない。フォームの欄はまだ無い (JSON に書く)。
+
 ■ 0.1.5 の足したもの (_joystick.py v0.1.47 の形に合わせた)
   - プロファイルの欄 (選び・再読込・保存) を、どのタブでも窓の上に出す。選ぶと、動いているコクピットにも profile_load を送る
     (SWITCH_COCKPIT_ON_CHOOSE)。起動したときは、動いているコクピットのプロファイルを開く (--profile を書いたときはそちら)。
@@ -78,7 +113,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.5'
+VC_GUI_VERSION = '0.1.12'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -87,6 +122,8 @@ STATUS_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_status.json')      # 本体
 CMD_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_cmd.txt')             # この窓が足す命令
 ALIVE_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_gui_alive.txt')     # この窓が 1 秒ごとに書く生存の印
 DEFAULT_PROFILE_FILE = 'default.json'
+USERS_DIRS = [os.path.join(os.path.dirname(PACKAGE_DIR), 'users'),     # 0.1.11: _joystick.py の USERS_DIR と
+              os.path.join(PACKAGE_DIR, 'media', 'users')]             #   USERS_DIR_FALLBACK と同じ (コンフィグのメニューで変えた値の置き場)
 SWITCH_COCKPIT_ON_CHOOSE = True   # [CONFIG] 0.1.5: 上のプロファイル欄で選んだら、動いているコクピット (VR 内) もそのプロファイルに切り替える
 
 LOG_POLL_MS = 250                       # [CONFIG] ログを読みに行く間隔 (ミリ秒)
@@ -102,7 +139,10 @@ NEW_ITEM_LABEL = 'NEW'                  # [CONFIG] スロットを足したと�
 
 PANEL_SLOT_MAX = 8                      # 1 つの階層に置けるスロットの数 (_joystick.py の PANEL_SLOTS)
 PANEL_BACK_SLOT = '1'                   # 下の階層で「戻る」に予約されている番号
-ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud']
+VIEW_DOUBLE_BUTTON_DEFAULT = 10   # 0.1.7: _joystick.py の VIEW_DOUBLE_BUTTON と同じ (項目に double が無いときに押すボタン)
+_NO_DOUBLE = object()
+_NO_VALUE = object()              # 0.1.11: settings にキーが無い印             # 0.1.7: 項目に double が書かれていない印
+ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud', 'double']   # 0.1.6: double (VIEW のダブルクリック)
 TOP_KEY_ORDER = ['format', 'format_version', 'profile', 'settings', 'input', 'panels']
 PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view']   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
 # 0.1.5: 命令 'key' に書けるキーの名前 (_joystick.py の KEY_SCANCODES と同じ。'sc:0x1E' の形も書ける)
@@ -308,8 +348,9 @@ SETTING_SPECS = [
     _spec('brake.axis', 'ブレーキの軸', 'choice', 'HID_USAGE_SL1', 'method が axis のとき、ブレーキを出す vJoy の軸。', choices=VJOY_AXES),
     _spec('brake.button', 'ブレーキのボタン', 'int', 28, 'method が button のとき、押す vJoy のボタン番号 (1〜128)。', lo=1, hi=128, step=1),
     _spec('brake.button_on', 'ボタンを押す量', 'float', 0.5, 'ボタンを押すブレーキ量 (0〜1)。', lo=0.0, hi=1.0, step=0.05),
-    _spec('cruise.double_click_sec', 'クルーズ: 二度引きの間隔', 'float', 0.40,
-          'トリガーを 2 回引く間隔がこの秒数以内なら、クルーズの入り切り (0.1〜1.5)。', lo=0.1, hi=1.5, step=0.05),
+    _spec('panel.double_click_sec', 'パネル: 二度引きの間隔', 'float', 0.40,
+          'トリガーを 2 回引く間隔がこの秒数以内なら、ダブルクリック。クルーズの入り切りと VIEW のボタン (0.1〜1.5)。旧 cruise.double_click_sec。',
+          lo=0.1, hi=1.5, step=0.05),
     _spec('cruise.double_tilt_sec', 'クルーズ: 二度倒しの間隔', 'float', 0.60,
           'CRUISE の方向にスティックを 2 回倒す間隔がこの秒数以内なら、通常 / 中央クルーズの切り替え (0.1〜1.5)。', lo=0.1, hi=1.5, step=0.05),
     _spec('cruise.exit_on_move', 'クルーズ: 動かして終える', 'floatnull', None,
@@ -317,6 +358,11 @@ SETTING_SPECS = [
     _spec('cruise.adjust', 'クルーズ: つかんだとき', 'choice', 'temporary',
           'temporary = つかんでいる間だけレバーの値 (離すと戻る)。set = 離したところを新しいクルーズの値にする。locked = 変わらない。',
           choices=['temporary', 'set', 'locked']),
+    _spec('cruise.travel_cut', 'クルーズ: 稼働距離を短く (%)', 'float', 0.0,
+          'クルーズ中にスロットルをつかんだとき、0〜100% に動かす手の距離を何 % 短くするか (0〜90)。50 = 半分の距離。'
+          '感度は throttle.sensitivity ÷ (1 − 割合) になる。', lo=0.0, hi=90.0, step=5.0),
+    _spec('cruise.travel_cut_center', 'C クルーズ: 稼働距離を短く (%)', 'float', 0.0,
+          'C クルーズ (センター) のときの同じもの (0〜90)。', lo=0.0, hi=90.0, step=5.0),
     _spec('stick.anti_deadzone_x', 'アンチデッドゾーン: 左右 (ロール)', 'float', 0.0,
           '操縦桿の左右 (ロール)。0 から動き始めた瞬間に、出力をこの値から始める (ゲーム側のデッドゾーンを打ち消す。0.20 ≒ Steam の 6500)。',
           lo=0.0, hi=0.5, step=0.01),
@@ -338,6 +384,25 @@ SETTING_SPECS = [
           '中央からこの量までの倒しは 0 にする。その外は端まで引き伸ばす。', lo=0.0, hi=0.5, step=0.01),
     _spec('stick.deadzone_z', 'デッドゾーン: ひねり (ヨー)', 'float', 0.0,
           '中央からこの量までのひねりは 0 にする (ヨーがすぐ入ってしまうとき)。その外は端まで引き伸ばす。', lo=0.0, hi=0.5, step=0.01),
+    _spec('stick.ramp_min_x', '出力ランプ: 最小 (ロール)', 'float', 0.0,
+          'Steam の出力ランプの最小値と同じ考え方。中央からこの量までの倒しは 0 (ドリフト対策。記事のおすすめ 0.03〜0.08)。'
+          'デッドゾーンのあと、アンチデッドゾーンの前にかける (0〜0.5)。', lo=0.0, hi=0.5, step=0.01),
+    _spec('stick.ramp_min_y', '出力ランプ: 最小 (ピッチ)', 'float', 0.0,
+          '中央からこの量までの倒しは 0 (0〜0.5)。', lo=0.0, hi=0.5, step=0.01),
+    _spec('stick.ramp_max_x', '出力ランプ: 最大 (ロール)', 'float', 1.0,
+          'Steam の出力ランプの最大値と同じ考え方。この量まで倒すと出力が端になる (倒す距離が短くなる。1 = 今まで通り、0.5〜1)。',
+          lo=0.5, hi=1.0, step=0.01),
+    _spec('stick.ramp_max_y', '出力ランプ: 最大 (ピッチ)', 'float', 1.0,
+          'この量まで倒すと出力が端になる (1 = 今まで通り、0.5〜1)。', lo=0.5, hi=1.0, step=0.01),
+    _spec('stick.max_angle_x', '角度の範囲: 左右 (ロール)', 'float', 60.0,
+          '操縦桿をこの角度 [度] まで傾けると出力が端になる。小さいほど敏感 (Steam の Dead Zone Outer と同じ働き。10〜120)。',
+          lo=10.0, hi=120.0, step=1.0),
+    _spec('stick.max_angle_y', '角度の範囲: 前後 (ピッチ)', 'float', 60.0,
+          'この角度 [度] まで傾けると出力が端になる。小さいほど敏感 (10〜120)。', lo=10.0, hi=120.0, step=1.0),
+    _spec('stick.max_angle_z', '角度の範囲: ひねり (ヨー)', 'float', 60.0,
+          'この角度 [度] までひねると出力が端になる。ヨーが敏感なら大きくする (10〜120)。', lo=10.0, hi=120.0, step=1.0),
+    _spec('throttle.sensitivity', 'スロットル: 感度', 'float', 1.4,
+          '手の前後の動き × この値でレバーが動く。大きいほど短い距離で 0〜100% (既定 1.4 ≒ 21 cm。0.3〜5)。', lo=0.3, hi=5.0, step=0.1),
     _spec('throttle.accel_threshold', 'スロットル: 黄色に入る押し込み', 'float', 0.018,
           '約 80% の所で止まったレバーを、この速さ以上で押し込むと黄色の領域 (100% まで) に入る。'
           '1 フレームの動き [m] × 感度。小さいほど入りやすい (0〜0.2)。', lo=0.0, hi=0.2, step=0.002),
@@ -351,6 +416,13 @@ SETTING_SPECS = [
     _spec('view.deadzone_deg', 'VIEW: 中央の遊び', 'float', 3.0, 'この角度 [度] までの向きは中央 (0) にする。', lo=0.0, hi=30.0, step=0.5),
     _spec('view.invert_x', 'VIEW: 左右を逆に', 'bool', False, 'true = 右を向くと RX が小さくなる。'),
     _spec('view.invert_y', 'VIEW: 上下を逆に', 'bool', False, 'true = 上を向くと RY が小さくなる。'),
+    _spec('view.double', 'VIEW: ダブルクリックで押すもの', 'choice', 'button',
+          'VIEW の項目を二度引き (スティックの項目は二度倒し) したとき。button = 下の vJoy ボタン、key = 下のキー、off = 使わない。'
+          '押している間は VIEW を止め、RX / RY は中央。項目に double を書いたときは、そちらが優先。', choices=['button', 'key', 'off']),
+    _spec('view.double_button', 'VIEW: ダブルクリックのボタン', 'int', 10,
+          'view.double が button のときの vJoy ボタン番号 (1〜128。10 = Xbox の右スティック押し込みの DirectInput 番号)。', lo=1, hi=128, step=1),
+    _spec('view.double_key', 'VIEW: ダブルクリックのキー', 'choice', 'V',
+          'view.double が key のときのキーボードのキー。', choices=sorted(KEY_NAMES)),
     _spec('dpad.buttons', '十字キーのボタン', 'intlist4_or_null', None,
           'null = 十字キーは POV だけ。[上, 下, 左, 右] のボタン番号 (1〜128) をカンマで 4 つ書くと、ボタンでも出す。空欄 = null。'),
     _spec('input.trigger_half', 'トリガー: 半押しの深さ', 'float', 0.25,
@@ -372,6 +444,43 @@ SETTING_SPECS = [
           choices=['analog', 'steamvr']),
     _spec('panel.bg_shape', 'パネル: 背景の形', 'choice', 'circle',
           'パネルの後ろの薄黒い背景。circle = 丸 (既定)、square = 四角、none = 出さない。', choices=['circle', 'square', 'none']),
+    _spec('panel.bg_alpha', 'パネル: 背景の濃さ', 'float', 0.43,
+          '0 = 透明、1 = 透けない (既定 0.43)。景色が明るくて読みにくいときは大きくする。', lo=0.0, hi=1.0, step=0.05),
+    _spec('panel.tilt_deg', 'パネル: 傾き (度)', 'float', 0.0,
+          'プラスで上の端が奥へ倒れる (斜面を見上げる形)。パネルの中心を軸に回す (-30〜80)。', lo=-30.0, hi=80.0, step=1.0),
+    _spec('panel.side_offset_m', 'パネル: 左右の離れ (m)', 'float', 0.10,
+          'HUD の中心から左右のパネルの中心までの横の距離 [m] (0〜0.5)。', lo=0.0, hi=0.5, step=0.005),
+    _spec('panel.below_gap_m', 'パネル: HUD からの下がり (m)', 'float', 0.02,
+          'HUD の窓の下の端とパネルの上の端の間 [m] (-0.3〜0.5。マイナスで HUD に重なる)。', lo=-0.3, hi=0.5, step=0.005),
+    _spec('hud.mode', 'HUD の見せ方 (HUD MODE)', 'choice', 'fakefar',
+          'このプロファイルの HUD の見せ方。書かなければ、全体の設定 (users/vc_user.json) か既定の fakefar。', choices=['fakefar', 'far', 'plate']),
+    _spec('panel.stick_deadzone', 'パネル: 選び始めの倒し量', 'float', 0.60,
+          'スティックをこの倒し量 (0.2〜0.95) 以上倒すと、パネルの項目を選ぶ。', lo=0.2, hi=0.95, step=0.01),
+    _spec('panel.stick_release', 'パネル: 戻したとみなす倒し量', 'float', 0.45,
+          '一度倒したあと、この倒し量 (0.1〜0.9) より内側に戻すと「中央に戻した」とみなす。選び始めより小さく。', lo=0.1, hi=0.9, step=0.01),
+    _spec('panel.select_alpha', 'パネル: 選んだ扇形の濃さ', 'float', 0.78,
+          '選んだ扇形の塗りの濃さ。0 = 透明、1 = 透けない (既定 0.78)。', lo=0.0, hi=1.0, step=0.05),
+    _spec('config.exec', 'コンフィグ: 実行の方式', 'choice', 'flick',
+          'flick = 倒しきって素早く戻すと実行 (既定)。hold = 倒したまま少し待つと実行。どちらでも左トリガーの半押しで実行できる。',
+          choices=['flick', 'hold']),
+    _spec('config.flick_return_sec', 'コンフィグ: flick の戻しの時間 (秒)', 'float', 0.25,
+          '倒しきってから、この秒数 (0.05〜1) 以内に戻すと実行する。', lo=0.05, hi=1.0, step=0.01),
+    _spec('panel.select_shape', 'パネル: 選んだ扇形の辺', 'choice', 'straight',
+          'straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。', choices=['straight', 'arc']),
+    _spec('panel.tilt_exec', 'パネル: 右の倒し実行の方式', 'choice', 'centre',
+          'centre = 中央から倒した瞬間に実行 (今まで通り)。threshold = 倒し量が「実行の閾値」を越えた瞬間に実行し、'
+          '「再装填の幅」だけ戻すと、また実行できる (中央まで戻さなくてよい)。', choices=['centre', 'threshold']),
+    _spec('panel.tilt_exec_min', 'パネル: 実行の閾値', 'float', 0.80,
+          'threshold のとき、この倒し量 (0.5〜0.98) を越えた瞬間に実行する。', lo=0.5, hi=0.98, step=0.01),
+    _spec('panel.rearm_margin', 'パネル: 再装填の幅', 'float', 0.05,
+          'threshold のとき、実行の閾値からこれだけ戻すと再装填する (0〜0.2)。小さすぎると閾値の付近の揺れで連発し、'
+          '大きすぎると押し直すときに角度がずれて隣の項目を選びやすい。', lo=0.0, hi=0.2, step=0.01),
+    _spec('panel.slide_exec', 'パネル: 滑り込みで実行', 'bool', False,
+          'threshold のとき、閾値を越えたまま隣の項目へ滑り込んでも実行する。false = 一度戻してから越えた項目だけ実行する。'),
+    _spec('config.flick_min', 'コンフィグ: flick の倒しきり', 'float', 0.80,
+          'コンフィグのパネルで、この倒し量 (0.5〜1) まで倒すと「倒しきり」。', lo=0.5, hi=1.0, step=0.01),
+    _spec('config.flick_back', 'コンフィグ: flick の戻し', 'float', 0.75,
+          '倒しきった後、0.25 秒以内にこの倒し量より内側へ戻すと実行する (0.3〜0.95。倒しきりより小さく)。', lo=0.3, hi=0.95, step=0.01),
     _spec('panel.glyph_side', 'パネル: 印を出す側', 'choice', 'left',
           'パネルのラベルの横に、割り当てたボタンのパッドの印を自動で出す位置。off = 出さない。', choices=GLYPH_SIDES),
     _spec('panel.glyph_map', 'パネル: ボタン番号と印の対応', 'glyphmap', GLYPH_MAP_DEFAULT,
@@ -388,7 +497,8 @@ SETTING_GROUPS = [
     ('クルーズ', ['cruise.']),
     ('VIEW (頭の向き → RX / RY)', ['view.']),
     ('トリガー', ['input.']),
-    ('十字キーとパネル', ['dpad.', 'panel.']),
+    ('十字キーとパネル', ['dpad.', 'panel.', 'config.']),
+    ('HUD', ['hud.']),
     ('デバッグ', ['debug.']),
 ]
 
@@ -972,6 +1082,66 @@ def validate_binding_row(input_name, command, args_text):
     return errors, warnings, args
 
 
+def _mtime(path):
+    """0.1.12: ファイルの更新時刻。無い・読めないときは None。"""
+    try:
+        return os.path.getmtime(path) if path else None
+    except Exception:
+        return None
+
+
+def cockpit_override_path(profile_path):
+    """0.1.11: コクピットのコンフィグのメニューで変えた値のファイル (users/profiles/<名前>.json)。無ければ None。"""
+    if not profile_path:
+        return None
+    for d in USERS_DIRS:
+        p = os.path.join(d, 'profiles', os.path.basename(profile_path))
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def read_cockpit_overrides(profile_path):
+    """0.1.11: (ファイル, settings の dict) を返す。無い・読めないときは (None, {})。"""
+    p = cockpit_override_path(profile_path)
+    if p is None:
+        return None, {}
+    try:
+        with io.open(p, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        st = data.get('settings') if isinstance(data, dict) else None
+        if isinstance(st, dict):
+            return p, st
+    except Exception:
+        pass
+    return None, {}
+
+
+def drop_cockpit_overrides(path, values):
+    """0.1.11: users/ のファイルから、values (キー → 窓が重ねたときの値) と同じ値のキーを消す。
+    窓で読んだ後にコクピットで変えた値は残す。返り値 = 消したキーの数。形は _joystick.py の _write_user_json と同じ。"""
+    try:
+        with io.open(path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        st = data.get('settings') if isinstance(data, dict) else None
+        if not isinstance(st, dict):
+            return 0
+        gone = [k for k, v in values.items() if k in st and st[k] == v]
+        if not gone:
+            return 0
+        for k in gone:
+            st.pop(k)
+        tmp = path + '.tmp'
+        with io.open(tmp, 'w', encoding='utf-8') as f:
+            f.write(json.dumps({'format': 'vc-user-settings', 'format_version': 1, 'settings': st},
+                               ensure_ascii=False, indent=2, sort_keys=True))
+        os.remove(path)
+        os.rename(tmp, path)
+        return len(gone)
+    except Exception:
+        return 0
+
+
 class ProfileModel(object):
     """今開いているプロファイル (data) とファイルの場所 (path)。2 つのタブ (プロファイル・パネル) が共有する。"""
 
@@ -979,6 +1149,10 @@ class ProfileModel(object):
         self.path = None
         self.data = collections.OrderedDict()
         self.dirty = False
+        self.override_path = None     # 0.1.11: 重ねた users/ のファイル
+        self.overrides = {}           # 0.1.11: 重ねた値 (キー → 値)
+        self.override_mtime = None    # 0.1.12: users/ のファイルの更新時刻 (変わったら読み直す)
+        self.override_seen = {}       # 0.1.12: 前に見た users/ の中身 (コクピットが新しく変えた値だけを拾う)
 
     def load(self, path):
         """読む。返り値 = (成功か, 状態バーに出す 1 行)。失敗したら今の中身は変えない。"""
@@ -994,6 +1168,19 @@ class ProfileModel(object):
         note = ''
         if data.get('format') != 'vc-profile' or data.get('format_version') != 1:
             note = ' (format が vc-profile / 1 ではないので、ジョイスティックは読みません)'
+        self.override_path, over = read_cockpit_overrides(path)       # 0.1.11: コクピットで変えた値を重ねる
+        self.overrides = {}
+        self.override_seen = dict(over)                               # 0.1.12
+        self.override_mtime = _mtime(cockpit_override_path(path))
+        st = self.settings(create=bool(over))
+        if over and st is not None:
+            for k, v in over.items():
+                if st.get(k, _NO_VALUE) != v:
+                    st[k] = v
+                    self.overrides[k] = v
+            if self.overrides:
+                note += ' / コクピットで変えた設定 {} 個を重ねて出しています ({})。保存するとプロファイルに入ります'.format(
+                    len(self.overrides), ', '.join(sorted(self.overrides)))
         return True, '読み込みました: {}{}'.format(os.path.basename(path), note)
 
     def save(self, path=None):
@@ -1005,10 +1192,41 @@ class ProfileModel(object):
             bak = write_profile_file(path, self.data)
         except Exception as e:
             return False, '保存できません: {}: {}'.format(os.path.basename(path), e)
+        dropped = 0
+        if self.overrides and self.override_path and os.path.basename(path) == os.path.basename(self.path or ''):
+            dropped = drop_cockpit_overrides(self.override_path, self.overrides)   # 0.1.11: プロファイルに入れたので users/ から消す
+            self.overrides = {}
         self.path = path
         self.dirty = False
-        return True, '保存しました: {}{}。ジョイスティックが読み直したとき (N キーで切り替え、または再起動) に効きます'.format(
-            os.path.basename(path), ' (古い中身は .bak に写しました)' if bak else '')
+        return True, '保存しました: {}{}{}。ジョイスティックが読み直したとき (N キーで切り替え、または再起動) に効きます'.format(
+            os.path.basename(path), ' (古い中身は .bak に写しました)' if bak else '',
+            ' (コクピットで変えた設定 {} 個をプロファイルに入れ、users/ から消しました)'.format(dropped) if dropped else '')
+
+    def poll_overrides(self):
+        """0.1.12: users/ のファイルが変わっていたら、コクピットが新しく変えた値を settings に重ねる。
+        返り値 = 変わったキーの一覧 (変わらなければ空)。"""
+        if not self.path:
+            return []
+        p = cockpit_override_path(self.path)
+        m = _mtime(p)
+        if m == self.override_mtime:
+            return []
+        self.override_mtime = m
+        _, over = read_cockpit_overrides(self.path)
+        changed = []
+        st = self.settings(create=bool(over))
+        if st is not None:
+            for k, v in over.items():
+                if self.override_seen.get(k, _NO_VALUE) == v:
+                    continue                   # 前に見たのと同じ (窓で直した値を、古い users/ の値で戻さない)
+                if st.get(k, _NO_VALUE) != v:
+                    st[k] = v
+                    changed.append(k)
+                self.overrides[k] = v
+        self.override_seen = dict(over)
+        if p:
+            self.override_path = p
+        return changed
 
     def settings(self, create=False):
         """settings の dict を返す。無ければ create=True で作る。dict でなければ None。"""
@@ -2098,6 +2316,7 @@ class SettingsTab(wx.Panel):
         elif key in settings:
             del settings[key]
         self.frame.mark_dirty()
+        self.frame.send_setting_live(key, settings.get(key), not row.chk.GetValue())   # 0.1.12: その場でコクピットへ
 
 
 # ------------------------------------------------------------------------------
@@ -2923,6 +3142,18 @@ class PanelTab(wx.Panel):
         v.Add(self.pnl_cruise, 0, wx.EXPAND | wx.ALL, 2)
         self.lbl_cruise = _gray(wx.StaticText(p, label='toggle = トリガーの二度引きが要る。on / off / center = トリガー 1 回で実行。'))
         v.Add(self.lbl_cruise, 0, wx.LEFT, 130)
+        # 0.1.7: VIEW のダブルクリック (項目の "double")
+        self.pnl_dbl, self.ch_dbl = self._mk_row(
+            p, 'ダブルクリック', lambda q: wx.Choice(q, choices=['(既定: vJoy ボタン {})'.format(VIEW_DOUBLE_BUTTON_DEFAULT),
+                                                              'vJoy ボタン', 'キーボード', '使わない']))
+        v.Add(self.pnl_dbl, 0, wx.EXPAND | wx.ALL, 2)
+        self.pnl_dbl_val, self.txt_dbl = self._mk_row(p, '  番号 / キー', lambda q: wx.TextCtrl(q, size=(160, -1)))
+        v.Add(self.pnl_dbl_val, 0, wx.EXPAND | wx.ALL, 2)
+        self.lbl_dbl = _gray(wx.StaticText(
+            p, label='VIEW を二度引き (スティックで実行する項目は二度倒し) したときに押すもの。ボタンは 1〜128 の番号 1 つ、\n'
+                     'キーは名前 (カンマで同時押し)。押している間は VIEW を止め、RX / RY は中央。'))
+        v.Add(self.lbl_dbl, 0, wx.LEFT, 130)
+        self._dbl_unknown = False
 
         self.row_exec, self.ch_exec = self._mk_row(p, '実行 (exec)', lambda q: wx.Choice(q, choices=['(既定: tilt)', 'tilt', 'trigger']))
         self.row_hold, self.ch_hold = self._mk_row(p, '押しっぱなし (hold)', lambda q: wx.Choice(q, choices=['(既定)', 'true', 'false']))
@@ -2947,6 +3178,8 @@ class PanelTab(wx.Panel):
         self.txt_buttons.Bind(wx.EVT_TEXT, self.on_form)
         self.txt_keys.Bind(wx.EVT_TEXT, self.on_form)
         self.ch_action.Bind(wx.EVT_CHOICE, self.on_form)
+        self.ch_dbl.Bind(wx.EVT_CHOICE, self.on_form)       # 0.1.7
+        self.txt_dbl.Bind(wx.EVT_TEXT, self.on_form)
         for c in (self.ch_exec, self.ch_hold, self.ch_blocka, self.ch_latch, self.ch_hud):
             c.Bind(wx.EVT_CHOICE, self.on_form)
         return p
@@ -3206,6 +3439,11 @@ class PanelTab(wx.Panel):
         self.pnl_brake.Show(show_cmd and cmd == 'brake')
         self.pnl_cruise.Show(show_cmd and cmd == 'cruise')
         self.lbl_cruise.Show(show_cmd and cmd == 'cruise')
+        is_view = show_cmd and cmd == 'view'                # 0.1.7: VIEW のダブルクリック
+        self.pnl_dbl.Show(is_view)
+        self.pnl_dbl_val.Show(is_view)
+        self.lbl_dbl.Show(is_view)
+        self._load_double(item.get('double', _NO_DOUBLE) if has else _NO_DOUBLE)
         if isinstance(args.get('buttons'), list):
             self.txt_buttons.ChangeValue(','.join(str(b) for b in args['buttons']))
         elif 'button' in args:
@@ -3387,7 +3625,53 @@ class PanelTab(wx.Panel):
             item['hud'] = HUD_MARKS[i - 1]
         if kind == KIND_ITEM:
             self._write_args(item)
+            self._write_double(item)                        # 0.1.7
         self.model_changed(rebuild=False)
+
+    def _load_double(self, d):
+        """(0.1.7) 項目の double をダブルクリックの欄に出す。知らない形なら (既定) を見せて、保存のときに書き換えない。"""
+        self._dbl_unknown = False
+        sel, text = 0, ''
+        if d is _NO_DOUBLE:
+            pass
+        elif d is None or d is False:
+            sel = 3
+        elif isinstance(d, dict) and d.get('command') == 'vjoy_button' and isinstance((d.get('args') or {}).get('button'), int):
+            sel, text = 1, str(d['args']['button'])
+        elif isinstance(d, dict) and d.get('command') == 'key' and key_args_names(d.get('args') or {}):
+            sel, text = 2, ','.join(key_args_names(d['args']))
+        else:
+            self._dbl_unknown = True
+        self.ch_dbl.SetSelection(sel)
+        self.txt_dbl.ChangeValue(text)
+
+    def _write_double(self, item):
+        """(0.1.7) ダブルクリックの欄を項目の double に書く。命令が view でなければ double を消す。"""
+        if item.get('command') != 'view':
+            item.pop('double', None)
+            return
+        if self._dbl_unknown:
+            return                                          # 手で書いた知らない形は残す
+        i = self.ch_dbl.GetSelection()
+        raw = self.txt_dbl.GetValue().replace('、', ',').replace(' ', '')
+        if i <= 0:
+            item.pop('double', None)
+        elif i == 3:
+            item['double'] = None
+        elif i == 1:
+            if raw.isdigit() and 1 <= int(raw) <= 128:
+                item['double'] = collections.OrderedDict([('command', 'vjoy_button'),
+                                                          ('args', collections.OrderedDict([('button', int(raw))]))])
+            else:
+                self.frame.set_status('ダブルクリックのボタン番号は 1〜128 の整数 1 つです (今の入力は保存に入れていません)')
+        else:
+            names = [k.upper() for k in raw.split(',') if k]
+            bad = [k for k in names if not is_key_name(k)]
+            if not names or bad:
+                self.frame.set_status('ダブルクリックのキーの名前を書いてください: {} (今の入力は保存に入れていません)'.format(', '.join(bad) or '空'))
+            else:
+                args = collections.OrderedDict([('key', names[0])] if len(names) == 1 else [('keys', names)])
+                item['double'] = collections.OrderedDict([('command', 'key'), ('args', args)])
 
     def _write_args(self, item):
         cmd = item.get('command')
@@ -3771,6 +4055,7 @@ class MainFrame(wx.Frame):
                 self.head_st.GetParent().Layout()
             self.cockpit_tab.update_status(st)
             self.follow_cockpit_profile(st)
+            self.poll_cockpit_overrides()       # 0.1.12
         except Exception as e:
             self.set_status('状態を表示できません: {}'.format(e))
 
@@ -3796,6 +4081,37 @@ class MainFrame(wx.Frame):
         self.fill_profile_choice(select_name=cur)
         self.load_selected(ask=False)
         msg = 'コクピットに合わせてプロファイルを {} にしました'.format(cur)
+        self.set_status(msg)
+        self.log_tab.add_note(msg)
+
+    def send_setting_live(self, key, value, remove):
+        """0.1.12: 窓で変えた設定 1 つを、すぐにコクピットへ送る (コクピットの今のプロファイルを開いているときだけ)。
+        コクピットはその場で使うだけで、保存はしない (保存はこの窓の保存ボタン)。"""
+        try:
+            st = self.cockpit_status
+            if st is None or not self.model.path or not same_profile_file(self.model.path, st.get('profile_file')):
+                return
+            ok, msg = send_cockpit_cmd(self.cmd_path, {'cmd': 'setting', 'file': os.path.basename(self.model.path),
+                                                       'key': key, 'value': value, 'remove': bool(remove)})
+            if ok:
+                self.set_status('コクピットに送りました (その場で使う。保存はまだ): {}'.format(key))
+            else:
+                self.set_status(msg)
+        except Exception as e:
+            self.set_status('コクピットに送れません: {}'.format(e))
+
+    def poll_cockpit_overrides(self):
+        """0.1.12: コクピットのコンフィグのメニューで変えた値 (users/) を、その場で表に出す。"""
+        try:
+            changed = self.model.poll_overrides()
+        except Exception as e:
+            self.set_status('users/ の設定を読めません: {}'.format(e))
+            return
+        if not changed:
+            return
+        self.settings_tab.on_model_loaded()
+        self.mark_dirty()
+        msg = 'コクピットで変えた設定を出しました (保存するとプロファイルに入ります): {}'.format(', '.join(sorted(changed)))
         self.set_status(msg)
         self.log_tab.add_note(msg)
 
