@@ -237,6 +237,10 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
   0.1.56: HUD の位置 ('hud.position' = 中心 EYE / LOW、上下の微調整、RECENTER の基準の目) をプロファイルごとに保存する
     (2026-12-03、ユーザーの依頼)。保存先は users/profiles/<名前>.json。プロファイルに無ければ users/vc_user.json (0.1.55 までの保存)、
     それも無ければ [CONFIG] の値。プロファイルを切り替えると、そのプロファイルの位置に合わせる。POS RESET は今のプロファイルの保存を消す。
+  0.1.57: コンフィグモードの間も VC コンソールの命令を読む (ユーザーの試用 2026-12-03「コンフィグモードの時に GUI で変更すると
+    適応されないときがある」)。原因: VcLink.frame をスロットルの入力の中で呼んでいたので、CONFIG_HOLD_AXES で軸を止めている間は
+    命令が読まれず、コンフィグを出るまで待たされていた。update の頭で毎フレーム呼ぶようにした。
+    あわせて、コンフィグ中に VC コンソールで値が変わったら、右の補助のパネル (今の値の表示) を作り直す。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -340,7 +344,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.56'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.57'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -9334,6 +9338,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             print("[GUI] VC コンソールから: {} はその場では変えられません。保存すると読み直して効きます".format(key))
             return
         print("[GUI] VC コンソールから: {} → {} (その場で使う。保存はまだ)".format(CONFIG_LABELS.get(key, key), what))
+        if self.cfgmode.active:
+            try:
+                self.cfgmode._sync_right()         # 0.1.57: コンフィグ中なら、右の補助のパネルの今の値を作り直す
+            except Exception as e:
+                print("[Config] Warning: 補助のパネルを作り直せません: {}".format(e))
 
     def _make_drive_assist(self):
         """(0.1.42) DriveAssist をプロファイルの settings から作る。前のものがクルーズ中なら切って、スロットルをその値から続ける。
@@ -10089,8 +10098,6 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         """手首ピボット補正した (y, z)。行列が取れない/オフセット0なら従来どおり left_ctr.y / .z。"""
         y, z = left_ctr.y, left_ctr.z
         self._poll_calibration_key()
-        if self.vclink is not None:
-            self.vclink.frame(time.time())      # 0.1.44
         self._tick_calibration(left_ctr)
         if self._pivot_source == 'constant' and THROTTLE_REF_COMPONENT and not self._component_tried:
             self._component_tried = True
@@ -10252,6 +10259,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self._panel_sent[side] = 'error'
 
     def update(self, left_ctr, right_ctr):
+        if self.vclink is not None:
+            self.vclink.frame(time.time())         # 0.1.44 (0.1.57: スロットルの入力の中から移した。コンフィグ中も命令を読む)
         self._input_frame(left_ctr, right_ctr)     # 0.1.21: 生の入力は InputLayer へ (無ければ VirtualPad.update)
 
         if self.joystick_grabbed:
