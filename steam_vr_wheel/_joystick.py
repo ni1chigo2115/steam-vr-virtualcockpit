@@ -249,7 +249,7 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     「最後に実行した項目」で覚えていたので、実行しない項目 (GEAR = トリガーで実行) を通って元の項目へ戻ると、選びが変わったと
     みなされなかった。装填が外れている間は「最後に選んでいた項目」を毎フレーム覚え、それと違う項目に入ったら実行する。
   0.1.60: HUD の配置を作り直した (配置表 2026-12-03、ユーザーが Blender の土台で組んだもの)。HUD_LAYOUT = 'table' (既定):
-    基準点 = 窓 (HUD の絵の範囲) の中心 = 十字線。窓は基準点のまわりで上下左右とも対称 (ユーザーの前提)。大きさは
+    基準点 = 窓 (覗く枠。FAR の切り取りの基準) の中心 = 十字線。窓は基準点のまわりで上下左右とも対称 (ユーザーの前提)。大きさは
     窓の大きさは HUD_WINDOW_SCALE (全体) と HUD_WINDOW_WIDTH_SCALE (横) で、部品と余白が入るまで広げる。部品の中心は HUD_PART_POS_M (基準点から 右, 上 [m]、実寸)。
     cfg の段と版の表記は B の段の上端を基準に置く (HUD_CFG_VERSION_REF)。HUD_CENTER の既定を 'eye' に (基準は目の高さ、
     'low' はオプション)。HUD_PLATE_POS の x +0.02 をなくした (二本線とパネルが右へ約 6 cm ずれていた原因の 1 つ)。
@@ -397,19 +397,26 @@ HUD_PLATE_SIZE_M = None                    # [CONFIG] 板(窓)の大きさ (幅,
 HUD_PLATE_MARGIN_PX = 48                   # [CONFIG] 窓の大きさが自動のとき、中身の周囲に足す余白 [px]。奥行き表示で絵が動ける範囲 (窓の外は切れる)
 
 # --- (0.1.60) 配置表による置き方 ---------------------------------------------------------
-# 「基準点から動かない盤の土台」に部品を置く。基準点 = 窓 (HUD の絵の範囲) の中心 = 十字線。
+# 「基準点から動かない盤の土台」に部品を置く。基準点 = 窓の中心 = 十字線。
 # 値は配置表 (2026-12-03、ユーザーが Blender の土台で組み、Muse が測った) の実寸。0.55 m 先の面での (右, 上) [m]。
 # 角度で見ると 右 x = 0.55 * tan(水平角)、上 y = 0.55 * tan(垂直角)。HUD_SCALE を変えても、この位置 (実寸) は変わらない。
-# ※ ユーザーの言う「窓」は目のすぐ手前の覗く枠のこと。コードの「窓」は HUD の絵の範囲 (板)。どちらも中心は同じ軸の上。
+# ※「窓」= ユーザーの言う、目のすぐ手前の覗く枠 (2026-12-03 確認)。FAR の切り取りはこの枠が基準。コードでは枠を
+#   基準点の面 (板、0.55 m 先) に写した大きさで持つので、板の大きさ = 枠の大きさ (目から見た角度が同じ)。
 HUD_LAYOUT = 'table'                       # [CONFIG] 'table' (既定) = 下の HUD_PART_POS_M に置き、窓を基準点のまわりで対称にする /
                                            #   'auto' = 0.1.59 までの置き方 (HUD_INDICATOR_OFFSET と HUD_NOTICE_OFFSET から並べ、窓は中身の大きさ)
-HUD_WINDOW_BASE_M = (0.438, 0.391)         # 'table' の窓の元の大きさ (幅, 高さ) [m、実寸]。0.1.59 の HUD の絵の範囲から推した値
-                                           #   (ユーザーの指示: 今はプログラムの値から推す)。大きさは下の 2 つの設定で変える
+HUD_WINDOW_BASE_M = (0.536, 0.536)         # 'table' の窓の元の大きさ (幅, 高さ) [m、0.55 m 先の面での実寸]。大きさは下の 2 つの設定で変える。
+                                           #   「窓」= ユーザーの言う覗く枠。'far' / 'fakefar' は、目からこの枠を通して見える範囲だけを描く
+                                           #   (枠の外は切れる)。なので枠の大きさが、そのまま遠くの HUD の切り取りの加減になる。
+                                           #   コードでは、枠を基準点の面 (0.55 m 先) に写した大きさで持つ (目から見た角度は同じ)。
+                                           #   値は Blender の土台の対称スペース (0.536 x 0.463) の幅で、正方形 (テクスチャも正方形で済む。
+                                           #   ユーザーの案 2026-12-03)
 HUD_WINDOW_SCALE = 1.0                     # [CONFIG] 窓の全体の大きさ (縦横まとめての倍率)。ユーザーの決定: 配置で設定にするのは
                                            #   窓の大きさだけで、「全体」と「横」の 2 つに分ける (設計を簡単にするため)
 HUD_WINDOW_WIDTH_SCALE = 1.0               # [CONFIG] 窓の横の大きさ (横幅だけに掛ける倍率。全体の倍率の上に掛ける)
-                                           #   窓は常に基準点のまわりで対称。部品と余白 (HUD_PLATE_MARGIN_PX と立体視の左右の余白) が
-                                           #   入らない大きさのときは、対称のまま広げる (実際の大きさは起動時のログに出る)。
+                                           #   窓は常に基準点のまわりで対称。部品と余白 (HUD_PLATE_MARGIN_PX) が入らない大きさのときは、
+                                           #   対称のまま広げる (実際の大きさは起動時のログに出る)。
+                                           #   立体視の左右の余白は数えない (枠の形を保つため)。枠のふちから約 3 cm 以内の部品は、
+                                           #   片目で切れることがある (ガラスのふちと同じ)。そのときは起動時に注意を 1 行出す
                                            #   実行中には変えられない (オーバーレイのテクスチャの大きさが変わるため。変えたら再起動)
 HUD_PART_POS_M = {                         # [CONFIG] 'table' の部品の中心 (基準点から 右, 上) [m、実寸]。キーは部品の名前か通知の段の id
     'indicator': (-0.1482, -0.1306),       #   操作インジゲータ (左 15.1° / 下 13.4°)
@@ -2243,6 +2250,10 @@ class HudLayout(object):
             wl, wt, wr, wb = self.window
             print("[HUD] 配置 (table): 窓 {:.3f} x {:.3f} m (中心 = 基準点 = 十字線)、部品の中心 (右, 上) [m]: {}".format(
                 (wr - wl) * self.mpp_real, (wb - wt) * self.mpp_real, ', '.join(items)))
+            room = getattr(self, 'edge_room_m', None)
+            if room is not None and room < self.extra_margin_x * self.mpp_real:
+                print("[HUD] 注意: いちばん外の部品から窓の左右のふちまで {:.3f} m。立体視のずれ (約 {:.3f} m) より近いので、"
+                      "片目で切れることがある (HUD_WINDOW_WIDTH_SCALE で広げられる)".format(room, self.extra_margin_x * self.mpp_real))
         except Exception as e:
             print("[HUD Warning] 配置のログを出せません: {}".format(e))
 
@@ -2597,21 +2608,22 @@ class HudLayout(object):
             core_center = ((min(r[0] for r in cr) + max(r[2] for r in cr)) / 2.0,
                            (min(r[1] for r in cr) + max(r[3] for r in cr)) / 2.0)
         if self.table:
-            # 0.1.60: 窓は基準点 (= 十字線) のまわりで上下左右とも対称 (ユーザーの前提)。HUD_WINDOW_BASE_M × 倍率を最小に、
-            # 部品 + 余白 (HUD_PLATE_MARGIN_PX、左右は立体視の余白も) が入るまで広げる。HUD の中心も基準点
+            # 0.1.60: 窓 (= 覗く枠。FAR の切り取りの基準) は基準点 (= 十字線) のまわりで上下左右とも対称 (ユーザーの前提)。
+            # HUD_WINDOW_BASE_M × 倍率を最小に、部品 + 余白 (HUD_PLATE_MARGIN_PX) が入るまで広げる。HUD の中心も基準点。
+            # 立体視の余白 (extra_margin_x) は枠の大きさに数えない。枠のふちに近い部品は片目で切れうるので、注意だけ出す
             # デバッグ用・文字テスト用の段 (HUD_CENTER_CORE_SKIP) は窓の大きさに数えない (数えると窓が下と右へ大きく広がる)。
             # 出したときは CRUISE の下に積まれ、窓からはみ出す分は切れる
             rects = [(g.topleft[0], g.topleft[1], g.topleft[0] + g.size[0], g.topleft[1] + g.size[1]) for g in core if g is not None]
             rects += [(g.topleft[0], g.topleft[1], g.topleft[0] + g.size[0], g.topleft[1] + g.size[1])
                       for g in [self.version, self.splash] + list(self.texts) if g is not None]
             mg = max(0, int(round(HUD_PLATE_MARGIN_PX * self.ss)))
-            mx = mg + self.extra_margin_x
             ws = float(HUD_WINDOW_SCALE)
-            hw = max(float(HUD_WINDOW_BASE_M[0]) * ws * float(HUD_WINDOW_WIDTH_SCALE) / 2.0 / self.mpp_real,
-                     max(max(-r[0], r[2]) for r in rects) + mx)
-            hh = max(float(HUD_WINDOW_BASE_M[1]) * ws / 2.0 / self.mpp_real,
-                     max(max(-r[1], r[3]) for r in rects) + mg)
+            need_w = max(max(-r[0], r[2]) for r in rects)
+            need_h = max(max(-r[1], r[3]) for r in rects)
+            hw = max(float(HUD_WINDOW_BASE_M[0]) * ws * float(HUD_WINDOW_WIDTH_SCALE) / 2.0 / self.mpp_real, need_w + mg)
+            hh = max(float(HUD_WINDOW_BASE_M[1]) * ws / 2.0 / self.mpp_real, need_h + mg)
             hw, hh = int(math.ceil(hw)), int(math.ceil(hh))
+            self.edge_room_m = (hw - need_w) * self.mpp_real        # いちばん外の部品から枠の左右のふちまで [m] (ログ用)
             wl, wr, wt, wb = -hw, hw, -hh, hh
             core_center = (0.0, 0.0)
         elif HUD_PLATE_SIZE_M is None:
