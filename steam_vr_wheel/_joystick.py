@@ -397,27 +397,28 @@ HUD_PLATE_SIZE_M = None                    # [CONFIG] 板(窓)の大きさ (幅,
 HUD_PLATE_MARGIN_PX = 48                   # [CONFIG] 窓の大きさが自動のとき、中身の周囲に足す余白 [px]。奥行き表示で絵が動ける範囲 (窓の外は切れる)
 
 # --- (0.1.60) 配置表による置き方 ---------------------------------------------------------
-# 「基準点から動かない盤の土台」に部品を置く。基準点 = 窓の中心 = 十字線。
+# 「基準点から動かない盤の土台」(板) に部品を置く。基準点 = 板の中心 = 覗く窓の中心 = 十字線。
 # 値は配置表 (2026-12-03、ユーザーが Blender の土台で組み、Muse が測った) の実寸。0.55 m 先の面での (右, 上) [m]。
 # 角度で見ると 右 x = 0.55 * tan(水平角)、上 y = 0.55 * tan(垂直角)。HUD_SCALE を変えても、この位置 (実寸) は変わらない。
-# ※「窓」= ユーザーの言う、目のすぐ手前の覗く枠 (2026-12-03 確認)。FAR の切り取りはこの枠が基準。コードでは枠を
-#   基準点の面 (板、0.55 m 先) に写した大きさで持つので、板の大きさ = 枠の大きさ (目から見た角度が同じ)。
+# ※ 呼び方 (2026-12-03、ユーザーと確認): 「板」= 0.55 m 先の部品を並べる面 (正方形)。「覗く窓」= 目のすぐ手前の覗く枠
+#   (FAR の切り取りの基準)。「遠くの HUD」= 板の絵を 20 m 先にあるように見せたもの (覗いた先の景色)。
+#   0.1.59 までは板と窓が同じ四角だった。'table' では板 (大きい) と窓 (今までの大きさ) を分ける。
 HUD_LAYOUT = 'table'                       # [CONFIG] 'table' (既定) = 下の HUD_PART_POS_M に置き、窓を基準点のまわりで対称にする /
                                            #   'auto' = 0.1.59 までの置き方 (HUD_INDICATOR_OFFSET と HUD_NOTICE_OFFSET から並べ、窓は中身の大きさ)
-HUD_WINDOW_BASE_M = (0.536, 0.536)         # 'table' の窓の元の大きさ (幅, 高さ) [m、0.55 m 先の面での実寸]。大きさは下の 2 つの設定で変える。
-                                           #   「窓」= ユーザーの言う覗く枠。'far' / 'fakefar' は、目からこの枠を通して見える範囲だけを描く
-                                           #   (枠の外は切れる)。なので枠の大きさが、そのまま遠くの HUD の切り取りの加減になる。
-                                           #   コードでは、枠を基準点の面 (0.55 m 先) に写した大きさで持つ (目から見た角度は同じ)。
-                                           #   値は Blender の土台の対称スペース (0.536 x 0.463) の幅で、正方形 (テクスチャも正方形で済む。
-                                           #   ユーザーの案 2026-12-03)
-HUD_WINDOW_SCALE = 1.0                     # [CONFIG] 窓の全体の大きさ (縦横まとめての倍率)。ユーザーの決定: 配置で設定にするのは
-                                           #   窓の大きさだけで、「全体」と「横」の 2 つに分ける (設計を簡単にするため)
-HUD_WINDOW_WIDTH_SCALE = 1.0               # [CONFIG] 窓の横の大きさ (横幅だけに掛ける倍率。全体の倍率の上に掛ける)
-                                           #   窓は常に基準点のまわりで対称。部品と余白 (HUD_PLATE_MARGIN_PX) が入らない大きさのときは、
-                                           #   対称のまま広げる (実際の大きさは起動時のログに出る)。
-                                           #   立体視の左右の余白は数えない (枠の形を保つため)。枠のふちから約 3 cm 以内の部品は、
-                                           #   片目で切れることがある (ガラスのふちと同じ)。そのときは起動時に注意を 1 行出す
-                                           #   実行中には変えられない (オーバーレイのテクスチャの大きさが変わるため。変えたら再起動)
+HUD_BOARD_BASE_M = (0.536, 0.536)          # 'table' の板 (部品を並べる盤の土台。0.55 m 先の面) の元の大きさ (幅, 高さ) [m、実寸]。
+                                           #   Blender の土台の対称スペース (0.536 x 0.463) の幅で正方形 (テクスチャも正方形。ユーザーの決定
+                                           #   2026-12-03)。部品と余白 (HUD_PLATE_MARGIN_PX) が入らないときは、対称のまま自動で広げる。
+                                           #   覗く窓より小さくはしない。板の大きさは覗く窓に合わせて決まるもので、設定にはしない
+                                           #   (窓を機種に合わせて小さくするときは、板の上の部品の位置を微調整する予定)
+HUD_WINDOW_BASE_M = (0.438, 0.391)         # 'table' の覗く窓の元の大きさ (幅, 高さ) [m、0.55 m 先の面に写した大きさ]。0.1.59 までの窓と同じ。
+                                           #   「覗く窓」= ユーザーの言う、目のすぐ手前の覗く枠。'far' / 'fakefar' は、目からこの窓を通して
+                                           #   見える範囲だけ遠くの HUD を描く (外は切れる)。頭を動かすと視差で板の別の所が見えるので、
+                                           #   窓より大きい板の全体を見渡せる。窓の中心は基準点 (= 十字線) で、上下左右とも対称。
+                                           #   コードでは窓を板の面に写して持つ (目から見た角度が同じなので切り取りも同じ)
+HUD_WINDOW_SCALE = 1.0                     # [CONFIG] 覗く窓の全体の大きさ (縦横まとめての倍率)。ユーザーの決定: 配置で設定にするのは
+                                           #   窓の大きさだけで、「全体」と「横」の 2 つに分ける (設計を簡単にするため)。機種に合わせて小さくする用
+HUD_WINDOW_WIDTH_SCALE = 1.0               # [CONFIG] 覗く窓の横の大きさ (横幅だけに掛ける倍率。全体の倍率の上に掛ける)。
+                                           #   実行中には変えられない (変えたら再起動)。実際の大きさは起動時のログに出る
 HUD_PART_POS_M = {                         # [CONFIG] 'table' の部品の中心 (基準点から 右, 上) [m、実寸]。キーは部品の名前か通知の段の id
     'indicator': (-0.1482, -0.1306),       #   操作インジゲータ (左 15.1° / 下 13.4°)
     'log': (-0.1728, 0.1402),              #   デバッグログ (左 17.4° / 上 14.3°)。大きさは HUD_LOG_SIZE_M
@@ -2248,12 +2249,10 @@ class HudLayout(object):
                 add(rid, g)
             add('VER', self.version)
             wl, wt, wr, wb = self.window
-            print("[HUD] 配置 (table): 窓 {:.3f} x {:.3f} m (中心 = 基準点 = 十字線)、部品の中心 (右, 上) [m]: {}".format(
-                (wr - wl) * self.mpp_real, (wb - wt) * self.mpp_real, ', '.join(items)))
-            room = getattr(self, 'edge_room_m', None)
-            if room is not None and room < self.extra_margin_x * self.mpp_real:
-                print("[HUD] 注意: いちばん外の部品から窓の左右のふちまで {:.3f} m。立体視のずれ (約 {:.3f} m) より近いので、"
-                      "片目で切れることがある (HUD_WINDOW_WIDTH_SCALE で広げられる)".format(room, self.extra_margin_x * self.mpp_real))
+            print("[HUD] 配置 (table): 板 {:.3f} x {:.3f} m、覗く窓 {:.3f} x {:.3f} m (どちらも中心 = 基準点 = 十字線)、"
+                  "部品の中心 (右, 上) [m]: {}".format(
+                      (wr - wl) * self.mpp_real, (wb - wt) * self.mpp_real,
+                      self.clip_w * self.mpp_real, self.clip_h * self.mpp_real, ', '.join(items)))
         except Exception as e:
             print("[HUD Warning] 配置のログを出せません: {}".format(e))
 
@@ -2608,22 +2607,24 @@ class HudLayout(object):
             core_center = ((min(r[0] for r in cr) + max(r[2] for r in cr)) / 2.0,
                            (min(r[1] for r in cr) + max(r[3] for r in cr)) / 2.0)
         if self.table:
-            # 0.1.60: 窓 (= 覗く枠。FAR の切り取りの基準) は基準点 (= 十字線) のまわりで上下左右とも対称 (ユーザーの前提)。
-            # HUD_WINDOW_BASE_M × 倍率を最小に、部品 + 余白 (HUD_PLATE_MARGIN_PX) が入るまで広げる。HUD の中心も基準点。
-            # 立体視の余白 (extra_margin_x) は枠の大きさに数えない。枠のふちに近い部品は片目で切れうるので、注意だけ出す
-            # デバッグ用・文字テスト用の段 (HUD_CENTER_CORE_SKIP) は窓の大きさに数えない (数えると窓が下と右へ大きく広がる)。
-            # 出したときは CRUISE の下に積まれ、窓からはみ出す分は切れる
+            # 0.1.60: 板 (部品を並べる面) は基準点 (= 十字線) のまわりで上下左右とも対称 (ユーザーの前提)。
+            # HUD_BOARD_BASE_M (と覗く窓) を最小に、部品 + 余白 (HUD_PLATE_MARGIN_PX) が入るまで広げる。HUD の中心も基準点。
+            # 覗く窓 (clip_w x clip_h) は板の中心に置き、'far' / 'fakefar' の切り取りに使う (HudPlateOverlay._far_clip)。
+            # デバッグ用・文字テスト用の段 (HUD_CENTER_CORE_SKIP) は板の大きさに数えない (数えると板が下と右へ大きく広がる)。
+            # 出したときは CRUISE の下に積まれ、板からはみ出す分は切れる
             rects = [(g.topleft[0], g.topleft[1], g.topleft[0] + g.size[0], g.topleft[1] + g.size[1]) for g in core if g is not None]
             rects += [(g.topleft[0], g.topleft[1], g.topleft[0] + g.size[0], g.topleft[1] + g.size[1])
                       for g in [self.version, self.splash] + list(self.texts) if g is not None]
             mg = max(0, int(round(HUD_PLATE_MARGIN_PX * self.ss)))
             ws = float(HUD_WINDOW_SCALE)
-            need_w = max(max(-r[0], r[2]) for r in rects)
-            need_h = max(max(-r[1], r[3]) for r in rects)
-            hw = max(float(HUD_WINDOW_BASE_M[0]) * ws * float(HUD_WINDOW_WIDTH_SCALE) / 2.0 / self.mpp_real, need_w + mg)
-            hh = max(float(HUD_WINDOW_BASE_M[1]) * ws / 2.0 / self.mpp_real, need_h + mg)
+            cw = float(HUD_WINDOW_BASE_M[0]) * ws * float(HUD_WINDOW_WIDTH_SCALE) / self.mpp_real
+            ch = float(HUD_WINDOW_BASE_M[1]) * ws / self.mpp_real
+            self.clip_w, self.clip_h = max(8, int(round(cw))), max(8, int(round(ch)))
+            hw = max(float(HUD_BOARD_BASE_M[0]) / 2.0 / self.mpp_real, self.clip_w / 2.0,
+                     max(max(-r[0], r[2]) for r in rects) + mg)
+            hh = max(float(HUD_BOARD_BASE_M[1]) / 2.0 / self.mpp_real, self.clip_h / 2.0,
+                     max(max(-r[1], r[3]) for r in rects) + mg)
             hw, hh = int(math.ceil(hw)), int(math.ceil(hh))
-            self.edge_room_m = (hw - need_w) * self.mpp_real        # いちばん外の部品から枠の左右のふちまで [m] (ログ用)
             wl, wr, wt, wb = -hw, hw, -hh, hh
             core_center = (0.0, 0.0)
         elif HUD_PLATE_SIZE_M is None:
@@ -2649,6 +2650,8 @@ class HudLayout(object):
         self.window = (wl, wt, wr, wb)
         self.plate_w = wr - wl
         self.plate_h = wb - wt
+        if not self.table:
+            self.clip_w, self.clip_h = self.plate_w, self.plate_h      # 0.1.59 まで: 覗く窓 = 板
         self.window_center = ((wl + wr) / 2.0, (wt + wb) / 2.0)
         self.core_center = core_center if core_center is not None else self.window_center
         for geo in self._geos():
@@ -4151,7 +4154,7 @@ class HudPlateOverlay(object):
         """板 (と 'far' の遠いオーバーレイ) をシート座標の決まった位置に置く。頭の動きでは動かさない。"""
         self._place_one(self._h_frame, self.plate_center(), self.plate_w * self.mpp)
         if self._h_edge is not None:
-            self._place_one(self._h_edge, self.plate_center(), self.plate_w * self.mpp)
+            self._place_one(self._h_edge, self.plate_center(), self._clip_size()[0])     # 0.1.60: 覗く窓のふち
         if self._h_far is not None:
             fc, k = self._far_geom()
             self._place_one(self._h_far, fc, self.plate_w * self.mpp * k)
@@ -4267,7 +4270,8 @@ class HudPlateOverlay(object):
         e = int(round(float(HUD_DEBUG_EDGE_PX)))
         if e <= 0:
             return
-        bw, bh = max(16, int(self.plate_w / self.ss)), max(16, int(self.plate_h / self.ss))
+        cw, ch = self._clip_size()
+        bw, bh = max(16, int(cw / self.mpp / self.ss)), max(16, int(ch / self.mpp / self.ss))      # 0.1.60: 覗く窓の大きさ
         img = Image.new('RGBA', (bw, bh), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
         d.rectangle([0, 0, e - 1, bh - 1], fill=tuple(HUD_DEBUG_EDGE_COLOR))
@@ -4312,14 +4316,20 @@ class HudPlateOverlay(object):
         t = (ez - fc[2]) / (ez - pc[2])                     # 目 → 板 の線を、遠い面まで延ばす倍率
         hw, hh = self.plate_w * self.mpp / 2.0, self.plate_h * self.mpp / 2.0
         mppf = self.mpp * k
+        cw, ch = self._clip_size()                         # 0.1.60: 覗く窓 (板の中心に置く。0.1.59 までは板と同じ)
 
         def far_px(px, py):
             fx = ex + (px - ex) * t
             fy = ey + (py - ey) * t
             return (fx - (fc[0] - hw * k)) / mppf, ((fc[1] + hh * k) - fy) / mppf
-        x0, y0 = far_px(pc[0] - hw, pc[1] + hh)
-        x1, y1 = far_px(pc[0] + hw, pc[1] - hh)
+        x0, y0 = far_px(pc[0] - cw / 2.0, pc[1] + ch / 2.0)
+        x1, y1 = far_px(pc[0] + cw / 2.0, pc[1] - ch / 2.0)
         return (x0, y0, x1, y1)
+
+    def _clip_size(self):
+        """0.1.60: 覗く窓の大きさ (幅, 高さ) [m]。'table' では板より小さい。'auto' では板と同じ。"""
+        lay = self.layout
+        return (getattr(lay, 'clip_w', self.plate_w) * self.mpp, getattr(lay, 'clip_h', self.plate_h) * self.mpp)
 
     def set_position(self, x=None, y=None, z=None):
         """基準点(板の位置)を動かす。部品は全部いっしょに動く。"""
@@ -4552,12 +4562,16 @@ class HudPlateOverlay(object):
                 gfx.draw_textured(self._tex, x0, y0, x1, y1)
             if e > 0 and not self.far:
                 # 外側: 太い暗い線 / そのすぐ内側: 半分の太さの明るめの線 (明るい背景でも暗い背景でも見える)
-                gfx.fill_rect(HUD_DEBUG_EDGE_COLOR, 0.0, 0.0, e, float(H))
-                gfx.fill_rect(HUD_DEBUG_EDGE_COLOR, W - e, 0.0, float(W), float(H))
+                # 0.1.60: 線は覗く窓のふち (板の中心から ±窓の幅/2。'auto' では板のふち)
+                cwp = float(getattr(self.layout, 'clip_w', W))
+                el = (float(W) - cwp) / 2.0              # 左の線の外側の x
+                er = el + cwp                            # 右の線の外側の x
+                gfx.fill_rect(HUD_DEBUG_EDGE_COLOR, el, 0.0, el + e, float(H))
+                gfx.fill_rect(HUD_DEBUG_EDGE_COLOR, er - e, 0.0, er, float(H))
                 if HUD_DEBUG_EDGE_INNER_COLOR:
                     e2 = e / 2.0
-                    gfx.fill_rect(HUD_DEBUG_EDGE_INNER_COLOR, e, 0.0, e + e2, float(H))
-                    gfx.fill_rect(HUD_DEBUG_EDGE_INNER_COLOR, W - e - e2, 0.0, W - e, float(H))
+                    gfx.fill_rect(HUD_DEBUG_EDGE_INNER_COLOR, el + e, 0.0, el + e + e2, float(H))
+                    gfx.fill_rect(HUD_DEBUG_EDGE_INNER_COLOR, er - e - e2, 0.0, er - e, float(H))
         gfx.end_output(self._fbo)
 
     def _draw_log_unclipped(self, qx0, qy0, qx1, qy1):
