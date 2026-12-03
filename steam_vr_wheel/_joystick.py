@@ -410,10 +410,12 @@ HUD_PLATE_MARGIN_PX = 48                   # [CONFIG] 窓の大きさが自動�
 #   0.1.59 までは板と窓が同じ四角だった。'table' では板 (大きい) と窓 (今までの大きさ) を分ける。
 HUD_LAYOUT = 'table'                       # [CONFIG] 'table' (既定) = 下の HUD_PART_POS_DEG に置き、窓を基準点のまわりで対称にする /
                                            #   'auto' = 0.1.59 までの置き方 (HUD_INDICATOR_OFFSET と HUD_NOTICE_OFFSET から並べ、窓は中身の大きさ)
-HUD_BOARD_BASE_M = (0.536, 0.536)          # 'table' の板 (部品を並べる盤の土台。0.55 m 先の面) の元の大きさ (幅, 高さ) [m、実寸]。
+HUD_BOARD_BASE_M = (0.438, 0.438)          # 'table' の板 (部品を並べる盤の土台。0.55 m 先の面) の元の大きさ (幅, 高さ) [m、実寸]。
                                            #   Blender の土台の対称スペース (0.536 x 0.463) の幅で正方形 (テクスチャも正方形。ユーザーの決定
                                            #   2026-12-03)。部品と余白 (HUD_PLATE_MARGIN_PX) が入らないときは、対称のまま自動で広げる。
                                            #   覗く窓より小さくはしない。板の大きさは覗く窓に合わせて決まるもので、設定にはしない
+                                           #   0.1.60 (実機テストの後): 0.536 → 0.438 (覗く窓の幅の正方形)。0.536 だと板が 4036 x 4036 px になり、
+                                           #   描き直しが 0.1.59 より約 4 割重かった (テストキットで計測)。倍率 0.7 で部品は 0.438 に入る
                                            #   (窓を機種に合わせて小さくするときは、板の上の部品の位置を微調整する予定)
 HUD_WINDOW_BASE_M = (0.438, 0.391)         # 'table' の覗く窓の元の大きさ (幅, 高さ) [m、0.55 m 先の面に写した大きさ]。0.1.59 までの窓と同じ。
                                            #   「覗く窓」= ユーザーの言う、目のすぐ手前の覗く枠。'far' / 'fakefar' は、目からこの窓を通して
@@ -4184,9 +4186,25 @@ class HudPlateOverlay(object):
         self._place_one(self._h_frame, self.plate_center(), self.plate_w * self.mpp)
         if self._h_edge is not None:
             self._place_one(self._h_edge, self.plate_center(), self._clip_size()[0])     # 0.1.60: 覗く窓のふち
+            self._edge_aspect()
         if self._h_far is not None:
             fc, k = self._far_geom()
             self._place_one(self._h_far, fc, self.plate_w * self.mpp * k)
+
+    def _edge_aspect(self):
+        """0.1.60: ふちの線のオーバーレイの高さを覗く窓の高さに合わせる。OpenVR はオーバーレイの高さを「幅 x テクスチャの縦横比」で
+        決めるので、横幅だけ変えると縦も伸びていた (ユーザーの報告 2026-12-03)。テクスチャは作り直さず (GL エラー 1281 を避ける)、
+        テクセルの縦横比 (SetOverlayTexelAspect) で高さを合わせる。縦の線だけの絵なので、横に引き伸ばしても見た目は変わらない。"""
+        wh = getattr(self, '_edge_tex_wh', None)
+        if self._h_edge is None or wh is None:
+            return
+        cw, ch = self._clip_size()
+        if cw <= 0 or ch <= 0:
+            return
+        try:
+            self.vroverlay.setOverlayTexelAspect(self._h_edge, float(cw / ch) * float(wh[1]) / float(wh[0]))
+        except Exception as e:
+            print("[HUD Warning] ふちの線の縦横比を変えられません: {}".format(e))
 
     def _place_one(self, handle, center, width, tilt_deg=0.0):
         """(0.1.52) tilt_deg = 横の軸まわりの傾き [度]。プラスで上の端が奥 (-Z) へ倒れる (パネル用。HUD は 0 のまま)。"""
@@ -4318,6 +4336,7 @@ class HudPlateOverlay(object):
         ts.eType = gfx.texture_type
         ts.eColorSpace = openvr.ColorSpace_Auto
         self._edge_struct = ts
+        self._edge_tex_wh = (bw, bh)             # 0.1.60: _edge_aspect が使う
         result, he = self.vroverlay.createOverlay(b'steam_vr_joystick_hud_edge', b'HUD edge')
         if result != 0:
             print("[HUD Warning] 縦線のオーバーレイを作れません (code {})".format(result))
@@ -4609,14 +4628,16 @@ class HudPlateOverlay(object):
                 # 外側: 太い暗い線 / そのすぐ内側: 半分の太さの明るめの線 (明るい背景でも暗い背景でも見える)
                 # 0.1.60: 線は覗く窓のふち (板の中心から ±窓の幅/2。'auto' では板のふち)
                 cwp = float(getattr(self.layout, 'clip_w', W))
+                chp = min(float(H), float(getattr(self.layout, 'clip_h', H)))
                 el = (float(W) - cwp) / 2.0              # 左の線の外側の x
                 er = el + cwp                            # 右の線の外側の x
-                gfx.fill_rect(HUD_DEBUG_EDGE_COLOR, el, 0.0, el + e, float(H))
-                gfx.fill_rect(HUD_DEBUG_EDGE_COLOR, er - e, 0.0, er, float(H))
+                et, eb = (float(H) - chp) / 2.0, (float(H) + chp) / 2.0   # 0.1.60: 線の高さも覗く窓の高さ ('auto' では板の高さ)
+                gfx.fill_rect(HUD_DEBUG_EDGE_COLOR, el, et, el + e, eb)
+                gfx.fill_rect(HUD_DEBUG_EDGE_COLOR, er - e, et, er, eb)
                 if HUD_DEBUG_EDGE_INNER_COLOR:
                     e2 = e / 2.0
-                    gfx.fill_rect(HUD_DEBUG_EDGE_INNER_COLOR, el + e, 0.0, el + e + e2, float(H))
-                    gfx.fill_rect(HUD_DEBUG_EDGE_INNER_COLOR, er - e - e2, 0.0, er - e, float(H))
+                    gfx.fill_rect(HUD_DEBUG_EDGE_INNER_COLOR, el + e, et, el + e + e2, eb)
+                    gfx.fill_rect(HUD_DEBUG_EDGE_INNER_COLOR, er - e - e2, et, er - e, eb)
         gfx.end_output(self._fbo)
 
     def _draw_log_unclipped(self, qx0, qy0, qx1, qy1):
