@@ -258,6 +258,7 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     部品の位置は度で書く (HUD_PART_POS_DEG)。角度に一律の倍率 HUD_PART_ANGLE_SCALE (0.7、密度)。覗く窓の大きさ 'hud.window_scale' と
     横幅 'hud.window_width_scale' は、プロファイル・GUI・コンフィグ (POSITION ▸ HUD ▸ WIN SIZE / WIN WIDTH) からその場で変えられる。
     コンフィグの段はクロスヘアの下、頭の 'CONFIG' を外した。
+    コンフィグの左パネルで値を持つ項目 (HUD MODE など) は、倒しでは選ぶだけにした (倒しきって戻すと値が 1 つ進んでいた)。
     右パネルを上に倒して実行する項目は PANEL_GESTURE_GRACE_SEC (0.15 秒) 待つ。両スティックを上 (コンフィグの出入り) の途中で、
     右パネルの 1 番が実行されていた (ユーザーの報告)。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
@@ -9030,6 +9031,10 @@ class ConfigMode(object):
         if hand == 'left':
             if ps.slot_kind(slot) in ('folder', 'back'):
                 self._move(ps)
+            elif ps.table().get(slot, {}).get('cfg') is not None:
+                pass        # 0.1.60: 値を持つ項目 (右に補助のパネルが出る) は、倒しでは選ぶだけ。値は右スティックで変える。
+                            #   0.1.59 までは倒しきって戻すと _run_left が値を 1 つ進めていた (HUD MODE が PLATE → FAKEFAR に戻る、ユーザーの報告 2026-12-03)。
+                            #   左トリガーの半押しでは、今までどおり 1 つ進む。
             elif assist_cfg(self.owner, 'config.exec', CONFIG_EXEC) == 'flick':     # 0.1.55: 設定で変えられる
                 self._run_left()
             return
