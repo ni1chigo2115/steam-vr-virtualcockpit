@@ -9605,6 +9605,14 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         remove = bool(c.get('remove'))
         value = c.get('value')
+        if key == 'hud.mode':
+            now_v = getattr(self.hud, 'mode', None) if self.hud is not None else None
+        else:
+            now_v = self.assist.cfg.get(key) if (self.assist is not None and key != 'throttle.mode') else None
+        if not remove and now_v is not None and now_v == value:
+            inp.settings[key] = value
+            return      # 0.1.60: 今と同じ値は捨てる (print もしない)。コクピットが users/ に書く → VC コンソールが全部の行を入れ直す →
+                        #   wx のイベントが後から届いて同じ値が何十本も返ってくると、そのたびに HUD のログを描き直して重くなる (見立て、#159)
         if remove:
             over = load_user_settings(inp.profile_path)
             if key in over:
