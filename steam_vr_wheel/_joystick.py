@@ -234,6 +234,9 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
         コンフィグの HUD MODE は、今のプロファイルの users/profiles/<名前>.json に保存する (0.1.54 までは全体の vc_user.json)。
     (3) 設定に: 'panel.stick_deadzone' / 'panel.stick_release' (選び始めと戻り)、'config.exec' (flick / hold)、
         'config.flick_return_sec'、'panel.select_alpha' (選んだ扇形の濃さ)。コンフィグの STICK ▸ PNL EXEC ▸ PNL SEL ほか。
+  0.1.56: HUD の位置 ('hud.position' = 中心 EYE / LOW、上下の微調整、RECENTER の基準の目) をプロファイルごとに保存する
+    (2026-12-03、ユーザーの依頼)。保存先は users/profiles/<名前>.json。プロファイルに無ければ users/vc_user.json (0.1.55 までの保存)、
+    それも無ければ [CONFIG] の値。プロファイルを切り替えると、そのプロファイルの位置に合わせる。POS RESET は今のプロファイルの保存を消す。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -337,7 +340,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.55'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.56'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -3641,6 +3644,7 @@ class HudPlateOverlay(object):
         self._center_adj = {'low': [float(v) for v in HUD_CENTER_LOW_ADJUST_M][:2],
                             'eye': [float(v) for v in HUD_CENTER_EYE_ADJUST_M][:2]}
         self._eye_fixed = None          # 0.1.47: H (RECENTER) で決めた基準の目 E0 (シート座標)。None = HUD_DEPTH_EYE_OFFSET のとおり
+        self.position_profile = None    # 0.1.56: 位置を保存するプロファイルのパス (None = 全体の users/vc_user.json)
         self.ss = hud_ss()
         self.mpp_base = float(HUD_METERS_PER_PIXEL) / self.ss      # 内部の絵の 1px の実寸
         self.mpp = self.mpp_base * float(HUD_SCALE)       # 1px の実寸 (拡大縮小込み)
@@ -4192,7 +4196,7 @@ class HudPlateOverlay(object):
         adj[1] += dy
         x, y = self._center_target(self.center)
         self._move_keep_eye(x, y)
-        print("[HUD] HUD を{} {:.3f}m: HUD_CENTER_{}_ADJUST_M = ({:.3f}, {:.3f}) (users/vc_user.json に保存)".format(
+        print("[HUD] HUD を{} {:.3f}m: HUD_CENTER_{}_ADJUST_M = ({:.3f}, {:.3f}) (users/ に保存。0.1.56 からプロファイルごと)".format(
             "上へ" if dy > 0 else "下へ", abs(dy), 'EYE' if self.center == 'eye' else 'LOW', adj[0], adj[1]))
         self.save_position()
 
@@ -4207,12 +4211,12 @@ class HudPlateOverlay(object):
 
     def save_position(self):
         try:
-            save_user_setting('hud.position', self.position_state(), None)
+            save_user_setting('hud.position', self.position_state(), self.position_profile)   # 0.1.56: プロファイルごと
         except Exception as e:
             print("[HUD] Warning: HUD の位置を保存できません: {}".format(e))
 
-    def apply_position(self, st):
-        """保存した 'hud.position' を効かせる (起動のあと 1 回)。おかしい値は使わない。"""
+    def apply_position(self, st, src='users/vc_user.json'):
+        """保存した 'hud.position' を効かせる (起動のあとと、0.1.56 からはプロファイルを切り替えたとき)。おかしい値は使わない。"""
         try:
             adj = st.get('adjust') or {}
             for k in ('low', 'eye'):
@@ -4224,8 +4228,8 @@ class HudPlateOverlay(object):
             self.set_center(st.get('center', self.center), quiet=True)
             if self.far:
                 self._place()
-            print("[HUD] users/vc_user.json の HUD の位置を使います (中心 {}、上下 {:+.3f}m)".format(
-                self.center, self._center_adj[self.center][1]))
+            print("[HUD] {} の HUD の位置を使います (中心 {}、上下 {:+.3f}m)".format(
+                src, self.center, self._center_adj[self.center][1]))
         except Exception as e:
             print("[HUD] Warning: 保存した HUD の位置を使えません: {}".format(e))
         self.log_base_eye('起動時')
@@ -4239,18 +4243,30 @@ class HudPlateOverlay(object):
         except Exception as e:
             print("[HUD] Warning: 基準の目の位置を出せません: {}".format(e))
 
-    def reset_position(self):
-        """保存した位置を消して、[CONFIG] の値に戻す (コンフィグの POSITION ▸ POS RESET)。"""
+    def default_position(self):
+        """(0.1.56) 位置を [CONFIG] の値にする (保存は消さない。保存の無いプロファイルに切り替えたとき)。"""
         self._center_adj = {'low': [float(v) for v in HUD_CENTER_LOW_ADJUST_M][:2],
                             'eye': [float(v) for v in HUD_CENTER_EYE_ADJUST_M][:2]}
         self._eye_fixed = None
         self.depth.eye_offset = self._default_eye_offset()
         self.set_center('eye' if str(HUD_CENTER) == 'eye' else 'low', quiet=True)
         self._map_key = None
+        if self.far:
+            self._place()
+
+    def reset_position(self):
+        """保存した位置を消して、[CONFIG] の値に戻す (コンフィグの POSITION ▸ POS RESET)。
+        (0.1.56) 消すのは今のプロファイルの保存。全体の users/vc_user.json に位置があれば、そちらに戻す。"""
+        self.default_position()
         try:
-            save_user_setting('hud.position', None, None, remove=True)
+            save_user_setting('hud.position', None, self.position_profile, remove=True)
         except Exception:
             pass
+        g = load_user_settings(None).get('hud.position') if self.position_profile else None
+        if isinstance(g, dict):
+            print("[HUD] このプロファイルの HUD の位置の保存を消しました")
+            self.apply_position(g, '全体の users/vc_user.json')
+            return
         print("[HUD] HUD の位置を既定に戻しました (保存も消しました)")
 
     # ---------------------------------------------------------------- 奥行きの操作
@@ -9236,7 +9252,32 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._print_input_layer()
         self._make_drive_assist()          # 0.1.42: ブレーキとクルーズも新しい settings で作り直す (クルーズは切れる)
         self._apply_profile_hud_mode('プロファイルの切り替え')   # 0.1.55
+        self._apply_profile_hud_position('プロファイルの切り替え')   # 0.1.56
         return True
+
+    def _apply_profile_hud_position(self, why):
+        """(0.1.56) HUD の位置をプロファイルごとに。プロファイルの 'hud.position' (users/ の保存を含む) → users/vc_user.json の
+        'hud.position' (0.1.55 までの全体の保存) → [CONFIG] の値の順に使う。以後の保存は今のプロファイルへ。"""
+        hud = self.hud
+        if hud is None or not getattr(hud, 'initialized', False) or not hasattr(hud, 'apply_position'):
+            return
+        inp = self.inputs
+        hud.position_profile = inp.profile_path if inp is not None else None
+        prof_name = os.path.basename(hud.position_profile) if hud.position_profile else None
+        st = load_user_settings(hud.position_profile).get('hud.position') if hud.position_profile else None
+        if not isinstance(st, dict) and inp is not None:
+            st = inp.settings.get('hud.position')            # プロファイルの JSON に直接書いた位置
+        if isinstance(st, dict):
+            hud.apply_position(st, 'プロファイル {}'.format(prof_name))
+            return
+        g = load_user_settings(None).get('hud.position')
+        if isinstance(g, dict):
+            hud.apply_position(g, '全体の users/vc_user.json')
+            return
+        hud.default_position()
+        print("[HUD] HUD の位置は [CONFIG] の値です ({}、{} に保存なし)".format(why, prof_name or '-'))
+        if hasattr(hud, 'log_base_eye'):
+            hud.log_base_eye(why)
 
     def _apply_profile_hud_mode(self, why):
         """(0.1.55) HUD MODE をプロファイルごとに。プロファイルの 'hud.mode' (users/ の上書きを含む) → users/vc_user.json の
@@ -9344,10 +9385,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self._user_applied = True
             us = load_user_settings(None)
             self._apply_profile_hud_mode('起動時')          # 0.1.55: プロファイル → vc_user.json → 既定
-            if isinstance(us.get('hud.position'), dict) and hasattr(self.hud, 'apply_position'):   # 0.1.47
-                self.hud.apply_position(us['hud.position'])
-            elif hasattr(self.hud, 'log_base_eye'):
-                self.hud.log_base_eye('起動時')
+            self._apply_profile_hud_position('起動時')      # 0.1.56: 位置も同じ順
         g = self.cfgmode.gesture.frame(lx, ly, rx, ry, now, allowed=not self.is_pov_mode)
         if g == 'toggle' or (self._config_request and not self.cfgmode.active):
             if self._config_request:
