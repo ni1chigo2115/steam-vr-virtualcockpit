@@ -250,7 +250,7 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     みなされなかった。装填が外れている間は「最後に選んでいた項目」を毎フレーム覚え、それと違う項目に入ったら実行する。
   0.1.60: HUD の配置を作り直した (配置表 2026-12-03、ユーザーが Blender の土台で組んだもの)。HUD_LAYOUT = 'table' (既定):
     基準点 = 窓 (覗く枠。FAR の切り取りの基準) の中心 = 十字線。窓は基準点のまわりで上下左右とも対称 (ユーザーの前提)。大きさは
-    窓の大きさは HUD_WINDOW_SCALE (全体) と HUD_WINDOW_WIDTH_SCALE (横) で、部品と余白が入るまで広げる。部品の中心は HUD_PART_POS_M (基準点から 右, 上 [m]、実寸)。
+    窓の大きさは HUD_WINDOW_SCALE (全体) と HUD_WINDOW_WIDTH_SCALE (横) で、部品と余白が入るまで広げる。部品の中心は HUD_PART_POS_DEG (基準の目から見た 水平角, 垂直角 [度])。
     cfg の段と版の表記は配置表の絶対の角度に置く (HUD_CFG_VERSION_REF = 'abs'。'b_top' = B の段の上端が基準)。HUD_CENTER の既定を 'eye' に (基準は目の高さ、
     'low' はオプション)。HUD_PLATE_POS の x +0.02 をなくした (二本線とパネルが右へ約 6 cm ずれていた原因の 1 つ)。
     起動時に、窓の大きさと部品の中心をコンソールに 1 行で出す。'auto' にすると 0.1.59 までの置き方。
@@ -398,12 +398,12 @@ HUD_PLATE_MARGIN_PX = 48                   # [CONFIG] 窓の大きさが自動�
 
 # --- (0.1.60) 配置表による置き方 ---------------------------------------------------------
 # 「基準点から動かない盤の土台」(板) に部品を置く。基準点 = 板の中心 = 覗く窓の中心 = 十字線。
-# 値は配置表 (2026-12-03、ユーザーが Blender の土台で組み、Muse が測った) の実寸。0.55 m 先の面での (右, 上) [m]。
-# 角度で見ると 右 x = 0.55 * tan(水平角)、上 y = 0.55 * tan(垂直角)。HUD_SCALE を変えても、この位置 (実寸) は変わらない。
+# 部品の位置は度 (HUD_PART_POS_DEG)。板の上の位置は 右 x = d * tan(水平角)、上 y = d * tan(垂直角) (d = 基準の目から板まで、既定 0.55 m)。
+# HUD_SCALE を変えても、部品の向き (角度) は変わらない。
 # ※ 呼び方 (2026-12-03、ユーザーと確認): 「板」= 0.55 m 先の部品を並べる面 (正方形)。「覗く窓」= 目のすぐ手前の覗く枠
 #   (FAR の切り取りの基準)。「遠くの HUD」= 板の絵を 20 m 先にあるように見せたもの (覗いた先の景色)。
 #   0.1.59 までは板と窓が同じ四角だった。'table' では板 (大きい) と窓 (今までの大きさ) を分ける。
-HUD_LAYOUT = 'table'                       # [CONFIG] 'table' (既定) = 下の HUD_PART_POS_M に置き、窓を基準点のまわりで対称にする /
+HUD_LAYOUT = 'table'                       # [CONFIG] 'table' (既定) = 下の HUD_PART_POS_DEG に置き、窓を基準点のまわりで対称にする /
                                            #   'auto' = 0.1.59 までの置き方 (HUD_INDICATOR_OFFSET と HUD_NOTICE_OFFSET から並べ、窓は中身の大きさ)
 HUD_BOARD_BASE_M = (0.536, 0.536)          # 'table' の板 (部品を並べる盤の土台。0.55 m 先の面) の元の大きさ (幅, 高さ) [m、実寸]。
                                            #   Blender の土台の対称スペース (0.536 x 0.463) の幅で正方形 (テクスチャも正方形。ユーザーの決定
@@ -419,25 +419,27 @@ HUD_WINDOW_SCALE = 1.0                     # [CONFIG] 覗く窓の全体の大�
                                            #   窓の大きさだけで、「全体」と「横」の 2 つに分ける (設計を簡単にするため)。機種に合わせて小さくする用
 HUD_WINDOW_WIDTH_SCALE = 1.0               # [CONFIG] 覗く窓の横の大きさ (横幅だけに掛ける倍率。全体の倍率の上に掛ける)。
                                            #   実行中には変えられない (変えたら再起動)。実際の大きさは起動時のログに出る
-HUD_PART_POS_M = {                         # [CONFIG] 'table' の部品の中心 (基準点から 右, 上) [m、実寸]。キーは部品の名前か通知の段の id
-    'indicator': (-0.1482, -0.1306),       #   操作インジゲータ (左 15.1° / 下 13.4°)
-    'log': (-0.1728, 0.1402),              #   デバッグログ (左 17.4° / 上 14.3°)。大きさは HUD_LOG_SIZE_M
-    'clock': (-0.1485, -0.0764),           #   時計の段 (左 15.1° / 下 7.9°)
-    'B': (0.1469, 0.0143),                 #   B の段 (BRAKE / MNVR。右 15.0° / 上 1.5°)
-    'cruise': (0.1469, -0.0243),           #   CRUISE の段 (右 15.0° / 下 2.5°)
-    'cfg': (0.1499, 0.2098),               #   コンフィグの段 (HUD_CFG_VERSION_REF = 'abs' (既定) のとき。右 15.2° / 上 20.9°)
-    'version': (0.1618, 0.1794),           #   版の表記 (同上。右 16.4° / 上 18.1°)
+HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心の向き (水平角 右+, 垂直角 上+) [度]。基準の目から見た角度。
+                                           #   ユーザーの決定 (2026-12-03): 配置は度で書く。板の距離 (HUD_PLATE_POS の z) を変えても角度は保つ。
+                                           #   値は配置表 2026-12-03 (確定版) の実寸を atan(実寸 / 0.55 m) で度にしたもの。キーは部品の名前か通知の段の id
+    'indicator': (-15.08, -13.36),         #   操作インジゲータ
+    'log': (-17.44, 14.30),                #   デバッグログ。大きさは HUD_LOG_SIZE_M
+    'clock': (-15.11, -7.91),              #   時計の段
+    'B': (14.95, 1.49),                    #   B の段 (BRAKE / MNVR)
+    'cruise': (14.95, -2.53),              #   CRUISE の段
+    'cfg': (15.25, 20.88),                 #   コンフィグの段。ユーザー: 置き場所は後で変えそう。動かすときはこの 1 行だけ書き換える
+    'version': (16.39, 18.07),             #   版の表記
 }
 HUD_LOG_SIZE_M = (0.1321, 0.1195)          # [CONFIG] 'table' のデバッグログの大きさ (幅, 高さ) [m、実寸]。行数はこの高さに入る数
 HUD_CFG_VERSION_REF = 'abs'                # [CONFIG] 'table' のコンフィグの段と版の表記の置き方 (#145/026 の決定: 絶対角度が主、B 基準は補助):
-                                           #   'abs' (既定) = HUD_PART_POS_M の位置 (配置表の絶対の角度)
+                                           #   'abs' (既定) = HUD_PART_POS_DEG の位置 (配置表の絶対の角度)
                                            #   'b_top' = B の段の上端から HUD_ABOVE_B_M の間隔で上に置く (B の大きさが変わってもついてくる)
 HUD_ABOVE_B_M = {                          # [CONFIG] 'b_top' のときの (B の中心から右へのずれ, B の上端からその部品の下端までの間隔) [m、実寸]
     'version': (0.0149, 0.1485),
     'cfg': (0.0030, 0.1774),
 }
 HUD_ROW_OWN_PLACE_IDS = ('cfg', 'clock')   # [CONFIG] 'table' で、通知の列 (B → CRUISE → その下に積む段) に数えない段の id。
-                                           #   HUD_PART_POS_M に無い段 (デバッグ用など) は、列のいちばん下の段の下に左揃えで積む
+                                           #   HUD_PART_POS_DEG に無い段 (デバッグ用など) は、列のいちばん下の段の下に左揃えで積む
 HUD_LAYOUT_LOG = True                      # [CONFIG] 'table' のとき、起動時に窓の大きさと部品の中心をコンソールに 1 行で出す
 # --- 画質 (解像度となめらかさ) ---------------------------------------------------------
 # HUD は3段階で描く: 内部の絵 (HUD_RENDER_SCALE 倍の細かさ) → 縮小・拡大して出力テクスチャへ → SteamVR が画面へ。
@@ -2190,9 +2192,11 @@ class HudLayout(object):
         self.extra_margin_x = max(0, int(extra_margin_x))   # 立体視で左右の目の絵がずれる分 (窓を横に広げる)
         self.mult = size_mult or {}        # 部品ごとの大きさの倍率 (内部用。既定はすべて 1.0)
         self.mpp = float(mpp)
-        # 0.1.60: 'table' の置き方。HUD_PART_POS_M などは実寸 [m] なので、HUD_SCALE を掛けた 1px の実寸で px にする
+        # 0.1.60: 'table' の置き方。HUD_LOG_SIZE_M などの実寸 [m] は、HUD_SCALE を掛けた 1px の実寸で px にする (部品の位置は度)
         self.table = str(HUD_LAYOUT) == 'table'
         self.mpp_real = self.mpp * float(HUD_SCALE)
+        eo = HUD_DEPTH_EYE_OFFSET
+        self.view_d = max(0.05, float(eo[2]) if eo is not None else abs(float(HUD_PLATE_POS[2])))   # 基準の目 → 板 [m] (度を板の位置にする)
         self.b_geo = None                  # 'table': B の段の (中心 x, 上端 y) [px]。コンフィグの段と版の表記の基準
         self.panel_on = bool(HUD_PANEL_ENABLED)
         self.ss = hud_ss()
@@ -2216,22 +2220,27 @@ class HudLayout(object):
         """実寸 (右, 上) [m] → 基準点からの px (右+, 下+)。"""
         return (float(xy[0]) / self.mpp_real, -float(xy[1]) / self.mpp_real)
 
+    def _deg2px(self, hv):
+        """0.1.60: 向き (水平角 右+, 垂直角 上+) [度] → 基準点からの px。板の上の実寸 = 距離 * tan(角度)。"""
+        d = self.view_d
+        return self._m2px((d * math.tan(math.radians(float(hv[0]))), d * math.tan(math.radians(float(hv[1])))))
+
     def _px2m(self, cx, cy):
         return (cx * self.mpp_real, -cy * self.mpp_real)
 
     def _above_b(self, name, w, h):
-        """'table' で、B の段を基準にした部品 (name = 'cfg' / 'version') の中心 [px]。B が無い・'abs' のときは HUD_PART_POS_M。"""
+        """'table' で、B の段を基準にした部品 (name = 'cfg' / 'version') の中心 [px]。B が無い・'abs' のときは HUD_PART_POS_DEG。"""
         ab = HUD_ABOVE_B_M.get(name) if isinstance(HUD_ABOVE_B_M, dict) else None
         if str(HUD_CFG_VERSION_REF) == 'b_top' and ab is not None and self.b_geo is not None:
             bcx, btop = self.b_geo
             bottom = btop - float(ab[1]) / self.mpp_real
             return (bcx + float(ab[0]) / self.mpp_real, bottom - h / 2.0)
-        if name in HUD_PART_POS_M:
-            return self._m2px(HUD_PART_POS_M[name])
+        if name in HUD_PART_POS_DEG:
+            return self._deg2px(HUD_PART_POS_DEG[name])
         return None
 
     def _print_table(self):
-        """起動時に 1 行: 窓の大きさと、部品の中心 (基準点から 右, 上) [m、実寸]。二本線やパネルのずれを確かめる手がかり。"""
+        """起動時に 1 行: 板と覗く窓の大きさ [m] と、部品の中心の向き [度] (HUD_PART_POS_DEG と同じ書き方)。ずれを確かめる手がかり。"""
         try:
             items = []
 
@@ -2239,7 +2248,8 @@ class HudLayout(object):
                 if g is None:
                     return
                 x, y = self._px2m(g.topleft[0] + g.size[0] / 2.0, g.topleft[1] + g.size[1] / 2.0)
-                items.append('{} ({:+.3f}, {:+.3f})'.format(name, x, y))
+                d = self.view_d
+                items.append('{} ({:+.2f}, {:+.2f})'.format(name, math.degrees(math.atan(x / d)), math.degrees(math.atan(y / d))))
             add('IND', self.ind)
             add('LOG', self.log)
             for i, g in enumerate(self.row_geo):
@@ -2250,7 +2260,7 @@ class HudLayout(object):
             add('VER', self.version)
             wl, wt, wr, wb = self.window
             print("[HUD] 配置 (table): 板 {:.3f} x {:.3f} m、覗く窓 {:.3f} x {:.3f} m (どちらも中心 = 基準点 = 十字線)、"
-                  "部品の中心 (右, 上) [m]: {}".format(
+                  "部品の中心 (水平角 右+, 垂直角 上+) [度]: {}".format(
                       (wr - wl) * self.mpp_real, (wb - wt) * self.mpp_real,
                       self.clip_w * self.mpp_real, self.clip_h * self.mpp_real, ', '.join(items)))
         except Exception as e:
@@ -2333,8 +2343,8 @@ class HudLayout(object):
         g.travel_x = max(0.0, (br - bl) / 2.0 - inset)
         g.travel_y = max(0.0, (bb - bt) / 2.0 - inset)
         g.center = (HUD_INDICATOR_OFFSET[0] / self.mpp, -HUD_INDICATOR_OFFSET[1] / self.mpp)
-        if self.table and 'indicator' in HUD_PART_POS_M:
-            g.center = self._m2px(HUD_PART_POS_M['indicator'])       # 0.1.60
+        if self.table and 'indicator' in HUD_PART_POS_DEG:
+            g.center = self._deg2px(HUD_PART_POS_DEG['indicator'])       # 0.1.60
         g.topleft = (int(round(g.center[0] - g.size[0] / 2.0)), int(round(g.center[1] - g.size[1] / 2.0)))
         self.ind = g
 
@@ -2396,7 +2406,7 @@ class HudLayout(object):
 
     def _build_rows_table(self, sizes, colw):
         """
-        0.1.60 'table': 段を HUD_PART_POS_M の位置 (中心) に置く。コンフィグの段は B の段の上端が基準 (HUD_CFG_VERSION_REF)。
+        0.1.60 'table': 段を HUD_PART_POS_DEG の位置 (中心) に置く。コンフィグの段は B の段の上端が基準 (HUD_CFG_VERSION_REF)。
         位置の無い段は、通知の列 (HUD_ROW_OWN_PLACE_IDS に無い段) のいちばん下の段の下に、左端をそろえて積む。
         段の順番 (HUD_NOTICE_ROWS) は B が先なので、B を置いてからコンフィグの段を置ける。
         """
@@ -2409,8 +2419,8 @@ class HudLayout(object):
             c = None
             if rid == 'cfg':
                 c = self._above_b('cfg', w, h)
-            elif rid in HUD_PART_POS_M:
-                c = self._m2px(HUD_PART_POS_M[rid])
+            elif rid in HUD_PART_POS_DEG:
+                c = self._deg2px(HUD_PART_POS_DEG[rid])
             if c is None:
                 if cur is None:
                     left = HUD_NOTICE_OFFSET[0] / self.mpp - colw / 2.0
@@ -2551,9 +2561,9 @@ class HudLayout(object):
         except Exception:
             pass
         tbl = None
-        if self.table and 'log' in HUD_PART_POS_M:
-            # 0.1.60: 置き場所と大きさは配置表 (HUD_PART_POS_M['log'] が中心、HUD_LOG_SIZE_M が外形)
-            tcx, tcy = self._m2px(HUD_PART_POS_M['log'])
+        if self.table and 'log' in HUD_PART_POS_DEG:
+            # 0.1.60: 置き場所と大きさは配置表 (HUD_PART_POS_DEG['log'] が中心、HUD_LOG_SIZE_M が外形)
+            tcx, tcy = self._deg2px(HUD_PART_POS_DEG['log'])
             tbl = (tcx, tcy, float(HUD_LOG_SIZE_M[0]) / self.mpp_real, float(HUD_LOG_SIZE_M[1]) / self.mpp_real)
         for scale in (1.0, max(0.5, float(HUD_LOG_LARGE_SCALE))):
             g = _Bag()
