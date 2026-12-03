@@ -259,6 +259,11 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     横幅 'hud.window_width_scale' は、プロファイル・GUI・コンフィグ (POSITION ▸ HUD ▸ WIN SIZE / WIN WIDTH) からその場で変えられる。
     コンフィグの段はクロスヘアの下、頭の 'CONFIG' を外した。
     コンフィグの左パネルで値を持つ項目 (HUD MODE など) は、倒しでは選ぶだけにした (倒しきって戻すと値が 1 つ進んでいた)。
+  0.1.61: パネルの大きさと文字の大きさを設定にした (ユーザー 2026-12-03: HUD の配置を直したら、パネルの小ささが目立った)。
+    'panel.width_m' (パネルの幅 [m]、PANEL_OVERLAY_WIDTH_M) と 'panel.text_scale' (項目の文字と階層の文字の倍率、PANEL_TEXT_SCALE)。
+    プロファイル・GUI・コンフィグ (POSITION ▸ PNL SIZE ▸ PNL WIDTH / TEXT SIZE) からその場で変えられる。
+    パネルの絵のテクスチャの大きさ (PANEL_TEX_PX) は変えない (オーバーレイの幅だけ変える)。文字は扇形の幅に入るまで今までどおり縮める。
+    VC コンソールからの同じ値の命令は、小数 4 桁の差まで同じとみなして捨てる (#159、Muse の指摘)。
   デバッグログ: print した文字はコンソール (ログとして残す) と HUD の両方に出る (sys.stdout を _HudLogTee に差し替え)。
     HUD では操作インジゲータの上に左揃え、新しい行ほど下。行数は自動 (上端がバージョン表記を越えない)。
     普通 / 大きく の2つの層を同じ場所に取り、HUD_LOG.mode に合う方だけ出す。文字はにじみなし・不透明・濃い薄板 (読みやすさ優先)。
@@ -362,7 +367,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # つかんだ瞬間のコントローラー�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.60'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.61'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -8085,6 +8090,7 @@ THROTTLE_SENSITIVITY = 1.4                 # [CONFIG] (0.1.52) スロットル�
 CRUISE_TRAVEL_CUT = 0.0                    # [CONFIG] (0.1.52) クルーズ中につかんだとき、稼働距離を何 % 短くするか (0〜90)。'cruise.travel_cut'
 CRUISE_TRAVEL_CUT_CENTER = 0.0             # [CONFIG] (0.1.52) C クルーズ (センター) のときの同じもの。'cruise.travel_cut_center'
 PANEL_BG_ALPHA = 0.43                      # [CONFIG] (0.1.52) パネルの背景の濃さ 0 (透明)〜1 (透けない)。0.43 ≒ 0.1.51 までの 110 / 255。'panel.bg_alpha'
+PANEL_TEXT_SCALE = 1.0                     # [CONFIG] (0.1.61) パネルの文字 (項目と階層) の大きさの倍率 (0.5〜2.0)。扇形に入らないときは今までどおり縮める。'panel.text_scale'
 PANEL_TILT_DEG = 0.0                       # [CONFIG] (0.1.52) パネルの傾き [度]。プラスで上の端が奥へ倒れる (斜面を見上げる形)。'panel.tilt_deg'
 CRUISE_ADJUST = 'temporary'                # [CONFIG] (0.1.43) クルーズ中にスロットルをつかんで動かしたとき: 'temporary' = つかんでいる間だけレバーの値
                                            #   (離すとクルーズの値に戻る) / 'set' = 離したところを新しいクルーズの値にする / 'locked' = 動かしても変わらない。'cruise.adjust'
@@ -8141,6 +8147,8 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('panel.tilt_deg', 'PANEL_TILT_DEG', 'float', -30.0, 80.0, None),
     ('panel.side_offset_m', 'PANEL_SIDE_OFFSET_M', 'float', 0.0, 0.5, None),
     ('panel.below_gap_m', 'PANEL_BELOW_HUD_GAP_M', 'float', -0.3, 0.5, None),
+    ('panel.width_m', 'PANEL_OVERLAY_WIDTH_M', 'float', 0.05, 0.5, None),             # 0.1.61: パネルの幅
+    ('panel.text_scale', 'PANEL_TEXT_SCALE', 'float', 0.5, 2.0, None),                # 0.1.61: パネルの文字の倍率
     ('view.double_button', 'VIEW_DOUBLE_BUTTON', 'int', 1, 128, None),
     ('view.double_key', 'VIEW_DOUBLE_KEY', 'choice', None, None, tuple(sorted(KEY_SCANCODES.keys()))),
     ('panel.tilt_exec', 'PANEL_TILT_EXEC', 'choice', None, None, PANEL_TILT_EXECS),       # 0.1.54: 0.1.53 の定数を設定に
@@ -8596,6 +8604,8 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'hud.window_scale': (0.02, 0.1, 0.3, 1.5, 'pct'),          # 0.1.60
     'hud.window_width_scale': (0.02, 0.1, 0.3, 2.0, 'pct'),
     'panel.below_gap_m': (0.005, 0.02, -0.3, 0.5, 'cm'),
+    'panel.width_m': (0.01, 0.04, 0.05, 0.5, 'cm'),             # 0.1.61
+    'panel.text_scale': (0.05, 0.2, 0.5, 2.0, 'pct'),
     'stick.max_angle_y': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'stick.max_angle_z': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'throttle.accel_threshold': (0.002, 0.01, 0.0, 0.2, 'num3'),   # 0.1.47
@@ -8623,6 +8633,7 @@ CONFIG_LABELS = {'hud.window_scale': 'WIN SIZE', 'hud.window_width_scale': 'WIN 
                  'throttle.sensitivity': 'THR SENS', 'cruise.travel_cut': 'CRUISE CUT', 'cruise.travel_cut_center': 'C CRUISE CUT',   # 0.1.52
                  'panel.bg_alpha': 'PNL ALPHA', 'panel.bg_shape': 'PNL SHAPE', 'panel.tilt_deg': 'PNL TILT',
                  'panel.side_offset_m': 'PNL SIDE', 'panel.below_gap_m': 'PNL GAP',
+                 'panel.width_m': 'PNL WIDTH', 'panel.text_scale': 'TEXT SIZE',     # 0.1.61
                  'panel.tilt_exec': 'TILT EXEC', 'panel.tilt_exec_min': 'EXEC AT', 'panel.rearm_margin': 'REARM',   # 0.1.54
                  'panel.slide_exec': 'SLIDE EXEC', 'config.flick_min': 'FLICK AT', 'config.flick_back': 'FLICK BACK',
                  'panel.select_shape': 'SEL SHAPE',
@@ -8737,6 +8748,11 @@ def config_menu_folders(profiles, has_prev):
             '3': {'label': 'HUD', 'folder': 'hudpos'},
             '4': {'label': 'PANEL', 'folder': 'panelpos'},                       # 0.1.52
             '5': {'label': 'VIEW REF', 'cfg': 'view.ref'},                       # 0.1.47
+            '6': {'label': 'PNL SIZE', 'folder': 'panelsize'},                   # 0.1.61
+        },
+        'panelsize': {                                  # 0.1.61: パネルの大きさと文字の大きさ
+            '2': {'label': 'PNL WIDTH', 'cfg': 'panel.width_m'},
+            '3': {'label': 'TEXT SIZE', 'cfg': 'panel.text_scale'},
         },
         'hudpos': {
             '2': {'label': 'HUD UP', 'act': 'cmd', 'cmd': 'hud_center_up'},
@@ -9261,13 +9277,15 @@ def panel_bg_shape(settings):
     return v if v in PANEL_BG_SHAPES else PANEL_BG_SHAPE
 
 
-def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None, select_alpha=None):
+def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None, select_alpha=None, text_scale=None):
     """(0.1.36) PanelState の今の階層を、ラジアルのパネルの絵 (PIL の RGBA) にする。
     (0.1.47) bg_shape = 'circle' / 'square' / 'none' (None = PANEL_BG_SHAPE)。
     (0.1.52) bg_alpha = 背景の濃さ 0〜1 (None = PANEL_BG の 4 つ目の値)。
     (0.1.54) select_shape = 選んでいる扇形の辺 'straight' / 'arc' (None = PANEL_SELECT_SHAPE)。
-    (0.1.55) select_alpha = 選んでいる扇形の濃さ 0〜1 (None = PANEL_COLOR_SELECT の 4 つ目の値)。"""
+    (0.1.55) select_alpha = 選んでいる扇形の濃さ 0〜1 (None = PANEL_COLOR_SELECT の 4 つ目の値)。
+    (0.1.61) text_scale = 文字の大きさの倍率 (None = PANEL_TEXT_SCALE)。"""
     S = int(size or PANEL_TEX_PX)
+    ts = max(0.5, min(2.0, float(PANEL_TEXT_SCALE if text_scale is None else text_scale)))
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     c = S / 2.0
@@ -9324,7 +9342,7 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
         if glyph:
             tok = '{btn:' + glyph + '}'
             text = (text + ' ' + tok) if getattr(ps, 'glyph_side', 'left') == 'right' else (tok + ' ' + text)
-        fs = int(S * 0.066)
+        fs = int(S * 0.066 * ts)                        # 0.1.61: 倍率
         runs, tw, top, bot = _panel_label_runs(fonts, text, fs)
         th = bot - top
         tri = fs * 0.55 if kind == 'folder' else 0.0     # フォルダの印 (▸ を描く。HUD のフォントに '>' が無いので図形で)
@@ -9349,7 +9367,7 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
             d.polygon([(tx, y - tri / 2.0), (tx + tri, y), (tx, y + tri / 2.0)], fill=color)
     # 上に今の階層 (区切りは '/'。HUD のフォントに '>' が無い)
     crumb = ' / '.join(ps.stack).upper()
-    font = fonts.get(HUD_TEXT_FONT, int(S * 0.045))
+    font = fonts.get(HUD_TEXT_FONT, int(S * 0.045 * ts))
     tw, th = _panel_text_size(font, crumb)
     d.text((c - tw / 2.0, S * 0.005), crumb, font=font, fill=PANEL_COLOR)
     return img
@@ -9609,7 +9627,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             now_v = getattr(self.hud, 'mode', None) if self.hud is not None else None
         else:
             now_v = self.assist.cfg.get(key) if (self.assist is not None and key != 'throttle.mode') else None
-        if not remove and now_v is not None and now_v == value:
+        same = now_v == value
+        if not same and isinstance(now_v, (int, float)) and isinstance(value, (int, float)) \
+                and not isinstance(now_v, bool) and not isinstance(value, bool):
+            same = abs(float(now_v) - float(value)) < 5e-5     # 0.1.61: VC コンソールは小数 4 桁に丸めて送る (#159)
+        if not remove and now_v is not None and same:
             inp.settings[key] = value
             return      # 0.1.60: 今と同じ値は捨てる (print もしない)。コクピットが users/ に書く → VC コンソールが全部の行を入れ直す →
                         #   wx のイベントが後から届いて同じ値が何十本も返ってくると、そのたびに HUD のログを描き直して重くなる (見立て、#159)
@@ -10516,7 +10538,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         cx, cy, cz = self.hud.plate_center()
         bottom = cy - self.hud.plate_h * self.hud.mpp / 2.0
         c = self.assist.cfg if getattr(self, 'assist', None) is not None else {}    # 0.1.52: プロファイル / コンフィグで変えられる
-        y = bottom - float(c.get('panel.below_gap_m', PANEL_BELOW_HUD_GAP_M)) - float(PANEL_OVERLAY_WIDTH_M) / 2.0
+        y = bottom - float(c.get('panel.below_gap_m', PANEL_BELOW_HUD_GAP_M)) - float(c.get('panel.width_m', PANEL_OVERLAY_WIDTH_M)) / 2.0   # 0.1.61
         dx = float(c.get('panel.side_offset_m', PANEL_SIDE_OFFSET_M))
         return (cx - dx if side == 'left_game' else cx + dx, y, cz)
 
@@ -10562,12 +10584,14 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 tilt = float(c.get('panel.tilt_deg', PANEL_TILT_DEG))
                 sel_shape = c.get('panel.select_shape', PANEL_SELECT_SHAPE)                 # 0.1.54
                 sel_alpha = float(c.get('panel.select_alpha', PANEL_SELECT_ALPHA))          # 0.1.55
-                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape, sel_alpha)
+                width = float(c.get('panel.width_m', PANEL_OVERLAY_WIDTH_M))                # 0.1.61
+                tscale = float(c.get('panel.text_scale', PANEL_TEXT_SCALE))
+                sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape, sel_alpha, width, tscale)
                 if sig == self._panel_sent.get(side):
                     continue
                 self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha, select_shape=sel_shape,
-                                                        select_alpha=sel_alpha), pos,
-                                       PANEL_OVERLAY_WIDTH_M, tilt)
+                                                        select_alpha=sel_alpha, text_scale=tscale), pos,
+                                       width, tilt)
                 self._panel_sent[side] = sig
             except Exception as e:
                 print("[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e))

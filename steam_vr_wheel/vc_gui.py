@@ -27,6 +27,11 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.14 の足したもの (_joystick.py v0.1.61 の形に合わせた)
+  - 設定: panel.width_m (パネルの幅) / panel.text_scale (パネルの文字の倍率)。
+  - プロファイルのタブで、値が変わっていない行の変更は送らない (読み込みのときの wx のイベントが後から届くと、コクピットへ同じ値が
+    何本も返って重くなっていた。#159)。
+
 ■ 0.1.13 の足したもの (_joystick.py v0.1.60 の形に合わせた)
   - 設定: hud.window_scale / hud.window_width_scale (覗く窓の大きさ。全体と横幅。コクピットではその場で変わる)。
 
@@ -116,7 +121,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.13'
+VC_GUI_VERSION = '0.1.14'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -455,6 +460,10 @@ SETTING_SPECS = [
           'HUD の中心から左右のパネルの中心までの横の距離 [m] (0〜0.5)。', lo=0.0, hi=0.5, step=0.005),
     _spec('panel.below_gap_m', 'パネル: HUD からの下がり (m)', 'float', 0.02,
           'HUD の窓の下の端とパネルの上の端の間 [m] (-0.3〜0.5。マイナスで HUD に重なる)。', lo=-0.3, hi=0.5, step=0.005),
+    _spec('panel.width_m', 'パネル: 幅 (m)', 'float', 0.16,
+          '左右のパネルの幅 [m] (0.05〜0.5)。テクスチャの大きさは変えずに、オーバーレイを大きくする。', lo=0.05, hi=0.5, step=0.01),
+    _spec('panel.text_scale', 'パネル: 文字の大きさ', 'float', 1.0,
+          '項目と階層の文字の倍率 (0.5〜2.0)。扇形に入らないときは自動で縮む。', lo=0.5, hi=2.0, step=0.05),
     _spec('hud.window_scale', 'HUD: 覗く窓の大きさ (全体)', 'float', 1.0,
           'FAR / FAKEFAR で HUD を切り取る覗く窓の大きさの倍率 (0.3〜1.5)。1.0 = 0.438 x 0.391 m (0.55 m 先)。'
           '板・部品の角度・倍率は変わらない。機種に合わせて小さくする用。', lo=0.3, hi=1.5, step=0.02),
@@ -2319,12 +2328,26 @@ class SettingsTab(wx.Panel):
         settings = self.model.settings(create=True)
         if settings is None:
             return
-        if row.chk.GetValue():
+        on = row.chk.GetValue()
+        if on and key in settings and _same_setting_value(settings[key], row.get_value()):
+            return      # 0.1.14: 値が変わっていない (読み込みのときの wx のイベントが後から届いたもの)。送らない (#159、コクピットが重くなる)
+        if not on and key not in settings:
+            return
+        if on:
             settings[key] = row.get_value()
         elif key in settings:
             del settings[key]
         self.frame.mark_dirty()
         self.frame.send_setting_live(key, settings.get(key), not row.chk.GetValue())   # 0.1.12: その場でコクピットへ
+
+
+def _same_setting_value(a, b):
+    """0.1.14: 設定の値が同じか。数は小数 4 桁の差まで同じとみなす (送るときに丸めるため、#159)。"""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b or a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(float(a) - float(b)) < 5e-5
+    return a == b
 
 
 # ------------------------------------------------------------------------------
