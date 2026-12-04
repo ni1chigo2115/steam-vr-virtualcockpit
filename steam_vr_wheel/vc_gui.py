@@ -29,6 +29,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 
 ■ 0.1.14 の足したもの (_joystick.py v0.1.61 の形に合わせた)
   - 設定: panel.width_m (パネルの幅) / panel.text_scale (パネルの文字の倍率)。
+  - パネルの見本で、項目名の改行 (本当の改行か、文字の \n。3 行まで) をコクピットと同じように描く。
   - 設定: panel.select_mark (選んだ項目の印: 扇形 / 矢印 / 両方) / panel.arrow_scale (矢印の長さ) / panel.inner_ring (中心の円) / panel.stick_dot (スティックの位置の点)。
   - プロファイルのタブで、値が変わっていない行の変更は送らない (読み込みのときの wx のイベントが後から届くと、コクピットへ同じ値が
     何本も返って重くなっていた。#159)。
@@ -763,6 +764,20 @@ def trim_parts(parts, maxlen):
     """見本の字数に収める (印は 2 字ぶん)。収まらなければ最後を '..' にする。字だけなら昔の見本と同じ切り方。"""
     total = sum(2 if k == 'g' else len(v) for k, v in parts)
     if total <= maxlen:
+        return parts
+    lens, cur = [], 0                                   # 0.1.14: 改行があれば、いちばん長い行で比べる
+    for k, v in parts:
+        if k == 'g':
+            cur += 2
+            continue
+        segs = v.replace('\\n', '\n').replace('\\N', '\n').split('\n')
+        for j, seg in enumerate(segs):
+            if j > 0:
+                lens.append(cur)
+                cur = 0
+            cur += len(seg)
+    lens.append(cur)
+    if len(lens) > 1 and max(lens) <= maxlen:
         return parts
     out = []
     left = maxlen - 1
@@ -2428,26 +2443,36 @@ class PreviewPanel(wx.Panel):
             self.font_text = wx.Font(8, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL)
             self.font_pad = make_pad_font(9)
         col = wx.Colour(235, 235, 235)
-        pieces = []
+        lines = [[]]                                   # 0.1.14: 改行 (本当の改行か、文字の \n) で行を分ける (3 行まで。コクピットと同じ)
         for kind, val in parts:
             if kind == 'g':
                 if self.font_pad is not None and val in GLYPH_CHARS:
-                    pieces.append((GLYPH_CHARS[val], self.font_pad))
+                    lines[-1].append((GLYPH_CHARS[val], self.font_pad))
                 else:
-                    pieces.append(('[{}]'.format(val), self.font_text))
+                    lines[-1].append(('[{}]'.format(val), self.font_text))
             else:
-                pieces.append((val, self.font_text))
-        sizes = []
-        for t, f in pieces:
-            gc.SetFont(f, col)
-            sizes.append(gc.GetTextExtent(t)[:2])
-        total = sum(sz[0] for sz in sizes)
-        height = max([sz[1] for sz in sizes] + [1])
-        x = mx - total / 2.0
-        for (t, f), (tw, th) in zip(pieces, sizes):
-            gc.SetFont(f, col)
-            gc.DrawText(t, x, my - th / 2.0)
-            x += tw
+                segs = str(val).replace('\\n', '\n').replace('\\N', '\n').split('\n')
+                for j, seg in enumerate(segs):
+                    if j > 0:
+                        lines.append([])
+                    if seg.strip():
+                        lines[-1].append((seg.strip() if len(segs) > 1 else seg, self.font_text))
+        lines = lines[:3]
+        measured = []
+        for pieces in lines:
+            sizes = []
+            for t, f in pieces:
+                gc.SetFont(f, col)
+                sizes.append(gc.GetTextExtent(t)[:2])
+            measured.append((pieces, sizes, max([sz[1] for sz in sizes] + [1])))
+        pitch = max(m[2] for m in measured) * 1.05
+        for k, (pieces, sizes, height) in enumerate(measured):
+            ly = my + (k - (len(measured) - 1) / 2.0) * pitch
+            x = mx - sum(sz[0] for sz in sizes) / 2.0
+            for (t, f), (tw, th) in zip(pieces, sizes):
+                gc.SetFont(f, col)
+                gc.DrawText(t, x, ly - th / 2.0)
+                x += tw
         gc.SetFont(self.font_text, col)
 
     def _draw(self, dc, w, h):
