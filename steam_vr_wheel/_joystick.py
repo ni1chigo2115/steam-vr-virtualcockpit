@@ -270,7 +270,14 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     中心の円の線 'panel.inner_ring' (既定 入、ユーザーの作例 2026-12-04)。クルーズが入っている間、CRUISE の項目に ping (台形、
     素材 selectdiaglam_ping.png) を出す。標準とセンターで色を分ける (PANEL_PING_COLOR / PANEL_PING_COLOR_CENTER)。
     パネルを横長にできる 'panel.aspect' (既定 1.15、SACC に寄せる。項目の間隔と背景だけを広げ、文字・中心の円は伸ばさない)。
-    中心にスティックの位置の点 (◎) 'panel.stick_dot'。パネルとは別の小さなオーバーレイで、描画スレッドが毎フレーム置き場所だけを動かす。
+    中心にスティックの位置の点 (◎) 'panel.stick_dot'。描画スレッドが、パネルの絵と点を HUD と同じく出力のテクスチャ (FBO、2 枚を交互) に
+    描いて渡す (絵か点の位置が変わったときだけ)。最初は別のオーバーレイを動かしていたが、同じ面で 2 枚が重なって矢印がちらついた
+    (ユーザー 2026-12-04)。ping は中心の円の線をまたぐ位置 (PANEL_PING_INSET、SACC と同じ。ユーザー「外に寄りすぎ」)。
+    HUD の右の列に、自分で決める通知の段 (CRUISE の下、HUD_IND_SLOTS = 4 段。デバッグ用の段はその下)。プロファイルの
+    'hud.indicators' に [{"label": "GEAR", "buttons": [9], "mode": "pulse", "sec": 2.0}, ...] と並べる (ユーザー 2026-12-04:
+    GEAR / FLARE / AUTOPILOT などをゲームに合わせて名前と並びを変えたい)。見張った vJoy のボタンが出たら緑の枠の文字を出す。
+    'pulse' = 押している間 + sec 秒、'toggle' = 押すたびに出す・消す。パネルの項目の "hud" に名前を書いても光る。
+    ゲームの状態 (ギアが下りているか) は読めないので、操作をしたという印。VC コンソールのプロファイルのタブで組める (その場で効く)。
     VC コンソールからの同じ値の命令は、小数 4 桁の差まで同じとみなして捨てる (#159、Muse の指摘)。
     パネルの絵を層に分けた: 背景 → 選んでいる扇形 → 線と文字 の順に alpha_composite で重ねる。0.1.60 までは PIL の ImageDraw が
     下の色を置き換えていたので、選んでいる扇形が背景より薄いとそこだけ透けて見え、文字のふちも背景を消していた (01 の改善の 1)。
@@ -633,6 +640,69 @@ HUD_BRAKE_HOLD_SEC = 0.3                   # [CONFIG] (0.1.42) BRAKE の印を�
 HUD_BMARK_APP_MENU_FALLBACK = True         # [CONFIG] (0.1.42) 左パネルが無いプロファイルでは、0.1.41 までと同じく左のアプリメニュー (Y) を押すと MNVR を出す
 
 
+HUD_IND_SLOTS = 4                          # [CONFIG] (0.1.61) CRUISE の下に取っておく、自分で決める通知の段の数 (ユーザー 2026-12-04)。
+                                           #   中身はプロファイルの 'hud.indicators' (並べた順に上から)。段の数より多い分は出ない。
+                                           #   出ていない段も場所は取る (SACC の LIMIT / GEAR DOWN / FLAPS のように場所が決まっている)。
+                                           #   デバッグ用の段 (十字キーの数値など) はこの下に積む。0 = 使わない
+HUD_IND_RESERVE = 'GEAR DOWN'              # [CONFIG] (0.1.61) 通知の段の幅を決める文字 (長い名前はこれより広がる)
+HUD_IND_SEC = 2.0                          # [CONFIG] (0.1.61) 'pulse' の項目を、ボタンを離してから残す秒数 (項目の "sec" が優先)
+HUD_IND_MODES = ('pulse', 'toggle')        # (0.1.61) 'pulse' = 押している間 + sec 秒 / 'toggle' = 押すたびに出す・消すを切り替える
+HUD_INDICATORS = []                        # [CONFIG] (0.1.61) プロファイルに 'hud.indicators' が無いときの一覧。書き方:
+                                           #   [{"label": "GEAR", "buttons": [9], "mode": "pulse", "sec": 2.0},
+                                           #    {"label": "AUTO PILOT", "buttons": [21], "mode": "toggle"}]
+                                           #   label = HUD に出す文字 (英大文字・数字)。buttons = 見張る vJoy のボタンの番号
+                                           #   (パネルでもパッドでも、そのボタンが出たら光る)。パネルの項目に "hud": "GEAR" (label か id) と書いても光る。
+                                           #   ゲームの状態 (ギアが下りているか) は読めないので、操作をしたという印として出す
+
+
+def hud_indicator_defs(settings):
+    """(0.1.61) 'hud.indicators' (無ければ HUD_INDICATORS) を読み、[{'key', 'label', 'buttons', 'mode', 'sec'}] にする。
+    おかしい行は飛ばして警告の文を返す。返り値 = (一覧, 警告のリスト)。key = id か label を大文字にしたもの (パネルの "hud" と比べる)。"""
+    raw = (settings or {}).get('hud.indicators', HUD_INDICATORS)
+    out, warns = [], []
+    if raw is None:
+        return out, warns
+    if not isinstance(raw, list):
+        return out, ["hud.indicators は一覧 ([...]) です ({})".format(type(raw).__name__)]
+    for i, d in enumerate(raw):
+        if not isinstance(d, dict):
+            warns.append("hud.indicators の {} 番目は {{...}} ではないので飛ばします".format(i + 1))
+            continue
+        label = str(d.get('label') or '').replace('\\n', ' ').replace('\n', ' ').strip().upper()
+        if not label:
+            warns.append("hud.indicators の {} 番目に label が無いので飛ばします".format(i + 1))
+            continue
+        btns = d.get('buttons', [])
+        if isinstance(btns, int) and not isinstance(btns, bool):
+            btns = [btns]
+        if not isinstance(btns, list):
+            btns = []
+        btns = [b for b in btns if isinstance(b, int) and not isinstance(b, bool) and 1 <= b <= 128]
+        mode = d.get('mode', 'pulse')
+        if mode not in HUD_IND_MODES:
+            warns.append("hud.indicators の {} の mode は {} のどれか ({!r})。pulse にします".format(label, ' / '.join(HUD_IND_MODES), mode))
+            mode = 'pulse'
+        try:
+            sec = max(0.0, min(60.0, float(d.get('sec', HUD_IND_SEC))))
+        except (TypeError, ValueError):
+            sec = float(HUD_IND_SEC)
+        key = str(d.get('id') or label).strip().upper()
+        out.append({'key': key, 'label': label, 'buttons': btns, 'mode': mode, 'sec': sec})
+    if len(out) > int(HUD_IND_SLOTS):
+        warns.append("hud.indicators は {} 個まで出せます (HUD_IND_SLOTS)。{} 個目からは出ません".format(int(HUD_IND_SLOTS), int(HUD_IND_SLOTS) + 1))
+    return out, warns
+
+
+def hud_rows_indicators():
+    """(0.1.61) 自分で決める通知の段 (ind1 〜)。枠付きの緑の文字。中身は values['ind'] (段ごとの文字)、出すかは 'sig:ind<番号>'。"""
+    rows = []
+    for k in range(int(HUD_IND_SLOTS)):
+        rows.append({'id': 'ind{}'.format(k + 1), 'on': ['sig:ind{}'.format(k + 1)],
+                     'parts': [{'text_fn': (lambda v, k=k: ((v.get('ind') or [])[k:k + 1] or [' '])[0] or ' '),
+                                'box': True, 'reserve': HUD_IND_RESERVE, 'align': 'left'}]})
+    return rows
+
+
 def hud_row_bmark():
     """1段目: 特殊機動 (MNVR) とブレーキ (BRAKE) の印 (01 の 3.7: 別々にオンオフ、パネルから操作したときだけ出す)。
     (0.1.40) HUD_BMARK_TEXT に文字があれば、絵の代わりにその文字を出す (フォントに無い字は出ない。Hornet は英大文字と数字が安全)。
@@ -827,6 +897,7 @@ HUD_DEBUG_ROWS = False                     # [CONFIG] (0.1.46) デバッグ用�
 HUD_NOTICE_ROWS = [                        # [CONFIG] 上から並べる順番
     hud_row_bmark(),
     hud_row_cruise(),
+] + hud_rows_indicators() + [              # 0.1.61: 自分で決める通知の段 (CRUISE のすぐ下。デバッグ用の段はこの下)
     hud_row_config(),
 ] + ([hud_row_clock()] if HUD_CLOCK_ENABLED else []) + ([hud_row_trigger()] if TRIGGER_HUD else []) + ([hud_row_panel()] if PANEL_HUD else []) + hud_rows_dpad_debug() + (hud_rows_font_test() if HUD_FONT_TEST else [])   # 数値の段をアイコンの段より上に (DPAD2)
 
@@ -3595,8 +3666,9 @@ class HudGfx(object):
     def set_eye(self, i):
         raise NotImplementedError
 
-    def draw_textured(self, tex, x0, y0, x1, y1, clip=None):
-        """tex 全体を板の px の四角 (x0, y0)-(x1, y1) に描く (混ぜずに上書き)。clip = 目の出力 px の切り抜き。"""
+    def draw_textured(self, tex, x0, y0, x1, y1, clip=None, blend=False):
+        """tex 全体を板の px の四角 (x0, y0)-(x1, y1) に描く (混ぜずに上書き)。clip = 目の出力 px の切り抜き。
+        (0.1.61) blend=True なら tex の不透明度で今の中身の上に重ねる (パネルにスティックの点 ◎ を重ねるため)。"""
         raise NotImplementedError
 
     def fill_rect(self, color, x0, y0, x1, y1):
@@ -3754,9 +3826,15 @@ class HudGfxOpenGL(HudGfx):
         self._eye = i
         self.GL.glViewport(i * pw, 0, pw, ph)
 
-    def draw_textured(self, tex, x0, y0, x1, y1, clip=None):
+    def draw_textured(self, tex, x0, y0, x1, y1, clip=None, blend=False):
         GL = self.GL
         _, pw, ph = self._cur
+        if blend:                                   # 0.1.61: 不透明度で重ねる (出力の不透明度も足し合わせる)
+            GL.glEnable(GL.GL_BLEND)
+            try:
+                GL.glBlendFuncSeparate(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA, GL.GL_ONE, GL.GL_ONE_MINUS_SRC_ALPHA)
+            except Exception:
+                GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
         if clip is not None:
             cx0, cy0, cx1, cy1 = clip
             if cx1 <= cx0 or cy1 <= cy0:
@@ -3779,6 +3857,8 @@ class HudGfxOpenGL(HudGfx):
         GL.glVertex2f(x0, y1)
         GL.glEnd()
         GL.glDisable(GL.GL_TEXTURE_2D)
+        if blend:
+            GL.glDisable(GL.GL_BLEND)
         if clip is not None:
             GL.glDisable(GL.GL_SCISSOR_TEST)
 
@@ -5701,7 +5781,7 @@ class HudPlateOverlay(object):
     # GL のテクスチャに上げ、HUD と同じ setOverlayTexture で渡す。届いたときだけ上げる (毎フレームは何もしない)。
     # 0.1.36 の SetOverlayRaw は途中から error 23 (RequestFailed) を返し続けたので、HUD と同じ仕組みにそろえた。
     def panel_stick(self, side, x, y, on=True):
-        """(0.1.61) 主スレッドから: パネル side のスティックの位置 (-1〜1、右 +・上 +)。描画スレッドが点 (◎) を動かす。"""
+        """(0.1.61) 主スレッドから: パネル side のスティックの位置 (-1〜1、右 +・上 +)。描画スレッドが点 (◎) をパネルの絵に重ねる。"""
         with self._lock:
             if getattr(self, '_panel_stick_req', None) is None:
                 self._panel_stick_req = {}
@@ -5717,49 +5797,70 @@ class HudPlateOverlay(object):
         d.ellipse([n * 0.3, n * 0.3, n * 0.7 - 1, n * 0.7 - 1], fill=col)
         return img
 
-    def _panel_dot_update(self, side, p):
-        """(0.1.61) 描画スレッドで: パネル p の点を、今のスティックの位置に置く (置き場所が変わったときだけ transform を送る)。"""
-        st = (getattr(self, '_panel_stick_req', None) or {}).get(side)
-        dot = p.get('dot')
-        show = st is not None and st[2] and p['shown'] and p['place'] is not None
-        if not show:
-            if dot is not None and dot['shown']:
-                self.vroverlay.hideOverlay(dot['h'])
-                dot['shown'] = False
+    def _panel_compose(self, side, p):
+        """(0.1.61) 描画スレッドで: パネルの絵 (p['tex']) とスティックの点 (◎) を、HUD と同じく出力のテクスチャ (FBO) に描いて渡す。
+        点を別のオーバーレイにすると、同じ面の上で 2 枚が重なって矢印がちらついた (ユーザー 2026-12-04) ので、1 枚の絵にまとめる。
+        絵か点の位置が変わったときだけ描く。出力は 2 枚を交互に使う (SteamVR が読んでいる最中の絵に描かない)。
+        出力が作れない環境では、0.1.60 までと同じく絵をそのまま渡す (点は出ない)。"""
+        if not p['shown'] or p.get('ver') is None:
             return
-        if dot is None:
-            key = ('steam_vr_joystick_pdot_' + side).encode('ascii')
-            result, h = self.vroverlay.createOverlay(key, key)
-            if result != 0:
-                raise RuntimeError("createOverlay (dot) failed with code {}".format(result))
+        st = (getattr(self, '_panel_stick_req', None) or {}).get(side)
+        S = p['size'][1]
+        asp = max(1.0, float(p.get('texel_aspect', 1.0)))
+        dot = None
+        if st is not None and st[2]:
+            x, y = max(-1.0, min(1.0, st[0])), max(-1.0, min(1.0, st[1]))
+            mag = math.hypot(x, y)
+            if mag > 1.0:
+                x, y = x / mag, y / mag
+            r = S * 0.11 * float(PANEL_STICK_DOT_RANGE)           # 中心の円の半径 = 絵の高さの 0.11 (draw_panel_image の r_in)
+            d = S * float(PANEL_STICK_DOT_SIZE)
+            cx, cy = p['size'][0] / 2.0 + x * r / asp, S / 2.0 - y * r   # 絵は横に 1/asp に縮めてある (テクセルの縦横比で戻る)
+            dot = (round(cx * 2) / 2.0, round(cy * 2) / 2.0, round(d / asp, 1), round(d, 1))
+        key = (p['ver'], dot)
+        if key == p.get('composed'):
+            return
+        gfx = self._gfx
+        if p.get('outs') is None:
+            try:
+                p['outs'] = [gfx.new_output(p['size'][0], p['size'][1]) for _ in range(2)]
+                p['ots'] = []
+                for out in p['outs']:
+                    ts = openvr.Texture_t()
+                    ts.handle = int(gfx.output_texture(out))
+                    ts.eType = gfx.texture_type
+                    ts.eColorSpace = openvr.ColorSpace_Auto
+                    p['ots'].append(ts)
+                p['oi'] = 0
+            except Exception as e:
+                print("[Panel Warning] パネルの出力を作れないので、点 (◎) は出しません: {}: {}".format(type(e).__name__, e))
+                p['outs'] = False
+        if not p['outs']:
+            if p.get('composed') is None or p['composed'][0] != p['ver']:
+                err = gfx.submit(self._fn_texture, p['h'], p['ts'])
+                if err:
+                    print("[Panel Warning] パネル {} の setOverlayTexture error {}".format(side, err))
+            p['composed'] = (p['ver'], None)
+            return
+        if getattr(self, '_panel_dot_tex', None) is None:
             img = self._panel_dot_image()
-            tex = self._gfx.new_texture(img.size[0], img.size[1])
-            ts = openvr.Texture_t()
-            ts.handle = int(tex)
-            ts.eType = self._gfx.texture_type
-            ts.eColorSpace = openvr.ColorSpace_Auto
-            self._gfx.upload(tex, img, 0, 0, img.size[1])
-            self._set_sort_order(h, int(HUD_OVERLAY_SORT_ORDER) + 3)
-            self._gfx.submit(self._fn_texture, h, ts)
-            dot = {'h': h, 'tex': tex, 'ts': ts, 'shown': False, 'last': None}
-            p['dot'] = dot
-        pos, width_m, tilt_deg = p['place']
-        x, y = max(-1.0, min(1.0, st[0])), max(-1.0, min(1.0, st[1]))
-        mag = math.hypot(x, y)
-        if mag > 1.0:
-            x, y = x / mag, y / mag
-        h_m = float(width_m) / max(1.0, float(p.get('texel_aspect', 1.0)))   # 0.1.61: パネルの高さ (横長でも中心の円は伸ばさない)
-        r = h_m * 0.11 * float(PANEL_STICK_DOT_RANGE)               # 中心の円の半径 = 絵の高さの 0.11 (draw_panel_image の r_in)
-        a = -math.radians(float(tilt_deg or 0.0))
-        dx, dy = x * r, y * r
-        c = (pos[0] + dx, pos[1] + dy * math.cos(a), pos[2] + dy * math.sin(a))
-        key = (round(c[0], 4), round(c[1], 4), round(c[2], 4), h_m, tilt_deg)
-        if key != dot['last']:
-            self._place_one(dot['h'], c, h_m * float(PANEL_STICK_DOT_SIZE), tilt_deg)
-            dot['last'] = key
-        if not dot['shown']:
-            self.vroverlay.showOverlay(dot['h'])
-            dot['shown'] = True
+            self._panel_dot_tex = gfx.new_texture(img.size[0], img.size[1])
+            gfx.upload(self._panel_dot_tex, img, 0, 0, img.size[1])
+        p['oi'] = 1 - p['oi']
+        out = p['outs'][p['oi']]
+        W, H = p['size']
+        gfx.begin_output(out, W, H, W, H, 1)
+        gfx.set_eye(0)
+        gfx.draw_textured(p['tex'], 0, 0, W, H)
+        if dot is not None:
+            cx, cy, dw, dh = dot
+            gfx.draw_textured(self._panel_dot_tex, cx - dw / 2.0, cy - dh / 2.0, cx + dw / 2.0, cy + dh / 2.0, blend=True)
+        gfx.end_output(out)
+        gfx.finish()                                     # 描き終えてから渡す (小さい絵なので待ちは短い)
+        err = gfx.submit(self._fn_texture, p['h'], p['ots'][p['oi']])
+        if err:
+            print("[Panel Warning] パネル {} の setOverlayTexture error {}".format(side, err))
+        p['composed'] = key
 
     def panel_request(self, side, img, pos=None, width_m=None, tilt_deg=0.0, texel_aspect=1.0):
         """主スレッドから: パネルの絵 (PIL の RGBA) を渡す。img = None で隠す。(0.1.52) tilt_deg = 傾き [度]。
@@ -5778,9 +5879,9 @@ class HudPlateOverlay(object):
             if req:
                 self._panel_flush_req(req)
         finally:
-            for side, p in list(self._panels.items()):  # 0.1.61: スティックの点 (◎) は毎回動かす (パネルの絵を上げた後)
+            for side, p in list(self._panels.items()):  # 0.1.61: パネルの絵とスティックの点 (◎) を 1 枚に描いて渡す (変わったときだけ)
                 try:
-                    self._panel_dot_update(side, p)
+                    self._panel_compose(side, p)
                 except Exception as e:
                     if not getattr(self, '_panel_dot_warned', False):
                         self._panel_dot_warned = True
@@ -5824,9 +5925,7 @@ class HudPlateOverlay(object):
                         print("[Panel Warning] パネルの縦横比を変えられません: {}".format(e))
                     p['texel_aspect'] = texel_aspect
                 self._gfx.upload(p['tex'], img, 0, 0, p['size'][1])
-                err = self._gfx.submit(self._fn_texture, p['h'], p['ts'])
-                if err:
-                    print("[Panel Warning] パネル {} の setOverlayTexture error {}".format(side, err))
+                p['ver'] = (p.get('ver') or 0) + 1              # 0.1.61: 渡すのは _panel_compose (点を重ねて)
                 if not p['shown']:
                     self.vroverlay.showOverlay(p['h'])
                     p['shown'] = True
@@ -5835,10 +5934,9 @@ class HudPlateOverlay(object):
 
     def _panel_close(self):
         for p in (getattr(self, '_panels', None) or {}).values():
-            for o in ([p.get('dot')] if p.get('dot') else []):    # 0.1.61: スティックの点
+            for out in (p.get('outs') or []):                  # 0.1.61: 点を重ねる出力
                 try:
-                    self.vroverlay.destroyOverlay(o['h'])
-                    self._gfx.delete_texture(o['tex'])
+                    self._gfx.delete_output(out)
                 except Exception:
                     pass
             try:
@@ -5850,6 +5948,12 @@ class HudPlateOverlay(object):
             except Exception:
                 pass
         self._panels = {}
+        if getattr(self, '_panel_dot_tex', None) is not None:
+            try:
+                self._gfx.delete_texture(self._panel_dot_tex)
+            except Exception:
+                pass
+            self._panel_dot_tex = None
 
     def _apply(self, args, force=False):
         """1回分の描画 (どちらのスレッドからでも同じ)。"""
@@ -7807,6 +7911,10 @@ class InputLayer(object):
                 return text
         mark = row.get('hud')
         if mark is not None and mark not in PANEL_ITEM_HUD_MARKS:
+            ikeys = [d['key'] for d in hud_indicator_defs(self.settings)[0]]     # 0.1.61: 自分で決めた通知の段の名前
+            if str(mark).strip().upper() in ikeys:
+                mark = 'ind:' + str(mark).strip().upper()
+        if mark is not None and mark not in PANEL_ITEM_HUD_MARKS and not str(mark).startswith('ind:'):
             print("[Panel] Warning: 項目の hud は {} のどれか ({} の {}: {!r})。印は出しません".format(
                 ' / '.join(PANEL_ITEM_HUD_MARKS), side, slot, mark))
             mark = None
@@ -7866,7 +7974,8 @@ class InputLayer(object):
                 held = self._hud_mark_held.get(mark, set())
                 held.discard((name, args.get('button')))
                 if not held:
-                    self._hud_mark_until[mark] = now + (HUD_BRAKE_HOLD_SEC if mark == 'brake' else HUD_MNVR_HOLD_SEC)
+                    self._hud_mark_until[mark] = now + (HUD_BRAKE_HOLD_SEC if mark == 'brake' else
+                                                        0.0 if mark.startswith('ind:') else HUD_MNVR_HOLD_SEC)   # 0.1.61: 通知の段は自分の秒数
         self._panel_releases = keep
 
     def _panel_run(self, side, how):
@@ -9290,12 +9399,14 @@ PANEL_INNER_RING = True                    # [CONFIG] (0.1.61) 中心の円 (内
                                            #   (PANEL_RINGS = True のときは外の円といっしょに 0.1.46 までの形で描く)
 PANEL_PING_FILE = 'selectdiaglam_ping.png' # [CONFIG] (0.1.61) 実行中の項目の印 (台形、ping)。中心の円のすぐ外に、項目の向きに置く (細い方が中心)
 PANEL_PING_SIZE = 0.075                    # [CONFIG] (0.1.61) ping の幅 (パネルの絵の幅に対する割合)
+PANEL_PING_INSET = 0.5                     # [CONFIG] (0.1.61) ping の長さのうち、中心の円の線より内側に入れる割合。0 = 線のすぐ外から、
+                                           #   0.5 = 線をまたいで半分ずつ (SACC の見た目。ユーザー 2026-12-04「外に寄りすぎ」)
 PANEL_PING_COLOR = (130, 255, 80, 255)     # [CONFIG] (0.1.61) クルーズ (標準) が入っているときの ping の色 (素材の明るい緑)
 PANEL_PING_COLOR_CENTER = (80, 200, 255, 255)   # [CONFIG] (0.1.61) クルーズ (センター、CRUISE C) のときの ping の色 (色分け。ユーザー案 2026-12-04)
 PANEL_STICK_DOT = True                     # [CONFIG] (0.1.61) パネルの中心にスティックの位置の点 (◎) を出す。'panel.stick_dot'
-                                           #   点はパネルとは別の小さなオーバーレイで、毎フレーム置き場所 (transform) だけを動かす (絵は作り直さない。
-                                           #   HUD と同じく描画スレッドで動かす。ユーザー 2026-12-04「HUD のような描画形式」)
-PANEL_STICK_DOT_SIZE = 0.09                # [CONFIG] (0.1.61) 点の直径 (パネルの幅に対する割合)
+                                           #   描画スレッドが、パネルの絵 (作り直さない) と点を出力のテクスチャに重ねて描く (HudPlateOverlay._panel_compose。
+                                           #   ユーザー 2026-12-04「HUD のような描画形式」。別のオーバーレイだと矢印がちらついた)
+PANEL_STICK_DOT_SIZE = 0.09                # [CONFIG] (0.1.61) 点の直径 (パネルの高さに対する割合)
 PANEL_STICK_DOT_RANGE = 1.0                # [CONFIG] (0.1.61) スティックを倒しきったときの点の位置 (1.0 = 中心の円のふち)
 PANEL_STICK_DOT_COLOR = (130, 255, 180, 255)   # [CONFIG] (0.1.61) 点の色 (外の輪は同じ色、中は塗る = ◎)
 PANEL_ASPECT = 1.15                        # [CONFIG] (0.1.61) パネルの横長の割合 (横 / 縦、1.0〜2.0)。項目の間隔と背景だけを横に広げ、文字・中心の円・
@@ -9451,6 +9562,7 @@ def _panel_draw_ping(img, c, r_from, width, angle_deg, color):
     solid.putalpha(alpha)
     S = img.size[0]
     canvas = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    r_from = max(0.0, float(r_from) - a.size[1] * max(0.0, min(1.0, float(PANEL_PING_INSET))))   # 円の線をまたぐ
     y0 = int(round(c - r_from - a.size[1]))                     # 下の端 (細い方) が中心から r_from の所
     if y0 < 0:
         return
@@ -9543,7 +9655,7 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
         if str(slot).isdigit() and 1 <= int(slot) <= n and n > 1:
             try:
                 sq = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-                _panel_draw_ping(sq, c, r_in + S * 0.012, S * float(PANEL_PING_SIZE), ang_a((int(slot) - 1) * w), col)
+                _panel_draw_ping(sq, c, r_in, S * float(PANEL_PING_SIZE), ang_a((int(slot) - 1) * w), col)
                 paste_sq(sq)
             except Exception as e:
                 print("[Panel] Warning: ping を描けません: {}".format(e))
@@ -9909,6 +10021,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if key == 'hud.mode':
             self._apply_profile_hud_mode('VC コンソール')
             what = str(getattr(self.hud, 'mode', '-')).upper() if self.hud is not None else '-'
+        elif key == 'hud.indicators':                    # 0.1.61: 自分で決める通知の段。次のフレームから効く
+            what = '{} 個'.format(len(hud_indicator_defs(inp.settings)[0]))
         elif spec and key != 'throttle.mode' and self.assist is not None:
             k, cname, kind, lo, hi, choices = spec[0]
             src = {k: value} if value is not None else {}
@@ -10062,6 +10176,40 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self.device.set_axis(globals()[axis], self._clamp_vjoy(v * 0x8000))
         self._drive_buttons(out['buttons'])
         return out
+
+    def _hud_indicators_frame(self, now):
+        """(0.1.61) 自分で決める通知の段 ('hud.indicators') の (文字のリスト, 出すかのリスト)。
+        見張るもの: 項目の buttons (vJoy に出したボタン) と、パネルの項目の "hud" (label か id)。
+        'pulse' = 押している間 + sec 秒、'toggle' = 押すたびに切り替え。一覧が変わったら状態を最初から。"""
+        settings = self.inputs.settings if self.inputs is not None else {}
+        raw = settings.get('hud.indicators', HUD_INDICATORS)
+        sig = repr(raw)
+        if getattr(self, '_ind_sig', None) != sig:
+            self._ind_sig = sig
+            self._ind_defs, warns = hud_indicator_defs(settings)
+            self._ind_defs = self._ind_defs[:int(HUD_IND_SLOTS)]
+            self._ind_state = [{'prev': False, 'until': 0.0, 'on': False} for _ in self._ind_defs]
+            for w in warns:
+                print("[HUD] Warning: {}".format(w))
+            if self._ind_defs:
+                print("[HUD] 通知の段: {}".format(' / '.join('{} ({})'.format(d['label'], d['mode']) for d in self._ind_defs)))
+        labels, shown = [], []
+        btn = self._vbtn_state or {}
+        for d, st in zip(self._ind_defs, self._ind_state):
+            pressed = any(btn.get(b) for b in d['buttons'])
+            if not pressed and self.inputs is not None:
+                pressed = self.inputs.hud_mark('ind:' + d['key'], now)
+            if d['mode'] == 'toggle':
+                if pressed and not st['prev']:
+                    st['on'] = not st['on']
+            else:
+                if pressed:
+                    st['until'] = now + d['sec']
+                st['on'] = pressed or now < st['until']
+            st['prev'] = pressed
+            labels.append(d['label'])
+            shown.append(st['on'])
+        return labels, shown
 
     def _hud_hold(self, key, on, sec, now):
         """(0.1.42) HUD の印を、on が消えてから sec 秒残す。"""
@@ -10958,6 +11106,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 mnvr_on = self.inputs.hud_mark('mnvr', now) or mnvr_on
             brake_on = self._hud_hold('brake', self.assist.brake_out > 0.01,
                                       HUD_BRAKE_HOLD_SEC, now) or (self.inputs is not None and self.inputs.hud_mark('brake', now))
+            ind_labels, ind_shown = self._hud_indicators_frame(now)          # 0.1.61: 自分で決める通知の段
+            ind_sigs = dict(('sig:ind{}'.format(k + 1), k < len(ind_shown) and bool(ind_shown[k])) for k in range(int(HUD_IND_SLOTS)))
             self.hud.update_hud_state(
                 throttle_val=drive['hud_throttle'],                        # 0.1.42: ゲームへ出す値 (クルーズ・疑似ブレーキの後)
                 pitch_val=(ay - 0.5) * 2.0,
@@ -10966,7 +11116,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 bmark_pressed=self.left_app_menu_pressed,
                 cece27_toggle=self.is_cece27_active,
                 pov_mode=self.is_pov_mode,
-                signals={'sig:throttle_over_limit': is_over_limit,
+                signals=dict({'sig:throttle_over_limit': is_over_limit,
                          'sig:stick_grab': self._joystick_grabbed,
                          'sig:throttle_grab': self.throttle_z.throttle_grabbed,
                          'sig:cruise': bool(self.assist.cruise_on),
@@ -10977,12 +11127,12 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                          'sig:dpad_debug': self.dpad_debug_hud,
                          'sig:trigger_zone': trg_active and self.hud_debug_rows,          # 0.1.46: デバッグ用の段は HUD_DEBUG_ROWS のときだけ
                          'sig:panel': pnl_values is not None and self.hud_debug_rows,
-                         'sig:font_test': bool(HUD_FONT_TEST) and self.hud_debug_rows},
+                         'sig:font_test': bool(HUD_FONT_TEST) and self.hud_debug_rows}, **ind_sigs),
                 buttons=self._vbtn_state,
                 values={'throttle': self.throttle_z.x,
                         'cruise_power': drive['hud_throttle'] if self.assist.cruise_on else self.throttle_z.x,
                         'cruise_center': self.assist.cruise_center,
                         'cfg': self.cfgmode.hud_text(now),
                         'dbg': self._dpad_debug_values(left_ctr, right_ctr) if self.dpad_debug_hud else None,
-                        'trg': trg_values, 'pnl': pnl_values}
+                        'trg': trg_values, 'pnl': pnl_values, 'ind': ind_labels}
             )
