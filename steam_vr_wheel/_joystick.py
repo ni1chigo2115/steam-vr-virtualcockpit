@@ -269,6 +269,7 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     各行を扇形の幅に、全体を決まった高さに収まるまで文字を縮める。
     中心の円の線 'panel.inner_ring' (既定 入、ユーザーの作例 2026-12-04)。クルーズが入っている間、CRUISE の項目に ping (台形、
     素材 selectdiaglam_ping.png) を出す。標準とセンターで色を分ける (PANEL_PING_COLOR / PANEL_PING_COLOR_CENTER)。
+    中心にスティックの位置の点 (◎) 'panel.stick_dot'。パネルとは別の小さなオーバーレイで、描画スレッドが毎フレーム置き場所だけを動かす。
     VC コンソールからの同じ値の命令は、小数 4 桁の差まで同じとみなして捨てる (#159、Muse の指摘)。
     パネルの絵を層に分けた: 背景 → 選んでいる扇形 → 線と文字 の順に alpha_composite で重ねる。0.1.60 までは PIL の ImageDraw が
     下の色を置き換えていたので、選んでいる扇形が背景より薄いとそこだけ透けて見え、文字のふちも背景を消していた (01 の改善の 1)。
@@ -5698,6 +5699,66 @@ class HudPlateOverlay(object):
     # パネルの絵は主スレッドが PIL で描き、panel_request で渡す。描画スレッド (GL の文脈を持つ側) が次の描画のときに
     # GL のテクスチャに上げ、HUD と同じ setOverlayTexture で渡す。届いたときだけ上げる (毎フレームは何もしない)。
     # 0.1.36 の SetOverlayRaw は途中から error 23 (RequestFailed) を返し続けたので、HUD と同じ仕組みにそろえた。
+    def panel_stick(self, side, x, y, on=True):
+        """(0.1.61) 主スレッドから: パネル side のスティックの位置 (-1〜1、右 +・上 +)。描画スレッドが点 (◎) を動かす。"""
+        with self._lock:
+            if getattr(self, '_panel_stick_req', None) is None:
+                self._panel_stick_req = {}
+            self._panel_stick_req[side] = (float(x), float(y), bool(on))
+
+    def _panel_dot_image(self):
+        """(0.1.61) 点の絵 (◎: 外の輪 + 中の塗り)。"""
+        n = 64
+        img = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        col = tuple(PANEL_STICK_DOT_COLOR)
+        d.ellipse([2, 2, n - 3, n - 3], outline=col, width=6)
+        d.ellipse([n * 0.3, n * 0.3, n * 0.7 - 1, n * 0.7 - 1], fill=col)
+        return img
+
+    def _panel_dot_update(self, side, p):
+        """(0.1.61) 描画スレッドで: パネル p の点を、今のスティックの位置に置く (置き場所が変わったときだけ transform を送る)。"""
+        st = (getattr(self, '_panel_stick_req', None) or {}).get(side)
+        dot = p.get('dot')
+        show = st is not None and st[2] and p['shown'] and p['place'] is not None
+        if not show:
+            if dot is not None and dot['shown']:
+                self.vroverlay.hideOverlay(dot['h'])
+                dot['shown'] = False
+            return
+        if dot is None:
+            key = ('steam_vr_joystick_pdot_' + side).encode('ascii')
+            result, h = self.vroverlay.createOverlay(key, key)
+            if result != 0:
+                raise RuntimeError("createOverlay (dot) failed with code {}".format(result))
+            img = self._panel_dot_image()
+            tex = self._gfx.new_texture(img.size[0], img.size[1])
+            ts = openvr.Texture_t()
+            ts.handle = int(tex)
+            ts.eType = self._gfx.texture_type
+            ts.eColorSpace = openvr.ColorSpace_Auto
+            self._gfx.upload(tex, img, 0, 0, img.size[1])
+            self._set_sort_order(h, int(HUD_OVERLAY_SORT_ORDER) + 3)
+            self._gfx.submit(self._fn_texture, h, ts)
+            dot = {'h': h, 'tex': tex, 'ts': ts, 'shown': False, 'last': None}
+            p['dot'] = dot
+        pos, width_m, tilt_deg = p['place']
+        x, y = max(-1.0, min(1.0, st[0])), max(-1.0, min(1.0, st[1]))
+        mag = math.hypot(x, y)
+        if mag > 1.0:
+            x, y = x / mag, y / mag
+        r = float(width_m) * 0.11 * float(PANEL_STICK_DOT_RANGE)   # 中心の円の半径 = 絵の幅の 0.11 (draw_panel_image の r_in)
+        a = -math.radians(float(tilt_deg or 0.0))
+        dx, dy = x * r, y * r
+        c = (pos[0] + dx, pos[1] + dy * math.cos(a), pos[2] + dy * math.sin(a))
+        key = (round(c[0], 4), round(c[1], 4), round(c[2], 4), width_m, tilt_deg)
+        if key != dot['last']:
+            self._place_one(dot['h'], c, float(width_m) * float(PANEL_STICK_DOT_SIZE), tilt_deg)
+            dot['last'] = key
+        if not dot['shown']:
+            self.vroverlay.showOverlay(dot['h'])
+            dot['shown'] = True
+
     def panel_request(self, side, img, pos=None, width_m=None, tilt_deg=0.0):
         """主スレッドから: パネルの絵 (PIL の RGBA) を渡す。img = None で隠す。(0.1.52) tilt_deg = 傾き [度]。"""
         with self._lock:
@@ -5708,13 +5769,25 @@ class HudPlateOverlay(object):
     def _panel_flush(self):
         """描画スレッドで: 届いたパネルの絵を GL のテクスチャに上げて渡す。テクスチャの大きさはパネルごとに同じ。"""
         req = getattr(self, '_panel_req', None)
-        if not req:
-            return
+        if getattr(self, '_panels', None) is None:
+            self._panels = {}
+        try:
+            if req:
+                self._panel_flush_req(req)
+        finally:
+            for side, p in list(self._panels.items()):  # 0.1.61: スティックの点 (◎) は毎回動かす (パネルの絵を上げた後)
+                try:
+                    self._panel_dot_update(side, p)
+                except Exception as e:
+                    if not getattr(self, '_panel_dot_warned', False):
+                        self._panel_dot_warned = True
+                        print("[Panel Warning] スティックの点を出せません: {}: {}".format(type(e).__name__, e))
+
+    def _panel_flush_req(self, req):
+        """(0.1.61) _panel_flush の、届いたパネルの絵を上げる部分。"""
         with self._lock:
             items = list(req.items())
             req.clear()
-        if getattr(self, '_panels', None) is None:
-            self._panels = {}
         for side, (img, pos, width_m, tilt_deg) in items:
             p = self._panels.get(side)
             try:
@@ -5753,6 +5826,12 @@ class HudPlateOverlay(object):
 
     def _panel_close(self):
         for p in (getattr(self, '_panels', None) or {}).values():
+            for o in ([p.get('dot')] if p.get('dot') else []):    # 0.1.61: スティックの点
+                try:
+                    self.vroverlay.destroyOverlay(o['h'])
+                    self._gfx.delete_texture(o['tex'])
+                except Exception:
+                    pass
             try:
                 self.vroverlay.destroyOverlay(p['h'])
             except Exception:
@@ -8160,6 +8239,7 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('panel.select_mark', 'PANEL_SELECT_MARK', 'choice', None, None, ('sector', 'arrow', 'both')),   # 0.1.61: 扇形 / 矢印 / 両方
     ('panel.arrow_scale', 'PANEL_ARROW_SCALE', 'float', 0.2, 2.0, None),               # 0.1.61: 矢印の長さ
     ('panel.inner_ring', 'PANEL_INNER_RING', 'bool', None, None, None),                # 0.1.61: 中心の円
+    ('panel.stick_dot', 'PANEL_STICK_DOT', 'bool', None, None, None),                  # 0.1.61: スティックの位置の点 (◎)
     ('view.double_button', 'VIEW_DOUBLE_BUTTON', 'int', 1, 128, None),
     ('view.double_key', 'VIEW_DOUBLE_KEY', 'choice', None, None, tuple(sorted(KEY_SCANCODES.keys()))),
     ('panel.tilt_exec', 'PANEL_TILT_EXEC', 'choice', None, None, PANEL_TILT_EXECS),       # 0.1.54: 0.1.53 の定数を設定に
@@ -8592,6 +8672,7 @@ CONFIG_CHOICES = {
     'panel.select_shape': ['straight', 'arc'],
     'panel.select_mark': ['sector', 'arrow', 'both'],  # 0.1.61
     'panel.inner_ring': [False, True],
+    'panel.stick_dot': [False, True],
     'config.exec': ['flick', 'hold'],                 # 0.1.55
 }
 CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限, 見せ方)
@@ -8649,6 +8730,7 @@ CONFIG_LABELS = {'hud.window_scale': 'WIN SIZE', 'hud.window_width_scale': 'WIN 
                  'panel.side_offset_m': 'PNL SIDE', 'panel.below_gap_m': 'PNL GAP',
                  'panel.width_m': 'PNL WIDTH', 'panel.text_scale': 'TEXT SIZE',     # 0.1.61
                  'panel.select_mark': 'SEL MARK', 'panel.arrow_scale': 'ARROW SIZE', 'panel.inner_ring': 'INNER RING',
+                 'panel.stick_dot': 'STICK DOT',
                  'panel.tilt_exec': 'TILT EXEC', 'panel.tilt_exec_min': 'EXEC AT', 'panel.rearm_margin': 'REARM',   # 0.1.54
                  'panel.slide_exec': 'SLIDE EXEC', 'config.flick_min': 'FLICK AT', 'config.flick_back': 'FLICK BACK',
                  'panel.select_shape': 'SEL SHAPE',
@@ -8771,6 +8853,7 @@ def config_menu_folders(profiles, has_prev):
             '4': {'label': 'SEL MARK', 'cfg': 'panel.select_mark'},
             '5': {'label': 'ARROW SIZE', 'cfg': 'panel.arrow_scale'},
             '6': {'label': 'INNER RING', 'cfg': 'panel.inner_ring'},
+            '7': {'label': 'STICK DOT', 'cfg': 'panel.stick_dot'},
         },
         'hudpos': {
             '2': {'label': 'HUD UP', 'act': 'cmd', 'cmd': 'hud_center_up'},
@@ -9197,6 +9280,12 @@ PANEL_PING_FILE = 'selectdiaglam_ping.png' # [CONFIG] (0.1.61) 実行中の項�
 PANEL_PING_SIZE = 0.075                    # [CONFIG] (0.1.61) ping の幅 (パネルの絵の幅に対する割合)
 PANEL_PING_COLOR = (130, 255, 80, 255)     # [CONFIG] (0.1.61) クルーズ (標準) が入っているときの ping の色 (素材の明るい緑)
 PANEL_PING_COLOR_CENTER = (80, 200, 255, 255)   # [CONFIG] (0.1.61) クルーズ (センター、CRUISE C) のときの ping の色 (色分け。ユーザー案 2026-12-04)
+PANEL_STICK_DOT = True                     # [CONFIG] (0.1.61) パネルの中心にスティックの位置の点 (◎) を出す。'panel.stick_dot'
+                                           #   点はパネルとは別の小さなオーバーレイで、毎フレーム置き場所 (transform) だけを動かす (絵は作り直さない。
+                                           #   HUD と同じく描画スレッドで動かす。ユーザー 2026-12-04「HUD のような描画形式」)
+PANEL_STICK_DOT_SIZE = 0.09                # [CONFIG] (0.1.61) 点の直径 (パネルの幅に対する割合)
+PANEL_STICK_DOT_RANGE = 1.0                # [CONFIG] (0.1.61) スティックを倒しきったときの点の位置 (1.0 = 中心の円のふち)
+PANEL_STICK_DOT_COLOR = (130, 255, 180, 255)   # [CONFIG] (0.1.61) 点の色 (外の輪は同じ色、中は塗る = ◎)
 PANEL_ARROW_FILE = 'selectdiaglam_arrow.png'   # [CONFIG] (0.1.61) 矢印の絵。下の端の真ん中 = 中心、上 = 矢の先 として回す
 PANEL_DIVIDER_TRIM = 0.10                  # [CONFIG] (0.1.47) 境目の斜線の両端を、線の長さのこの割合ずつ削る (0 = 中心の円から外の円まで)
 POV_MODE_NEEDS_EXTRA_TOUCH = True          # [CONFIG] (0.1.40) 十字キーモードに入るのは「左スティックのタッチ + POV_MODE_EXTRA_TOUCH_IDS (Y) のタッチ」のときだけ。False = 0.1.39 までと同じ (スティックのタッチかアプリメニューだけで入る)
@@ -9835,6 +9924,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         lx, ly = float(getattr(left_ctr, 'trackpadX', 0.0)), float(getattr(left_ctr, 'trackpadY', 0.0))
         rx, ry = float(getattr(right_ctr, 'trackpadX', 0.0)), float(getattr(right_ctr, 'trackpadY', 0.0))
+        self._panel_stick_xy = {'left_game': (lx, ly), 'right_game': (rx, ry)}     # 0.1.61: パネルの点 (◎) 用
         now = time.time()
         if not self._user_applied and self.hud is not None and getattr(self.hud, 'initialized', False):
             self._user_applied = True
@@ -10708,9 +10798,13 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         panels = (self.inputs.panels if self.inputs is not None else None) or {}
         if self.cfgmode.active:
             panels = self.cfgmode.panels()                  # 0.1.43: コンフィグ中はコンフィグのパネル
+        cfg0 = self.assist.cfg if getattr(self, 'assist', None) is not None else {}
+        dot_on = bool(cfg0.get('panel.stick_dot', PANEL_STICK_DOT))
         for side in ('left_game', 'right_game'):
             ps = panels.get(side)
             hide = ps is None or (side == 'right_game' and PANEL_HIDE_RIGHT_IN_POV and self.is_pov_mode)
+            sx, sy = (getattr(self, '_panel_stick_xy', None) or {}).get(side, (0.0, 0.0))
+            self.hud.panel_stick(side, sx, sy, dot_on and not hide)         # 0.1.61: 点 (◎) は毎フレーム
             if hide:
                 if self._panel_sent.get(side) is not None:
                     self.hud.panel_request(side, None)
