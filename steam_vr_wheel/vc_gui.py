@@ -29,7 +29,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 
 ■ 0.1.14 の足したもの (_joystick.py v0.1.61 の形に合わせた)
   - 設定: panel.width_m (パネルの幅) / panel.text_scale (パネルの文字の倍率)。
-  - 設定: panel.select_mark (選んだ項目の印: 扇形 / 矢印 / 両方) / panel.arrow_scale (矢印の長さ)。
+  - 設定: panel.select_mark (選んだ項目の印: 扇形 / 矢印 / 両方) / panel.arrow_scale (矢印の長さ) / panel.inner_ring (中心の円)。
   - プロファイルのタブで、値が変わっていない行の変更は送らない (読み込みのときの wx のイベントが後から届くと、コクピットへ同じ値が
     何本も返って重くなっていた。#159)。
 
@@ -487,6 +487,8 @@ SETTING_SPECS = [
           'straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。', choices=['straight', 'arc']),
     _spec('panel.select_mark', 'パネル: 選んだ項目の印', 'choice', 'both',
           'sector = 扇形の塗りだけ (0.1.60 まで)。arrow = 中心から項目へ向く矢印だけ。both = 両方 (既定)。', choices=['sector', 'arrow', 'both']),
+    _spec('panel.inner_ring', 'パネル: 中心の円', 'bool', True,
+          '中心の円の線を描く (既定 true)。'),
     _spec('panel.arrow_scale', 'パネル: 矢印の長さ', 'float', 1.0,
           '矢印の長さの倍率 (0.2〜2.0)。1.0 = 中心から項目の文字の手前まで。', lo=0.2, hi=2.0, step=0.05),
     _spec('panel.tilt_exec', 'パネル: 右の倒し実行の方式', 'choice', 'centre',
