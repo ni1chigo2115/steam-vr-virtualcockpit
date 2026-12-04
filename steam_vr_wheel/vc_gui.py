@@ -30,7 +30,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ 0.1.14 の足したもの (_joystick.py v0.1.61 の形に合わせた)
   - 設定: panel.width_m (パネルの幅) / panel.text_scale (パネルの文字の倍率)。
   - パネルの見本で、項目名の改行 (本当の改行か、文字の \n。3 行まで) をコクピットと同じように描く。
-  - 設定: panel.select_mark (選んだ項目の印: 扇形 / 矢印 / 両方) / panel.arrow_scale (矢印の長さ) / panel.inner_ring (中心の円) / panel.stick_dot (スティックの位置の点)。
+  - 設定: panel.select_mark (選んだ項目の印: 扇形 / 矢印 / 両方) / panel.arrow_scale (矢印の長さ) / panel.inner_ring (中心の円) / panel.stick_dot (スティックの位置の点) / panel.aspect (横長の割合)。
   - プロファイルのタブで、値が変わっていない行の変更は送らない (読み込みのときの wx のイベントが後から届くと、コクピットへ同じ値が
     何本も返って重くなっていた。#159)。
 
@@ -492,6 +492,8 @@ SETTING_SPECS = [
           '中心の円の線を描く (既定 true)。'),
     _spec('panel.stick_dot', 'パネル: スティックの位置の点', 'bool', True,
           'パネルの中心に、スティックの位置を表す点 (◎) を出す (既定 true)。'),
+    _spec('panel.aspect', 'パネル: 横長の割合', 'float', 1.15,
+          '横 / 縦 (1.0〜2.0、既定 1.15)。項目の間隔と背景だけを横に広げる (文字と中心の円は伸ばさない)。幅は panel.width_m x この値。', lo=1.0, hi=2.0, step=0.05),
     _spec('panel.arrow_scale', 'パネル: 矢印の長さ', 'float', 1.0,
           '矢印の長さの倍率 (0.2〜2.0)。1.0 = 中心から項目の文字の手前まで。', lo=0.2, hi=2.0, step=0.05),
     _spec('panel.tilt_exec', 'パネル: 右の倒し実行の方式', 'choice', 'centre',

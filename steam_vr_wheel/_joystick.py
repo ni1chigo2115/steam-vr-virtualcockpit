@@ -269,6 +269,7 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     各行を扇形の幅に、全体を決まった高さに収まるまで文字を縮める。
     中心の円の線 'panel.inner_ring' (既定 入、ユーザーの作例 2026-12-04)。クルーズが入っている間、CRUISE の項目に ping (台形、
     素材 selectdiaglam_ping.png) を出す。標準とセンターで色を分ける (PANEL_PING_COLOR / PANEL_PING_COLOR_CENTER)。
+    パネルを横長にできる 'panel.aspect' (既定 1.15、SACC に寄せる。項目の間隔と背景だけを広げ、文字・中心の円は伸ばさない)。
     中心にスティックの位置の点 (◎) 'panel.stick_dot'。パネルとは別の小さなオーバーレイで、描画スレッドが毎フレーム置き場所だけを動かす。
     VC コンソールからの同じ値の命令は、小数 4 桁の差まで同じとみなして捨てる (#159、Muse の指摘)。
     パネルの絵を層に分けた: 背景 → 選んでいる扇形 → 線と文字 の順に alpha_composite で重ねる。0.1.60 までは PIL の ImageDraw が
@@ -5747,24 +5748,26 @@ class HudPlateOverlay(object):
         mag = math.hypot(x, y)
         if mag > 1.0:
             x, y = x / mag, y / mag
-        r = float(width_m) * 0.11 * float(PANEL_STICK_DOT_RANGE)   # 中心の円の半径 = 絵の幅の 0.11 (draw_panel_image の r_in)
+        h_m = float(width_m) / max(1.0, float(p.get('texel_aspect', 1.0)))   # 0.1.61: パネルの高さ (横長でも中心の円は伸ばさない)
+        r = h_m * 0.11 * float(PANEL_STICK_DOT_RANGE)               # 中心の円の半径 = 絵の高さの 0.11 (draw_panel_image の r_in)
         a = -math.radians(float(tilt_deg or 0.0))
         dx, dy = x * r, y * r
         c = (pos[0] + dx, pos[1] + dy * math.cos(a), pos[2] + dy * math.sin(a))
-        key = (round(c[0], 4), round(c[1], 4), round(c[2], 4), width_m, tilt_deg)
+        key = (round(c[0], 4), round(c[1], 4), round(c[2], 4), h_m, tilt_deg)
         if key != dot['last']:
-            self._place_one(dot['h'], c, float(width_m) * float(PANEL_STICK_DOT_SIZE), tilt_deg)
+            self._place_one(dot['h'], c, h_m * float(PANEL_STICK_DOT_SIZE), tilt_deg)
             dot['last'] = key
         if not dot['shown']:
             self.vroverlay.showOverlay(dot['h'])
             dot['shown'] = True
 
-    def panel_request(self, side, img, pos=None, width_m=None, tilt_deg=0.0):
-        """主スレッドから: パネルの絵 (PIL の RGBA) を渡す。img = None で隠す。(0.1.52) tilt_deg = 傾き [度]。"""
+    def panel_request(self, side, img, pos=None, width_m=None, tilt_deg=0.0, texel_aspect=1.0):
+        """主スレッドから: パネルの絵 (PIL の RGBA) を渡す。img = None で隠す。(0.1.52) tilt_deg = 傾き [度]。
+        (0.1.61) texel_aspect = テクセルの縦横比 (横長のパネル。width_m は横長にした後の幅)。"""
         with self._lock:
             if getattr(self, '_panel_req', None) is None:
                 self._panel_req = {}
-            self._panel_req[side] = (img, pos, width_m, tilt_deg)
+            self._panel_req[side] = (img, pos, width_m, tilt_deg, texel_aspect)
 
     def _panel_flush(self):
         """描画スレッドで: 届いたパネルの絵を GL のテクスチャに上げて渡す。テクスチャの大きさはパネルごとに同じ。"""
@@ -5788,7 +5791,7 @@ class HudPlateOverlay(object):
         with self._lock:
             items = list(req.items())
             req.clear()
-        for side, (img, pos, width_m, tilt_deg) in items:
+        for side, (img, pos, width_m, tilt_deg, texel_aspect) in items:
             p = self._panels.get(side)
             try:
                 if img is None:
@@ -5814,6 +5817,12 @@ class HudPlateOverlay(object):
                 if pos is not None and (pos, width_m, tilt_deg) != p['place']:
                     self._place_one(p['h'], pos, width_m, tilt_deg)
                     p['place'] = (pos, width_m, tilt_deg)
+                if texel_aspect != p.get('texel_aspect', 1.0):          # 0.1.61: 横長のパネル
+                    try:
+                        self.vroverlay.setOverlayTexelAspect(p['h'], float(texel_aspect))
+                    except Exception as e:
+                        print("[Panel Warning] パネルの縦横比を変えられません: {}".format(e))
+                    p['texel_aspect'] = texel_aspect
                 self._gfx.upload(p['tex'], img, 0, 0, p['size'][1])
                 err = self._gfx.submit(self._fn_texture, p['h'], p['ts'])
                 if err:
@@ -8240,6 +8249,7 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('panel.arrow_scale', 'PANEL_ARROW_SCALE', 'float', 0.2, 2.0, None),               # 0.1.61: 矢印の長さ
     ('panel.inner_ring', 'PANEL_INNER_RING', 'bool', None, None, None),                # 0.1.61: 中心の円
     ('panel.stick_dot', 'PANEL_STICK_DOT', 'bool', None, None, None),                  # 0.1.61: スティックの位置の点 (◎)
+    ('panel.aspect', 'PANEL_ASPECT', 'float', 1.0, 2.0, None),                         # 0.1.61: 横長の割合
     ('view.double_button', 'VIEW_DOUBLE_BUTTON', 'int', 1, 128, None),
     ('view.double_key', 'VIEW_DOUBLE_KEY', 'choice', None, None, tuple(sorted(KEY_SCANCODES.keys()))),
     ('panel.tilt_exec', 'PANEL_TILT_EXEC', 'choice', None, None, PANEL_TILT_EXECS),       # 0.1.54: 0.1.53 の定数を設定に
@@ -8701,6 +8711,7 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'panel.width_m': (0.01, 0.04, 0.05, 0.5, 'cm'),             # 0.1.61
     'panel.text_scale': (0.05, 0.2, 0.5, 2.0, 'pct'),
     'panel.arrow_scale': (0.05, 0.2, 0.2, 2.0, 'pct'),
+    'panel.aspect': (0.05, 0.2, 1.0, 2.0, 'num'),
     'stick.max_angle_y': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'stick.max_angle_z': (1.0, 5.0, 10.0, 120.0, 'deg'),
     'throttle.accel_threshold': (0.002, 0.01, 0.0, 0.2, 'num3'),   # 0.1.47
@@ -8730,7 +8741,7 @@ CONFIG_LABELS = {'hud.window_scale': 'WIN SIZE', 'hud.window_width_scale': 'WIN 
                  'panel.side_offset_m': 'PNL SIDE', 'panel.below_gap_m': 'PNL GAP',
                  'panel.width_m': 'PNL WIDTH', 'panel.text_scale': 'TEXT SIZE',     # 0.1.61
                  'panel.select_mark': 'SEL MARK', 'panel.arrow_scale': 'ARROW SIZE', 'panel.inner_ring': 'INNER RING',
-                 'panel.stick_dot': 'STICK DOT',
+                 'panel.stick_dot': 'STICK DOT', 'panel.aspect': 'PNL ASPECT',
                  'panel.tilt_exec': 'TILT EXEC', 'panel.tilt_exec_min': 'EXEC AT', 'panel.rearm_margin': 'REARM',   # 0.1.54
                  'panel.slide_exec': 'SLIDE EXEC', 'config.flick_min': 'FLICK AT', 'config.flick_back': 'FLICK BACK',
                  'panel.select_shape': 'SEL SHAPE',
@@ -8854,6 +8865,7 @@ def config_menu_folders(profiles, has_prev):
             '5': {'label': 'ARROW SIZE', 'cfg': 'panel.arrow_scale'},
             '6': {'label': 'INNER RING', 'cfg': 'panel.inner_ring'},
             '7': {'label': 'STICK DOT', 'cfg': 'panel.stick_dot'},
+            '8': {'label': 'PNL ASPECT', 'cfg': 'panel.aspect'},
         },
         'hudpos': {
             '2': {'label': 'HUD UP', 'act': 'cmd', 'cmd': 'hud_center_up'},
@@ -9286,6 +9298,9 @@ PANEL_STICK_DOT = True                     # [CONFIG] (0.1.61) パネルの中�
 PANEL_STICK_DOT_SIZE = 0.09                # [CONFIG] (0.1.61) 点の直径 (パネルの幅に対する割合)
 PANEL_STICK_DOT_RANGE = 1.0                # [CONFIG] (0.1.61) スティックを倒しきったときの点の位置 (1.0 = 中心の円のふち)
 PANEL_STICK_DOT_COLOR = (130, 255, 180, 255)   # [CONFIG] (0.1.61) 点の色 (外の輪は同じ色、中は塗る = ◎)
+PANEL_ASPECT = 1.15                        # [CONFIG] (0.1.61) パネルの横長の割合 (横 / 縦、1.0〜2.0)。項目の間隔と背景だけを横に広げ、文字・中心の円・
+                                           #   矢印は伸ばさない。SACC のパネルは横長 (ユーザー 2026-12-04)。'panel.aspect'。パネルの高さは panel.width_m、
+                                           #   幅は panel.width_m x この値
 PANEL_ARROW_FILE = 'selectdiaglam_arrow.png'   # [CONFIG] (0.1.61) 矢印の絵。下の端の真ん中 = 中心、上 = 矢の先 として回す
 PANEL_DIVIDER_TRIM = 0.10                  # [CONFIG] (0.1.47) 境目の斜線の両端を、線の長さのこの割合ずつ削る (0 = 中心の円から外の円まで)
 POV_MODE_NEEDS_EXTRA_TOUCH = True          # [CONFIG] (0.1.40) 十字キーモードに入るのは「左スティックのタッチ + POV_MODE_EXTRA_TOUCH_IDS (Y) のタッチ」のときだけ。False = 0.1.39 までと同じ (スティックのタッチかアプリメニューだけで入る)
@@ -9460,7 +9475,7 @@ def _panel_draw_arrow(img, c, length, angle_deg):
 
 
 def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None, select_alpha=None, text_scale=None,
-                     select_mark=None, arrow_scale=None, inner_ring=None, pings=None):
+                     select_mark=None, arrow_scale=None, inner_ring=None, pings=None, aspect=None):
     """(0.1.36) PanelState の今の階層を、ラジアルのパネルの絵 (PIL の RGBA) にする。
     (0.1.47) bg_shape = 'circle' / 'square' / 'none' (None = PANEL_BG_SHAPE)。
     (0.1.52) bg_alpha = 背景の濃さ 0〜1 (None = PANEL_BG の 4 つ目の値)。
@@ -9468,12 +9483,28 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
     (0.1.55) select_alpha = 選んでいる扇形の濃さ 0〜1 (None = PANEL_COLOR_SELECT の 4 つ目の値)。
     (0.1.61) text_scale = 文字の大きさの倍率 (None = PANEL_TEXT_SCALE)。select_mark = 'sector' / 'arrow' / 'both'
     (None = PANEL_SELECT_MARK)。arrow_scale = 矢印の長さの倍率 (None = PANEL_ARROW_SCALE)。
-    inner_ring = 中心の円の線 (None = PANEL_INNER_RING)。pings = {スロット: 色} 実行中の項目に ping (台形) を出す。"""
+    inner_ring = 中心の円の線 (None = PANEL_INNER_RING)。pings = {スロット: 色} 実行中の項目に ping (台形) を出す。
+    aspect = 横長の割合 (None = PANEL_ASPECT)。項目の間隔と背景だけを横に広げ、文字・中心の円・矢印・ping は伸ばさない。
+    横 S x aspect の絵に描いてから S x S に縮めて返す (テクスチャは正方形のまま)。オーバーレイ側でテクセルの縦横比 aspect を
+    掛けて、元の横長に戻す (HudPlateOverlay.panel_request の texel_aspect)。"""
     S = int(size or PANEL_TEX_PX)
     ts = max(0.5, min(2.0, float(PANEL_TEXT_SCALE if text_scale is None else text_scale)))
-    img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    A = max(1.0, min(2.0, float(PANEL_ASPECT if aspect is None else aspect)))     # 0.1.61
+    W = int(round(S * A))
+    img = Image.new('RGBA', (W, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    c = S / 2.0
+    c = S / 2.0               # 縦の中心 (と、横に広げる前の横の中心)
+    cx = W / 2.0              # 0.1.61: 横の中心
+
+    def XA(pts):              # 0.1.61: 正方形のときの点を、横に広げた絵の点にする
+        return [(cx + (px - c) * A, py) for px, py in pts]
+
+    def ang_a(deg):           # 0.1.61: 横に広げた絵での、項目への向き [度]
+        r = math.radians(deg)
+        return math.degrees(math.atan2(math.sin(r) * A, math.cos(r)))
+
+    def paste_sq(sq):         # 0.1.61: 正方形 (S x S) の層を真ん中に重ねる
+        img.alpha_composite(sq, (int(round(cx - c)), 0))
     R = S * 0.44              # 外の円
     r_in = S * 0.11           # 中心の円
     r_lab = S * 0.29          # 文字の中心
@@ -9485,9 +9516,9 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
     if bg is not None and bg_alpha is not None:
         bg = tuple(bg[:3]) + (int(round(255 * max(0.0, min(1.0, float(bg_alpha))))),)   # 0.1.52
     if bg is not None and shape == 'square':
-        d.rectangle([c - R, c - R, c + R, c + R], fill=bg)
+        d.rectangle([cx - R * A, c - R, cx + R * A, c + R], fill=bg)
     elif bg is not None and shape != 'none':
-        d.ellipse([c - R, c - R, c + R, c + R], fill=bg)
+        d.ellipse([cx - R * A, c - R, cx + R * A, c + R], fill=bg)
     mark = select_mark if select_mark in PANEL_SELECT_MARKS else PANEL_SELECT_MARK
     if ps.selected is not None and int(ps.selected) <= n and mark != 'arrow':
         i = int(ps.selected) - 1
@@ -9496,35 +9527,40 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
         sel_fill = PANEL_COLOR_SELECT
         if select_alpha is not None:                                    # 0.1.55
             sel_fill = tuple(PANEL_COLOR_SELECT[:3]) + (int(round(255 * max(0.0, min(1.0, float(select_alpha))))),)
-        sel = Image.new('RGBA', (S, S), (0, 0, 0, 0))                  # 0.1.61: 別の層に描いて重ねる (下の背景に足す)
-        ImageDraw.Draw(sel).polygon(_panel_ring(c, R, a0, a1, 1 if straight else 24) + _panel_ring(c, r_in, a1, a0, 1 if straight else 12),
+        sel = Image.new('RGBA', (W, S), (0, 0, 0, 0))                  # 0.1.61: 別の層に描いて重ねる (下の背景に足す)
+        ImageDraw.Draw(sel).polygon(XA(_panel_ring(c, R, a0, a1, 1 if straight else 24) + _panel_ring(c, r_in, a1, a0, 1 if straight else 12)),
                                     fill=sel_fill)
         img.alpha_composite(sel)
     if ps.selected is not None and int(ps.selected) <= n and n > 1 and mark in ('arrow', 'both'):
         k = max(0.2, min(2.0, float(PANEL_ARROW_SCALE if arrow_scale is None else arrow_scale)))
         try:
-            _panel_draw_arrow(img, c, (r_lab - S * 0.06) * k, (int(ps.selected) - 1) * w)   # 0.1.61: 中心から項目の文字の手前まで
+            sq = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+            _panel_draw_arrow(sq, c, (r_lab - S * 0.06) * k, ang_a((int(ps.selected) - 1) * w))   # 0.1.61: 中心から項目の文字の手前まで
+            paste_sq(sq)
         except Exception as e:
             print("[Panel] Warning: 矢印を描けません: {}".format(e))
     for slot, col in sorted((pings or {}).items()):                      # 0.1.61: 実行中の項目 (クルーズなど)
         if str(slot).isdigit() and 1 <= int(slot) <= n and n > 1:
             try:
-                _panel_draw_ping(img, c, r_in + S * 0.012, S * float(PANEL_PING_SIZE), (int(slot) - 1) * w, col)
+                sq = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+                _panel_draw_ping(sq, c, r_in + S * 0.012, S * float(PANEL_PING_SIZE), ang_a((int(slot) - 1) * w), col)
+                paste_sq(sq)
             except Exception as e:
                 print("[Panel] Warning: ping を描けません: {}".format(e))
-    fg = Image.new('RGBA', (S, S), (0, 0, 0, 0))     # 0.1.61: 線と文字の層。最後に重ねる
+    fg = Image.new('RGBA', (W, S), (0, 0, 0, 0))     # 0.1.61: 線と文字の層。最後に重ねる
     d = ImageDraw.Draw(fg)
     if PANEL_RINGS:
-        d.line(_panel_ring(c, R, 0, 360, 96), fill=PANEL_COLOR, width=lw)
-        d.line(_panel_ring(c, r_in, 0, 360, 48), fill=PANEL_COLOR, width=lw)
+        d.line(XA(_panel_ring(c, R, 0, 360, 96)), fill=PANEL_COLOR, width=lw)
+        d.ellipse([cx - r_in, c - r_in, cx + r_in, c + r_in], outline=PANEL_COLOR, width=lw)
     elif PANEL_INNER_RING if inner_ring is None else inner_ring:
-        d.ellipse([c - r_in, c - r_in, c + r_in, c + r_in], outline=PANEL_COLOR, width=lw)   # 0.1.61: 中心の円だけ
+        d.ellipse([cx - r_in, c - r_in, cx + r_in, c + r_in], outline=PANEL_COLOR, width=lw)   # 0.1.61: 中心の円だけ (横に伸ばさない)
     if n > 1:
         trim = (R - r_in) * max(0.0, min(0.45, float(PANEL_DIVIDER_TRIM)))     # 0.1.47: 両端を削る
         r0, r1 = r_in + trim, R - trim
         for i in range(n):
             a = math.radians(i * w - w / 2.0)
-            d.line([(c + r0 * math.sin(a), c - r0 * math.cos(a)), (c + r1 * math.sin(a), c - r1 * math.cos(a))],
+            d.line([(cx + r0 * math.sin(a) * A * _panel_dvd_in(a, A, r_in, r0), c - r0 * math.cos(a) * _panel_dvd_in(a, A, r_in, r0)),
+                    (cx + r1 * math.sin(a) * A, c - r1 * math.cos(a))],
                    fill=PANEL_COLOR, width=lw)
     # 文字 (扇形の幅に収まるまで小さくする)
     max_w = S * 0.30 if n <= 2 else min(S * 0.30, 2.0 * r_lab * math.sin(math.radians(w / 2.0)) * 0.92)
@@ -9561,11 +9597,11 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
                 break
             fs -= 2
         if n == 1:
-            x, y = c, c - (r_in + R) / 2.0
+            x, y = cx, c - (r_in + R) / 2.0
         else:
             a = math.radians(i * w)
             k = 1.08 if n > 4 else 0.92                  # 項目が少ないと扇形が広いので、文字を少し内側へ
-            x, y = c + r_lab * math.sin(a) * k, c - r_lab * math.cos(a) * k
+            x, y = cx + r_lab * math.sin(a) * k * A, c - r_lab * math.cos(a) * k   # 0.1.61: 横は A 倍に広げる
         for j, (runs, tw, top, bot) in enumerate(meas):
             ly = y + (j - (nl - 1) / 2.0) * pitch        # 行の中心 (全体の真ん中が y)
             tri_j = tri if j == nl - 1 else 0.0
@@ -9581,9 +9617,20 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
     crumb = ' / '.join(ps.stack).upper()
     font = fonts.get(HUD_TEXT_FONT, int(S * 0.045 * ts))
     tw, th = _panel_text_size(font, crumb)
-    d.text((c - tw / 2.0, S * 0.005), crumb, font=font, fill=PANEL_COLOR)
+    d.text((cx - tw / 2.0, S * 0.005), crumb, font=font, fill=PANEL_COLOR)
     img.alpha_composite(fg)
+    if W != S:
+        img = img.resize((S, S), Image.LANCZOS)     # 0.1.61: テクスチャは正方形。オーバーレイのテクセルの縦横比で横長に戻す
     return img
+
+
+def _panel_dvd_in(a, A, r_in, r0):
+    """(0.1.61) 境目の線の内側の端を、横に広げても中心の円 (伸ばさない) の外に保つための倍率 (横に広げない向きでは 1)。"""
+    sx, sy = math.sin(a) * A, math.cos(a)
+    m = math.hypot(sx, sy)
+    if m <= 1e-6:
+        return 1.0
+    return max(1.0, (r_in * 1.15) / (r0 * m)) if r0 * m < r_in * 1.15 else 1.0
 
 
 class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, VirtualPad):
@@ -10823,15 +10870,16 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 smark = c.get('panel.select_mark', PANEL_SELECT_MARK)
                 ascale = float(c.get('panel.arrow_scale', PANEL_ARROW_SCALE))
                 iring = bool(c.get('panel.inner_ring', PANEL_INNER_RING))
+                asp = max(1.0, min(2.0, float(c.get('panel.aspect', PANEL_ASPECT))))       # 0.1.61
                 pings = self._panel_pings(ps)                                               # 0.1.61
                 sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape, sel_alpha, width, tscale,
-                       smark, ascale, iring, tuple(sorted(pings.items())))
+                       smark, ascale, iring, tuple(sorted(pings.items())), asp)
                 if sig == self._panel_sent.get(side):
                     continue
                 self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha, select_shape=sel_shape,
                                                         select_alpha=sel_alpha, text_scale=tscale, select_mark=smark,
-                                                        arrow_scale=ascale, inner_ring=iring, pings=pings), pos,
-                                       width, tilt)
+                                                        arrow_scale=ascale, inner_ring=iring, pings=pings, aspect=asp), pos,
+                                       width * asp, tilt, texel_aspect=asp)
                 self._panel_sent[side] = sig
             except Exception as e:
                 print("[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e))
