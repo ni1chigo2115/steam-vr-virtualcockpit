@@ -413,6 +413,10 @@ HUD_CENTER = 'eye'                         # [CONFIG] (0.1.14) HUD の中心の�
                                            #   'eye' (0.1.60 から既定) = 窓の中心 (十字線) を基準の目の真正面に合わせる (SACC と同じ。
                                            #         ユーザーの決定: HUD の基準は目の高さ。基準点・窓の中心・十字線が前後の一直線に並ぶ)
                                            #   'low' = HUD_PLATE_POS のまま (目より下。フラットのゲームの画面にかぶりにくい。オプション)
+HUD_RECENTER_ENABLED = False              # [CONFIG] (0.1.61) RECENTER (H キー / コンフィグの POSITION ▸ RECENTER) で、今の頭の位置を基準の目にするか。
+                                           #   ユーザーの決定 (2026-12-05): 自動で左右・上下を頭に合わせるのはやめ、手で合わせる (HUD UP / DOWN、
+                                           #   VC コンソールの「HUD の上下」)。False のときは保存した基準の目も使わない (シート座標の原点が基準の目)。
+                                           #   コンフィグの POSITION の 2 番は POS RESET になる
 HUD_CENTER_LOW_ADJUST_M = (0.0, 0.0)       # [CONFIG] 'low' のときの微調整 (右, 上) [m]。, / . キーで探した値をここに書く
 HUD_CENTER_EYE_ADJUST_M = (0.0, 0.0)       # [CONFIG] 'eye' のときの微調整 (右, 上) [m]。同上
 HUD_PLATE_CENTER_ON_CORE = False           # [CONFIG] (0.1.17) True = 窓を HUD の中心 (十字線) を真ん中にした対称の大きさにする (HUD_PLATE_SIZE_M = None のとき)。False = 中身ぎりぎりの窓 (0.1.16 まで)
@@ -903,12 +907,17 @@ HUD_FONT_TEST = True                       # [CONFIG] フォント確認用の�
                                            #   False にすると段が無くなり、窓が縮んで十字とパネルの位置が動くので注意
 HUD_DEBUG_ROWS = False                     # [CONFIG] (0.1.46) デバッグ用の段 (トリガーの区間 dbg_trg・パネルの階層 dbg_pnl・フォントの確かめ) を出す。
                                            #   出さないときも段の場所は取る (窓の大きさを変えない)。コマンド 'hud_debug_rows' / コンフィグの LOG ▸ HUD DBG で切り替え
-HUD_NOTICE_ROWS = [                        # [CONFIG] 上から並べる順番
-    hud_row_bmark(),
-    hud_row_cruise(),
-] + hud_rows_indicators() + [              # 0.1.61: 自分で決める通知の段 (CRUISE のすぐ下。デバッグ用の段はこの下)
-    hud_row_config(),
-] + ([hud_row_clock()] if HUD_CLOCK_ENABLED else []) + ([hud_row_trigger()] if TRIGGER_HUD else []) + ([hud_row_panel()] if PANEL_HUD else []) + hud_rows_dpad_debug() + (hud_rows_font_test() if HUD_FONT_TEST else [])   # 数値の段をアイコンの段より上に (DPAD2)
+def hud_build_notice_rows():
+    """(0.1.61) 通知の段の並び (上から)。起動時の設定 (apply_startup_settings) で文字や出す段が変わったら作り直す。"""
+    return [
+        hud_row_bmark(),
+        hud_row_cruise(),
+    ] + hud_rows_indicators() + [          # 0.1.61: 自分で決める通知の段 (CRUISE のすぐ下)
+        hud_row_config(),
+    ] + ([hud_row_clock()] if HUD_CLOCK_ENABLED else []) + ([hud_row_trigger()] if TRIGGER_HUD else []) + ([hud_row_panel()] if PANEL_HUD else []) + hud_rows_dpad_debug() + (hud_rows_font_test() if HUD_FONT_TEST else [])   # 数値の段をアイコンの段より上に (DPAD2)
+
+
+HUD_NOTICE_ROWS = hud_build_notice_rows()  # [CONFIG] 上から並べる順番 (中身は hud_build_notice_rows)
 
 # --- 半透明の薄板 (HUD表示部分だけの裏に敷く。ゲーム画面は隠さない) -----------------------
 HUD_PANEL_ENABLED = True                   # [CONFIG] 薄板を付けるか
@@ -4609,8 +4618,11 @@ class HudPlateOverlay(object):
                 if isinstance(adj.get(k), list) and len(adj[k]) == 2:
                     self._center_adj[k] = [float(adj[k][0]), float(adj[k][1])]
             eye = st.get('eye')
-            if isinstance(eye, list) and len(eye) == 3:
+            if isinstance(eye, list) and len(eye) == 3 and HUD_RECENTER_ENABLED:
                 self._eye_fixed = tuple(float(v) for v in eye)
+            elif not HUD_RECENTER_ENABLED and self._eye_fixed is not None:   # 0.1.61: RECENTER を使わないときは、保存した目も使わない
+                self._eye_fixed = None
+                self.depth.eye_offset = self._default_eye_offset()
             self.set_center(st.get('center', self.center), quiet=True)
             if self.far:
                 self._place()
@@ -7932,6 +7944,8 @@ class InputLayer(object):
             if text is not None:
                 return text
         mark = row.get('hud')
+        if mark is not None and str(mark).strip().lower() in PANEL_ITEM_HUD_MARKS:
+            mark = str(mark).strip().lower()                                      # 0.1.61: 'MNVR' と書いても同じ (VC コンソールは大文字で書く)
         if mark is not None and mark not in PANEL_ITEM_HUD_MARKS:
             ikeys = [d['key'] for d in hud_indicator_defs(self.settings)[0]]     # 0.1.61: 自分で決めた通知の段の名前
             if str(mark).strip().upper() in ikeys:
@@ -8326,6 +8340,81 @@ BRAKE_METHODS = ('pseudo', 'axis', 'button')
 BRAKE_AXES = ('HID_USAGE_X', 'HID_USAGE_Y', 'HID_USAGE_Z', 'HID_USAGE_RX', 'HID_USAGE_RY', 'HID_USAGE_RZ', 'HID_USAGE_SL0', 'HID_USAGE_SL1')
 CRUISE_ACTIONS = ('toggle', 'on', 'off', 'center')
 CRUISE_ADJUSTS = ('temporary', 'set', 'locked')
+# --- (0.1.61) 起動時の設定 ---------------------------------------------------------------------------
+# HUD を作る前に、起動するプロファイルの settings から [CONFIG] の変数を上書きする (ユーザー 2026-12-05: プログラムにしか無い
+# 変数を GUI からも変えたい)。HUD の段や大きさは起動時に作るので、変えたら次の起動から効く (VC コンソールにもそう書く)。
+# (settings の名前, 変数の名前, 種類 'bool' / 'float' / 'text', 下限, 上限)。'hud.board_dist_m' は HUD_PLATE_POS の z (奥行き)。
+# 'exp.' は実験・デバッグ用 (VC コンソールの「実験・デバッグ」の見出し)。
+STARTUP_SETTINGS = [
+    ('hud.board_dist_m', 'HUD_PLATE_POS', 'float', 0.3, 2.0),            # 板の距離 [m] (目から板まで。部品の角度は保つ)
+    ('hud.mnvr_text', 'HUD_BMARK_TEXT', 'text', None, None),             # MNVR の印の文字
+    ('hud.brake_text', 'HUD_BRAKE_TEXT', 'text', None, None),            # BRAKE の印の文字
+    ('hud.mnvr_hold_sec', 'HUD_MNVR_HOLD_SEC', 'float', 0.0, 10.0),
+    ('hud.brake_hold_sec', 'HUD_BRAKE_HOLD_SEC', 'float', 0.0, 10.0),
+    ('hud.depth_distance_m', 'HUD_DEPTH_DISTANCE_M', 'float', 0.0, 200.0),   # FAR / FAKEFAR で見せる遠さ [m]
+    ('hud.fakefar_dist_m', 'HUD_FAKEFAR_DIST_M', 'float', 0.0, 5.0),     # FAKEFAR のオーバーレイを板から奥に置く距離 [m]
+    ('hud.far_window_clip', 'HUD_FAR_WINDOW_CLIP', 'bool', None, None),  # FAR で覗く窓の形に切り抜く
+    ('hud.part_angle_scale', 'HUD_PART_ANGLE_SCALE', 'float', 0.3, 1.5), # 部品の密度 (配置表の角度に掛ける倍率)
+    ('hud.scale', 'HUD_SCALE', 'float', 0.4, 1.5),                       # 部品の大きさ
+    ('hud.row_bg_alpha', 'HUD_PANEL_ALPHA', 'float', 0.0, 1.0),          # 通知の段などの黒い薄板の濃さ
+    ('hud.clock', 'HUD_CLOCK_ENABLED', 'bool', None, None),
+    ('hud.clock_tenths', 'HUD_CLOCK_TENTHS', 'bool', None, None),
+    ('hud.version_show', 'HUD_VERSION_SHOW', 'bool', None, None),
+    ('hud.splash_sec', 'HUD_SPLASH_SEC', 'float', 0.0, 30.0),
+    ('hud.log', 'HUD_LOG_ENABLED', 'bool', None, None),
+    ('exp.joy_legacy_scaling', 'JOY_LEGACY_SCALING', 'bool', None, None),
+    ('exp.joy_align_to_grab_heading', 'JOY_ALIGN_TO_GRAB_HEADING', 'bool', None, None),
+    ('exp.hud_opacity', 'HUD_OPACITY', 'float', 0.1, 1.0),
+    ('exp.hud_softness', 'HUD_SOFTNESS', 'float', 0.0, 1.0),
+    ('exp.hud_render_scale', 'HUD_RENDER_SCALE', 'float', 0.5, 3.0),
+    ('exp.hud_glow_strength', 'HUD_GLOW_STRENGTH', 'float', 0.0, 1.0),
+    ('exp.hud_font_test', 'HUD_FONT_TEST', 'bool', None, None),
+    ('exp.throttle_limiter', 'THROTTLE_ACCELERATOR_LIMITTER', 'bool', None, None),
+    ('exp.throttle_limit_ratio', 'THROTTLE_ACCEL_LIMIT_RATIO', 'float', 0.1, 1.0),
+    ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', None, None),
+]
+HUD_TEXT_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # (0.1.61) HUD の文字 (Hornet) で安全に描ける字
+
+
+def apply_startup_settings(settings):
+    """(0.1.61) STARTUP_SETTINGS を settings から [CONFIG] の変数に入れる。おかしい値は使わない。変えた名前のリストを返す。
+    文字や段に関わる変数が変わったら、通知の段 (HUD_NOTICE_ROWS) を作り直す。HUD を作る前に呼ぶ。"""
+    global HUD_NOTICE_ROWS, HUD_PLATE_POS
+    g = globals()
+    done = []
+    for key, name, kind, lo, hi in STARTUP_SETTINGS:
+        if not isinstance(settings, dict) or key not in settings:
+            continue
+        v = settings[key]
+        try:
+            if kind == 'bool':
+                if not isinstance(v, bool):
+                    raise ValueError
+            elif kind == 'float':
+                if isinstance(v, bool) or not isinstance(v, (int, float)):
+                    raise ValueError
+                v = max(float(lo), min(float(hi), float(v)))
+            elif kind == 'text':
+                v = str(v).strip().upper()
+                if not v or any(c not in HUD_TEXT_OK_CHARS for c in v):
+                    raise ValueError
+        except ValueError:
+            print("[Settings] Warning: {} の値 {!r} は使えません ({})。[CONFIG] の値のままにします".format(key, settings[key], kind))
+            continue
+        if key == 'hud.board_dist_m':
+            k = float(v) / max(0.05, abs(float(HUD_PLATE_POS[2])))     # 板と覗く窓の実寸も同じ割合で (見える角度を保つ)
+            HUD_PLATE_POS = (HUD_PLATE_POS[0], HUD_PLATE_POS[1], -float(v))
+            g['HUD_BOARD_BASE_M'] = tuple(float(x) * k for x in HUD_BOARD_BASE_M)
+            g['HUD_WINDOW_BASE_M'] = tuple(float(x) * k for x in HUD_WINDOW_BASE_M)
+        else:
+            g[name] = v
+        done.append('{} = {}'.format(key, v))
+    if done:
+        HUD_NOTICE_ROWS = hud_build_notice_rows()
+        print("[Settings] 起動時の設定: {}".format(', '.join(done)))
+    return done
+
+
 DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類, 下限, 上限, 選べる値)
     ('throttle.mode', 'THROTTLE_MODE', 'choice', None, None, THROTTLE_MODES),
     ('throttle.b_center_neutral', 'THROTTLE_B_CENTER_NEUTRAL', 'bool', None, None, None),
@@ -8817,6 +8906,7 @@ CONFIG_CHOICES = {
     'config.exec': ['flick', 'hold'],                 # 0.1.55
 }
 CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限, 見せ方)
+    'hud.up_m': (0.001, 0.005, -0.3, 0.3, 'cm'),       # 0.1.61: HUD (覗く窓と板) の上下。右パネルで 1 mm / 5 mm (ユーザー 2026-12-05)
     'stick.anti_deadzone_x': (0.01, 0.05, 0.0, 0.5, 'pct'),
     'stick.anti_deadzone_y': (0.01, 0.05, 0.0, 0.5, 'pct'),
     'stick.anti_deadzone_z': (0.01, 0.05, 0.0, 0.5, 'pct'),
@@ -8859,6 +8949,7 @@ CONFIG_NUMBERS = {   # 名前: (小さい刻み, 大きい刻み, 下限, 上限
     'panel.select_alpha': (0.05, 0.20, 0.0, 1.0, 'pct'),
 }
 CONFIG_LABELS = {'hud.window_scale': 'WIN SIZE', 'hud.window_width_scale': 'WIN WIDTH',     # 0.1.60
+                 'hud.up_m': 'HUD HEIGHT',                                                  # 0.1.61
                  'hud.mode': 'HUD MODE', 'throttle.mode': 'THR MODE', 'brake.method': 'BRAKE TYPE', 'brake.max': 'BRAKE MAX',
                  'brake.curve': 'BRAKE CURVE', 'brake.smooth_sec': 'BRAKE SMOOTH', 'cruise.adjust': 'CRUISE ADJ',
                  'stick.anti_deadzone_x': 'ADZ ROLL', 'stick.anti_deadzone_y': 'ADZ PITCH', 'stick.anti_deadzone_z': 'ADZ YAW',
@@ -8983,7 +9074,8 @@ def config_menu_folders(profiles, has_prev):
             '4': {'label': 'C CRUISE CUT', 'cfg': 'cruise.travel_cut_center'},
         },
         'position': {
-            '2': {'label': 'RECENTER', 'act': 'cmd', 'cmd': 'hud_recenter'},
+            '2': ({'label': 'RECENTER', 'act': 'cmd', 'cmd': 'hud_recenter'} if HUD_RECENTER_ENABLED
+                  else {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset'}),   # 0.1.61: RECENTER は既定で使わない
             '3': {'label': 'HUD', 'folder': 'hudpos'},
             '4': {'label': 'PANEL', 'folder': 'panelpos'},                       # 0.1.52
             '5': {'label': 'VIEW REF', 'cfg': 'view.ref'},                       # 0.1.47
@@ -9005,6 +9097,7 @@ def config_menu_folders(profiles, has_prev):
             '5': {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset'},  # 0.1.47: 保存した HUD の位置を消す
             '6': {'label': 'WIN SIZE', 'cfg': 'hud.window_scale'},              # 0.1.60: 覗く窓の大きさ (全体)
             '7': {'label': 'WIN WIDTH', 'cfg': 'hud.window_width_scale'},       # 0.1.60: 覗く窓の横幅
+            '8': {'label': 'HUD HEIGHT', 'cfg': 'hud.up_m'},                    # 0.1.61: 上下を右パネルで細かく (1 mm / 5 mm)
         },
         'panelpos': {                                   # 0.1.52: パネルの置き場所と見た目
             '2': {'label': 'PNL TILT', 'cfg': 'panel.tilt_deg'},
@@ -9172,6 +9265,8 @@ class ConfigMode(object):
             return getattr(js.hud, 'mode', None) if js.hud is not None else None
         if key == 'debug.keys':
             return js.debug_keys_on()
+        if key == 'hud.up_m':                       # 0.1.61: HUD の今の中心 (EYE / LOW) の上下 [m]
+            return round(float(js.hud._center_adj[js.hud.center][1]), 4) if js.hud is not None else None
         a = js.assist
         return a.cfg.get(key) if a is not None else None
 
@@ -9181,6 +9276,8 @@ class ConfigMode(object):
             return load_user_settings(None).get('hud.mode') or HUD_DEPTH_MODE   # 0.1.55: プロファイルに無いときの値
         if key == 'debug.keys':
             return DEBUG_KEYS_ENABLED
+        if key == 'hud.up_m':
+            return 0.0
         base = js.inputs.settings_base if js.inputs is not None else {}
         for k, cname, kind, lo, hi, choices in DRIVE_ASSIST_SETTINGS:
             if k == key:
@@ -9201,6 +9298,13 @@ class ConfigMode(object):
                     js.inputs.settings.pop(key, None)
                 else:
                     js.inputs.settings[key] = v
+        elif key == 'hud.up_m':                     # 0.1.61: 窓と板をいっしょに上下 (HUD UP / DOWN と同じ。users/ に保存)
+            if js.hud is None:
+                return
+            js.hud.nudge_center(float(v) - float(old or 0.0))      # 保存は nudge_center (hud.position、プロファイルごと)
+            print("[Config] HUD HEIGHT {} → {}{}".format(config_value_text(key, old), config_value_text(key, v), ' (既定)' if reset else ''))
+            self._sync_right()
+            return
         elif key == 'debug.keys':
             js._debug_keys = bool(v)
             js._keys_off_said = False
@@ -9855,6 +9959,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self.hud_swap_yaw_roll = HUD_SWAP_YAW_ROLL
 
         # --- HUD 初期化 --- (位置・大きさは [CONFIG] HUD_PLATE_POS ほか。失敗しても操作は続けられる)
+        try:                                       # 0.1.61: 起動するプロファイルの起動時の設定 (STARTUP_SETTINGS) を先に入れる
+            prof0 = load_input_profile(startup_profile_file())
+            apply_startup_settings((prof0 or {}).get('settings') or {})
+        except Exception as e:
+            print("[Settings] Warning: 起動時の設定を読めません: {}: {}".format(type(e).__name__, e))
         self.hud = HudPlateOverlay(debug=False)
         if not self.hud.initialized:
             self.hud = None
@@ -10043,8 +10152,20 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if key == 'hud.mode':
             self._apply_profile_hud_mode('VC コンソール')
             what = str(getattr(self.hud, 'mode', '-')).upper() if self.hud is not None else '-'
+        elif key == 'hud.position':                       # 0.1.61: VC コンソールの「HUD の上下」(その場で効く。保存は VC コンソール)
+            if self.hud is None:
+                return
+            if isinstance(value, dict):
+                self.hud.apply_position(value, 'VC コンソール')
+            else:
+                self.hud.default_position()
+            what = '{} {:+.3f} M'.format(str(self.hud.center).upper(), self.hud._center_adj[self.hud.center][1])
         elif key == 'hud.indicators':                    # 0.1.61: 自分で決める通知の段。次のフレームから効く
             what = '{} 個'.format(len(hud_indicator_defs(inp.settings)[0]))
+        elif any(r[0] == key for r in STARTUP_SETTINGS):   # 0.1.61: 起動時の設定は次の起動から
+            inp.settings[key] = value
+            print("[GUI] VC コンソールから: {} は次の起動から効きます (保存してください)".format(key))
+            return
         elif spec and key != 'throttle.mode' and self.assist is not None:
             k, cname, kind, lo, hi, choices = spec[0]
             src = {k: value} if value is not None else {}
@@ -10671,7 +10792,9 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         キーボード (DEBUG_KEYMAP) も、将来の SteamVR Wheel からの操作も、ここを通す。
         """
         hud = self.hud
-        if name == 'hud_recenter':
+        if name == 'hud_recenter' and not HUD_RECENTER_ENABLED:
+            print("[HUD] RECENTER は使わない設定です (HUD_RECENTER_ENABLED)。上下は HUD UP / DOWN か VC コンソールで合わせてください")
+        elif name == 'hud_recenter':
             if hud is not None and hasattr(hud, 'recenter_depth'):
                 hud.recenter_depth()
                 print("[HUD] 視差の基準を今の頭の位置にしました")
