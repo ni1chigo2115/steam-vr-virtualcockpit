@@ -460,7 +460,16 @@ HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心
     'cfg': (0.0, -8.6),                    #   コンフィグの段。0.1.60: クロスヘアの真下へ (ユーザー 2026-12-03 の案。HUD_PART_ANGLE_SCALE 0.7 を
                                            #   掛けて約 -6°)。配置表の位置は (15.25, 20.88)。動かすときはこの 1 行だけ書き換える
     'version': (15.68, 18.07),             #   版の表記 (表は 16.39)
+    'dbg_top': (0.0, 27.0),                #   0.1.61: デバッグ用の段 (十字キーの数値) の積み始め (いちばん上の段の上端の真ん中)。十字線の上の空き
+    'dbg_low': (-5.5, -14.0),              #   0.1.61: デバッグ用の段 (トリガーの区間・パネルの階層・フォントの確かめ) の積み始め。コンフィグの段の下
+                                           #   (少し左へ: パネルの階層の段が長く、右の通知の段にかかるため)
 }
+HUD_DEBUG_ROW_PLACE = [                    # [CONFIG] (0.1.61) 'table' でデバッグ用の段を積む場所 (id の頭, HUD_PART_POS_DEG のキー)。上から順に最初に合ったもの。
+    ('dbg_trg', 'dbg_low'),                #   通知の列の下に積むと、通知の段 (HUD_IND_SLOTS) を足したぶん板からはみ出した (ユーザー 2026-12-05)ので、
+    ('dbg_pnl', 'dbg_low'),                #   空いている十字線の上と下に分けて積む。段の真ん中を積み始めの水平角にそろえる
+    ('font_', 'dbg_top'),                  #   フォントの確かめは十字線の上 (下は覗く窓の外に出るため)
+    ('dbg_', 'dbg_top'),
+]
 HUD_PART_ANGLE_SCALE = 0.7                 # [CONFIG] HUD_PART_POS_DEG の角度に一律に掛ける倍率 (部品の密度)。1.0 = 配置表のまま /
                                            #   小さいほど部品が十字線の方へ寄る (大きさは変えない)。ユーザーの実機の所感 (2026-12-03、VRChat の SACC):
                                            #   配置表の ±15° は SACC 自身の部品 (約 ±10°) より外側に見える → 0.7 から試す
@@ -697,7 +706,7 @@ def hud_rows_indicators():
     """(0.1.61) 自分で決める通知の段 (ind1 〜)。枠付きの緑の文字。中身は values['ind'] (段ごとの文字)、出すかは 'sig:ind<番号>'。"""
     rows = []
     for k in range(int(HUD_IND_SLOTS)):
-        rows.append({'id': 'ind{}'.format(k + 1), 'on': ['sig:ind{}'.format(k + 1)],
+        rows.append({'id': 'ind{}'.format(k + 1), 'on': ['sig:ind{}'.format(k + 1)], 'panel_fit': True,
                      'parts': [{'text_fn': (lambda v, k=k: ((v.get('ind') or [])[k:k + 1] or [' '])[0] or ' '),
                                 'box': True, 'reserve': HUD_IND_RESERVE, 'align': 'left'}]})
     return rows
@@ -2522,10 +2531,23 @@ class HudLayout(object):
         own = tuple(str(v) for v in (HUD_ROW_OWN_PLACE_IDS or ()))
         gap = HUD_NOTICE_ROW_GAP_PX * self.ss
         cur = None                            # 通知の列のいちばん下の段: (左端, 中心 y, 高さ, 後ろの空き)
+        dbg_bottom = {}                       # 0.1.61: デバッグ用の段の積み場所ごとの、いちばん下の段の下端 y
         for i, (w, h, m) in enumerate(sizes):
             row = self.rows[i]
             rid = str(row.get('id', ''))
             c = None
+            anchor = None
+            for head, key in (HUD_DEBUG_ROW_PLACE or []):
+                if rid.startswith(head) and key in HUD_PART_POS_DEG:
+                    anchor = key
+                    break
+            if anchor is not None:                       # 0.1.61: デバッグ用の段は決まった場所から下へ積む (通知の列に数えない)
+                ax0, ay0 = self._deg2px(HUD_PART_POS_DEG[anchor])
+                top = dbg_bottom[anchor] + gap if anchor in dbg_bottom else ay0
+                dbg_bottom[anchor] = top + h
+                geo = _Bag(size=(w, h), margin=m, topleft=(int(round(ax0 - w / 2.0)), int(round(top))))
+                self.row_geo.append(geo)
+                continue
             if rid == 'cfg':
                 c = self._above_b('cfg', w, h)
             elif rid in HUD_PART_POS_DEG:
@@ -5442,7 +5464,7 @@ class HudPlateOverlay(object):
         img = Image.new('RGBA', geo.size, (0, 0, 0, 0))
         ax = (geo.size[0] - art.width) // 2
         if geo.margin > 0:
-            bb = art.getchannel('A').getbbox() if row.get('part_on') else None
+            bb = art.getchannel('A').getbbox() if (row.get('part_on') or row.get('panel_fit')) else None   # 0.1.61: panel_fit = 文字の幅だけ
             if bb is not None:
                 # 0.1.42: 部品ごとの 'on' がある段は、見えている部品の幅だけ薄板を敷く (空けてある場所は暗くしない)
                 x0 = max(0, ax + bb[0] - geo.margin)
