@@ -8118,9 +8118,9 @@ def apply_startup_settings(settings):
                 if isinstance(v, bool) or not isinstance(v, (int, float)):
                     raise ValueError
                 v = max(float(lo), min(float(hi), float(v)))
-            elif kind == 'text':
-                v = str(v).strip().upper()
-                if not v or any(c not in HUD_TEXT_OK_CHARS for c in v):
+            elif kind == 'text':                 # 空 = None (MNVR は元の絵 Bmark.png、BRAKE は出さない)
+                v = str(v if v is not None else '').strip().upper() or None
+                if v is not None and any(c not in HUD_TEXT_OK_CHARS for c in v):
                     raise ValueError
         except ValueError:
             print("[Settings] Warning: {} の値 {!r} は使えません ({})。[CONFIG] の値のままにします".format(key, settings[key], kind))
@@ -9000,8 +9000,9 @@ class ConfigMode(object):
             return load_user_settings(None).get('hud.mode') or HUD_DEPTH_MODE   # 0.1.55: プロファイルに無いときの値
         if key == 'debug.keys':
             return DEBUG_KEYS_ENABLED
-        if key == 'hud.up_m':
-            return 0.0
+        if key == 'hud.up_m':                       # [CONFIG] の今の中心の上下 (HUD_CENTER_EYE / LOW_ADJUST_M の [1])
+            c = js.hud.center if js.hud is not None else 'eye'
+            return round(float((HUD_CENTER_EYE_ADJUST_M if c == 'eye' else HUD_CENTER_LOW_ADJUST_M)[1]), 4)
         base = js.inputs.settings_base if js.inputs is not None else {}
         for k, cname, kind, lo, hi, choices in DRIVE_ASSIST_SETTINGS:
             if k == key:
@@ -9881,8 +9882,9 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 return
             if isinstance(value, dict):
                 self.hud.apply_position(value, 'VC コンソール')
+                self.hud.save_position()     # users/ の保存もそろえる (起動時は users/ がプロファイルより先に効くため。レビュー 2026-12-05)
             else:
-                self.hud.default_position()
+                self.hud.reset_position()    # users/ の保存も消す
             what = '{} {:+.3f} M'.format(str(self.hud.center).upper(), self.hud._center_adj[self.hud.center][1])
         elif key == 'hud.indicators':                    # 0.1.61: 自分で決める通知の段。次のフレームから効く
             what = '{} 個'.format(len(hud_indicator_defs(inp.settings)[0]))
@@ -10477,7 +10479,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
     #     joystick.debug_command('hud_stats')
     # 呼ぶのは Joystick.update() と同じスレッドから (今はキー入力もそこで処理している)。
     DEBUG_COMMANDS = [   # (名前, 説明)。並び順 = 一覧の表示順
-        ('hud_recenter', "HUD 奥行き表示の基準の目の位置を今の頭の位置にする (0.1.47 から users/vc_user.json に保存)"),
+        ('hud_recenter', "HUD 奥行き表示の基準の目の位置を今の頭の位置にする (0.1.47 から users/vc_user.json に保存。0.1.61: HUD_RECENTER_ENABLED が True のときだけ)"),
         ('hud_cycle_mode', "HUD の見せ方を 'fakefar' → 'far' → 'plate' の順に切り替える"),
         ('hud_stats', "HUD の統計を 5 秒ごとに表示 / やめる"),
         ('hud_diagnose', "頭の姿勢の届き方を 3 秒測る"),

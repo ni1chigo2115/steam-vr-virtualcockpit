@@ -2406,7 +2406,6 @@ class SettingsTab(wx.Panel):
         self.pos_loading = False
         self.pos_center.Bind(wx.EVT_CHOICE, lambda e: self.on_pos(False))
         self.pos_up.Bind(wx.EVT_SPINCTRLDOUBLE, lambda e: self.on_pos(False))
-        self.pos_up.Bind(wx.EVT_TEXT, lambda e: self.on_pos(False))
         self.pos_reset.Bind(wx.EVT_BUTTON, lambda e: self.on_pos(True))
         # 0.1.15: HUD の通知の段 (hud.indicators)
         v.Add(_bold(wx.StaticText(sc, label='■ HUD の通知の段 (hud.indicators)')), 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
