@@ -7705,7 +7705,7 @@ class InputLayer(object):
         if cmd == 'engine_start':                   # 0.1.61: ダブルトリガーで かける / 止める
             now = time.time()
             last = getattr(self, '_engine_click', None)
-            if last is None or now - last > ENGINE_DOUBLE_SEC:
+            if last is None or now - last > float(assist_cfg(self.owner, 'engine.double_sec', ENGINE_DOUBLE_SEC)):
                 self._engine_click = now
                 return 'ENGINE {}: もう一度で実行'.format('STOP' if self.owner.engine_on else 'START')
             self._engine_click = None
@@ -8325,6 +8325,8 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('panel.stick_release', 'PANEL_STICK_RELEASE', 'float', 0.1, 0.9, None),
     ('config.exec', 'CONFIG_EXEC', 'choice', None, None, ('flick', 'hold')),
     ('config.flick_return_sec', 'CONFIG_FLICK_RETURN_SEC', 'float', 0.05, 1.0, None),
+    ('config.hold_exec_sec', 'CONFIG_HOLD_EXEC_SEC', 'float', 0.3, 5.0, None),       # 0.1.62
+    ('engine.double_sec', 'ENGINE_DOUBLE_SEC', 'float', 0.2, 2.0, None),            # 0.1.62
     ('panel.select_alpha', 'PANEL_SELECT_ALPHA', 'float', 0.0, 1.0, None),
 ]
 
@@ -9213,7 +9215,7 @@ class ConfigMode(object):
         if row is None:
             return
         if row.get('hold_exec') and not held:      # 0.1.61: 戻せない操作は、倒したまま CONFIG_HOLD_EXEC_SEC で
-            print("[Config] {}: 倒したまま {:.1f} 秒で実行".format(row.get('label'), CONFIG_HOLD_EXEC_SEC))
+            print("[Config] {}: 倒したまま {:.1f} 秒で実行".format(row.get('label'), float(assist_cfg(self.owner, 'config.hold_exec_sec', CONFIG_HOLD_EXEC_SEC))))
             return
         key = row.get('cfg')
         act = row.get('act')
@@ -9261,7 +9263,7 @@ class ConfigMode(object):
         row = ps.table().get(slot)
         key = self._left_row().get('cfg') if self._left_row() else None
         if row is not None and row.get('hold_exec') and not held:   # 0.1.61: DEFAULT は倒したまま
-            print("[Config] {}: 倒したまま {:.1f} 秒で実行".format(row.get('label'), CONFIG_HOLD_EXEC_SEC))
+            print("[Config] {}: 倒したまま {:.1f} 秒で実行".format(row.get('label'), float(assist_cfg(self.owner, 'config.hold_exec_sec', CONFIG_HOLD_EXEC_SEC))))
             return
         if row is not None and key is not None:
             self._apply_right(row, key)
@@ -9310,7 +9312,7 @@ class ConfigMode(object):
             full = mag >= f_min
             hrow = ps.table().get(slot) or {}
             if hrow.get('hold_exec') and t is not None and t[0] == slot:   # 0.1.61: 戻せない操作は倒したまま待って 1 回だけ
-                if not t[2] and now - t[1] >= CONFIG_HOLD_EXEC_SEC:
+                if not t[2] and now - t[1] >= float(assist_cfg(js, 'config.hold_exec_sec', CONFIG_HOLD_EXEC_SEC)):
                     t[2] = True
                     self._exec_slot(hand, ps, slot, held=True)
                 continue

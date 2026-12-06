@@ -544,6 +544,7 @@ SETTING_SPECS = [
           choices=['flick', 'hold']),
     _spec('config.flick_return_sec', 'コンフィグ: flick の戻しの時間 (秒)', 'float', 0.25,
           '倒しきってから、この秒数 (0.05〜1) 以内に戻すと実行する。', lo=0.05, hi=1.0, step=0.01),
+    _spec('config.hold_exec_sec', 'コンフィグ: 戻せない操作の長押し (秒)', 'float', 1.5, 'POS RESET と右の DEFAULT は、倒したままこの秒数で実行する (誤って実行しないため)。', lo=0.3, hi=5.0),
     _spec('panel.select_shape', 'パネル: 選んだ扇形の辺', 'choice', 'straight',
           'straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。', choices=['straight', 'arc']),
     _spec('panel.select_mark', 'パネル: 選んだ項目の印', 'choice', 'both',
@@ -600,6 +601,7 @@ SETTING_SPECS = [
     _spec('hud.ind_sec', 'HUD: 通知の段を残す秒数', 'float', 2.0, '通知の段 (pulse) を、ボタンを離してから残す秒数の既定 (段ごとの秒数が優先)。', lo=0.0, hi=60.0, step=0.5),
     _spec('hud.bank_scale', 'HUD: バンク角の目盛り (HUD REBOOT)', 'bool', True, 'クロスヘアの下の弧の目盛り (SACC と同じ。指す印は出さない)。'),
     # 0.1.17: EngineStart (パネルの項目 engine_start をダブルトリガー)
+    _spec('engine.double_sec', 'エンジン: ダブルトリガーの間 (秒)', 'float', 0.6, 'ENGINE START の 2 回の実行をダブルとみなす間。', lo=0.2, hi=2.0),
     _spec('engine.start_off', 'エンジン: 止めた状態で起動', 'bool', False, 'true = 起動したらエンジンを止めた状態 (HUD なし、ゲームへの出力なし)。パネルの ENGINE START をダブルトリガーでかける。'),
     _spec('engine.reboot_on_start', 'エンジン: かけたら HUD REBOOT', 'bool', False, 'true = エンジンをかけたとき HUD をパネルごと作り直す。false = 隠した HUD を出し直すだけ。'),
     _spec('engine.off_pad', 'エンジン: 止めている間もボタンと十字キー', 'bool', False, 'true = エンジンを止めている間も、ボタンと十字キー (POV) をゲームへ出す (ゲームのメニュー用)。HUD は止まっているので十字の印は出ない。'),
