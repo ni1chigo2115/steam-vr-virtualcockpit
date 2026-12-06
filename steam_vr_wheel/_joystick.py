@@ -5865,7 +5865,11 @@ class HudPlateOverlay(object):
         th = getattr(self, '_thread', None)
         if th is not None:
             self._stop.set()
-            th.join(1.0)
+            th.join(3.0)                       # 0.1.62: HUD REBOOT 用に長めに待つ (描いている途中で GL を片付けない)
+            if th.is_alive():
+                print("[HUD] Warning: 描画のスレッドが止まりません。GL は片付けずに残します")
+                self.initialized = False
+                return
             self._thread = None
         pth = getattr(self, '_pose_thread', None)
         if pth is not None:
@@ -5889,6 +5893,10 @@ class HudPlateOverlay(object):
                     for t in (self._tex, self._tex_edge):
                         if t is not None:
                             gfx.delete_texture(t)
+                except Exception:
+                    pass
+                try:
+                    gfx.detach()                       # 0.1.62: このスレッドから外す (次の HUD が同じ環境を使っても困らない)
                 except Exception:
                     pass
                 gfx.close()
@@ -6830,7 +6838,7 @@ def _read_panel_side(side, is_left):
     for fname, table in raw_folders.items():
         fname = str(fname)
         if not isinstance(table, dict):
-            print("[Panel] Warning: フォルダ '{}' は {スロット: 項目} の形で書いてください。このフォルダは捨てます".format(fname))
+            print("[Panel] Warning: フォルダ '{}' は {{スロット: 項目}} の形で書いてください。このフォルダは捨てます".format(fname))
             continue
         rows = {}
         for slot, row in table.items():
@@ -6842,7 +6850,7 @@ def _read_panel_side(side, is_left):
                 print("[Panel] Warning: 下の階層の '1' は「戻る」の予約なので書けません (フォルダ '{}')。捨てます".format(fname))
                 continue
             if not isinstance(row, dict):
-                print("[Panel] Warning: フォルダ '{}' のスロット '{}' の項目は {} の形で書いてください。捨てます".format(fname, slot))
+                print("[Panel] Warning: フォルダ '{}' のスロット '{}' の項目は {{}} の形で書いてください。捨てます".format(fname, slot))
                 continue
             if not is_left and 'folder' in row:
                 print("[Panel] Warning: 右パネルの項目にフォルダは書けません (スロット '{}')。'folder' を捨てます".format(slot))
@@ -10007,17 +10015,28 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         HUD の段・文字・板の距離・描画の細かさが、プログラムを再起動せずに効く。操作・vJoy・パネルの状態は止めない。
         メインのループ (コマンド、コンフィグ、VC コンソール) から呼ぶ。描画のスレッドは close() で止まる。"""
         print("[HUD] HUD REBOOT: HUD を作り直します")
-        old, self.hud = self.hud, None
-        if old is not None:
-            try:
-                old.close()
-            except Exception as e:
-                print("[HUD] Warning: 前の HUD を閉じられません: {}: {}".format(type(e).__name__, e))
+        # 0.1.62: GL の環境 (glfw の見えないウィンドウ) は作り直さずに使い続ける。最後の release で glfw.terminate すると、
+        # SteamVR がこのプロセスで覚えている GL の受け渡し (テクスチャの共有) が古い環境を指したままになり、
+        # 新しい HUD の描画が GL エラー 1282 (glBindFramebuffer / glBindTexture) になった (本人 12-06 実機)。
+        # 作り直しの間だけ利用者を 1 つ足して、環境が片付けられないようにする。
+        pin = HudGLContext._shared
+        if pin is not None:
+            pin.users += 1
         try:
-            apply_startup_settings(self.inputs.settings if self.inputs is not None else {})
-        except Exception as e:
-            print("[Settings] Warning: 起動時の設定を入れられません: {}: {}".format(type(e).__name__, e))
-        hud = HudPlateOverlay(debug=False)
+            old, self.hud = self.hud, None
+            if old is not None:
+                try:
+                    old.close()
+                except Exception as e:
+                    print("[HUD] Warning: 前の HUD を閉じられません: {}: {}".format(type(e).__name__, e))
+            try:
+                apply_startup_settings(self.inputs.settings if self.inputs is not None else {})
+            except Exception as e:
+                print("[Settings] Warning: 起動時の設定を入れられません: {}: {}".format(type(e).__name__, e))
+            hud = HudPlateOverlay(debug=False)
+        finally:
+            if pin is not None:
+                pin.release()
         self.hud = hud if hud.initialized else None
         if self.hud is not None and not self.engine_on:
             self.hud.hide()               # 0.1.61: エンジンを止めている間は隠したまま
