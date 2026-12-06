@@ -5408,7 +5408,11 @@ class HudPlateOverlay(object):
           values  : {'名前': 値} 通知の段の 'text_fn' に渡す値 (例 'cruise_power')
         専用スレッドで描いているときは、値を預けるだけですぐ戻る (描くのはスレッド側)。
         """
-        if not self.initialized or not self._visible:
+        if not self.initialized:
+            return
+        if not self._visible:
+            if self._thread is None:
+                self._panel_flush()            # 0.1.62: 隠していてもパネルは動かす (スレッドで描くときはスレッド側)
             return
         args = (throttle_val, pitch_val, roll_val, yaw_val, bmark_pressed, cece27_toggle, pov_mode,
                 dict(signals) if signals else None, dict(buttons) if buttons else None,
@@ -5544,6 +5548,8 @@ class HudPlateOverlay(object):
             last = args
             if self._visible:
                 self._apply(args, force)
+            else:
+                self._panel_flush()            # 0.1.62: HUD を隠していても (エンジン停止) パネルの選びとスティックの点は描く (本人 12-06)
         try:
             self._gfx.detach()
         except Exception:
@@ -9185,7 +9191,7 @@ class ConfigMode(object):
             prof = js.inputs.profile_path if js.inputs is not None else None
             path = save_user_setting(key, v, prof, remove=reset) if prof else None
             if key == 'throttle.mode':
-                js.input_profile_load(os.path.basename(prof), keep_prev=True)   # 元の軸の割り当てを戻すため読み直す
+                js.input_profile_load(os.path.basename(prof), keep_prev=True, engine=False)   # 元の軸の割り当てを戻すため読み直す (エンジンはそのまま)
                 js.inputs.config_mode = True
             elif js.assist is not None:
                 js.assist.cfg[key] = v
@@ -9947,9 +9953,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         nxt = names[(names.index(cur) + 1) % len(names)] if cur in names else names[0]
         self.input_profile_load(nxt)
 
-    def input_profile_load(self, name, keep_prev=False):
+    def input_profile_load(self, name, keep_prev=False, engine=True):
         """(0.1.43) プロファイル name (profiles/ の中のファイル名) を読んで切り替える (N キーとコンフィグメニューが使う)。
-        前のプロファイルを「直前の 1 件」として覚える (PREV。keep_prev = True なら覚え直さない = 同じものの読み直し)。"""
+        前のプロファイルを「直前の 1 件」として覚える (PREV。keep_prev = True なら覚え直さない = 同じものの読み直し)。
+        (0.1.62) engine = True: 読んだプロファイルの engine.start_off に合わせて、エンジンを止める / かける (本人 12-06)。
+        設定を変えたための内部の読み直し (throttle.mode) は engine = False で、エンジンはそのまま。"""
         if self.inputs is None:
             return False
         prof = load_input_profile(name)
@@ -9971,6 +9979,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._make_drive_assist()          # 0.1.42: ブレーキとクルーズも新しい settings で作り直す (クルーズは切れる)
         self._apply_profile_hud_mode('プロファイルの切り替え')   # 0.1.55
         self._apply_profile_hud_position('プロファイルの切り替え')   # 0.1.56
+        if engine:
+            self.engine_set(not self.engine_setting('engine.start_off'), 'プロファイルの読み込み')   # 0.1.62
         return True
 
     def engine_setting(self, key):
@@ -10000,9 +10010,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if on:
             print("[Engine] ENGINE START ({})".format(why))
             if self.engine_setting('engine.reboot_on_start'):
-                self.hud_reboot()
+                self.hud_reboot()                 # 新しい HUD は最初の描画で起動の表示 (splash) を出す
             elif self.hud is not None:
                 self.hud.show()
+                if hasattr(self.hud, 'show_splash'):
+                    self.hud.show_splash()        # 0.1.62: かけるたびに起動の表示をもう一度 (本人 12-06)
         else:
             print("[Engine] ENGINE STOP ({}): ゲームへの出力を止める{}".format(
                 why, '' if not self.engine_setting('engine.off_pad') else '。ボタンと十字キーは出す'))
