@@ -8666,6 +8666,9 @@ CONFIG_FLICK_MIN = 0.80                    # [CONFIG] (0.1.45) 'flick': 倒し�
 CONFIG_FLICK_BACK = 0.75                   # [CONFIG] (0.1.53) 'flick': 倒しきった後、これ未満に戻したら実行 (0.1.52 までは PANEL_STICK_RELEASE 未満 = 中央まで)。'config.flick_back' (0.1.54)。
                                            #   戻しを小さくして、押し直すときに角度がずれて隣を選ぶのを防ぐ (#154/006)。実行したら、もう一度倒しきるまで実行しない
 CONFIG_FLICK_RETURN_SEC = 0.25             # [CONFIG] (0.1.45) 'flick': 倒しきった所から戻し (CONFIG_FLICK_BACK 未満) までをこの時間以内にしたら実行。'config.flick_return_sec' (0.1.55)
+CONFIG_FLICK_REARM_GAP = 0.15             # [CONFIG] (0.1.62) 'flick' で実行したあと、CONFIG_FLICK_BACK よりこれだけ内側まで戻すまでは、次の倒しきりを数えない
+CONFIG_FLICK_REPEAT_SEC = 0.35             # [CONFIG] (0.1.62) 'flick' の同じ手の実行の最短の間 [秒]。境目にスティックを保つと実行が続き、
+                                           #   保存と描き直しでパネルが固まった (#164、2026-12-06)。この 2 つで連続の実行を止める
 CONFIG_HOLD_EXEC_SEC = 1.5                 # [CONFIG] (0.1.61) 'hold_exec' の付いた項目 (POS RESET、右の DEFAULT など戻せない操作) は、
                                            #   倒したままこの秒数で実行する (素早く戻す・トリガーでは実行しない)。誤って実行しないため (ユーザー 2026-12-06)
 CONFIG_HOLD_AXES = True                    # [CONFIG] (0.1.43) コンフィグ中、操縦桿とスロットルの軸を入ったときの値のままにする (False = 動かせる)
@@ -8729,11 +8732,14 @@ class ConfigGesture(object):
 
 class ConfigPanelState(PanelState):
     """(0.1.43) コンフィグのパネル。8 項目固定 (01 の 3.2)。書いていない番号はエラーではなく、ただの空き (NONE)。"""
+    blank = False                       # 0.1.62: True = 背景だけ (右の補助で、左が値を持たない項目のとき。文字なし・選べない)
 
     def slot_count(self):
         return 8
 
     def slot_kind(self, slot):
+        if self.blank:
+            return 'hidden'
         if len(self.stack) > 1 and slot == PANEL_BACK_SLOT:
             return 'back'
         row = self.table().get(slot)
@@ -9017,6 +9023,7 @@ class ConfigMode(object):
         self._right_for = None        # 補助が何の項目のためか (スロットの道)
         self._undo = {}               # 項目を選んだときの値 (元に戻す用)
         self._tilt = {}               # 'left' / 'right' -> [スロット, 倒した時刻, 実行したか]
+        self._flick_rearm, self._flick_last = {}, {}   # 0.1.62 (#164): flick の連続の実行を止める
         self._trg = {'left': False, 'right': False}
         self.prev_profile = None      # 直前のプロファイルのファイル名 (PREV)
         self._message = ''
@@ -9084,7 +9091,9 @@ class ConfigMode(object):
         key = row.get('cfg') if row else None
         path = (tuple(self.left.stack), self.left.selected) if self.left else None
         if key is None:
-            self.right, self._right_for = None, None
+            # 0.1.62 (#164 のお願い 4): 右パネルを消さず、暗い背景だけ残す (位置がつかみやすい)
+            self.right, self._right_for = ConfigPanelState('config_right', {'root': '-', 'folders': {'-': {}}, 'latch': False}), None
+            self.right.blank = True
             return
         if path != self._right_for:
             self._undo[key] = self.get_value(key)
@@ -9231,6 +9240,7 @@ class ConfigMode(object):
     def reset_tilt(self):
         """(0.1.45) 出入りの操作の間は、倒しの記録を捨てる (戻した動きを「素早く戻した」と取り違えないように)。"""
         self._tilt = {}
+        self._flick_rearm, self._flick_last = {}, {}
 
     def _exec_slot(self, hand, ps, slot, held=False):
         """(0.1.45) スティックの操作でスロットを実行する。左 = フォルダ・戻る・項目 (トリガーと同じ)、右 = 値を変える。"""
@@ -9310,10 +9320,16 @@ class ConfigMode(object):
                     if hand == 'left':
                         self._sync_right()
                 continue
-            if full:
+            rearm = self._flick_rearm.get(hand)                 # 0.1.62 (#164): 実行のあと、十分戻すまで倒しきりを数えない
+            if rearm and mag < f_back - CONFIG_FLICK_REARM_GAP:
+                self._flick_rearm[hand] = rearm = False
+            if full and not rearm:
                 t[3] = now
             elif (mode == 'flick' and t[3] is not None and mag < f_back
-                    and now - t[3] <= f_sec):
+                    and now - t[3] <= f_sec
+                    and now - self._flick_last.get(hand, 0.0) >= CONFIG_FLICK_REPEAT_SEC):
+                self._flick_rearm[hand] = True
+                self._flick_last[hand] = now
                 moved = hand == 'left' and ps.slot_kind(slot) in ('folder', 'back')
                 self._exec_slot(hand, ps, slot)         # 0.1.53: 少し戻しただけで実行 (中央まで戻さなくてよい)
                 if moved:

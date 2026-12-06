@@ -143,7 +143,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.17'
+VC_GUI_VERSION = '0.1.18'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -2416,6 +2416,9 @@ class SettingsTab(wx.Panel):
         ph.Add(self.pos_up, 0, wx.RIGHT, 12)
         self.pos_reset = wx.Button(sc, label='リセット (0 に戻す)')
         ph.Add(self.pos_reset, 0, wx.RIGHT, 12)
+        self.pos_clear = wx.Button(sc, label='POS RESET')      # 0.1.18 (#164 のお願い 3): コクピットのコンフィグの POS RESET と同じ
+        self.pos_clear.SetToolTip('保存した HUD の位置 (中心・上下) を消して [CONFIG] の値に戻します。プロファイルの hud.position も消します (保存で確定)')
+        ph.Add(self.pos_clear, 0, wx.RIGHT, 12)
         self.hud_reboot = wx.Button(sc, label='HUD REBOOT')     # 0.1.17: HUD だけ作り直す ((HUD REBOOT) の設定を効かせる)
         self.hud_reboot.SetToolTip('コクピットの HUD だけを作り直します。名前に (HUD REBOOT) の付いた設定が効きます。操作は止まりません')
         ph.Add(self.hud_reboot, 0)
@@ -2424,6 +2427,7 @@ class SettingsTab(wx.Panel):
         self.pos_center.Bind(wx.EVT_CHOICE, lambda e: self.on_pos(False))
         self.pos_up.Bind(wx.EVT_SPINCTRLDOUBLE, lambda e: self.on_pos(False))
         self.pos_reset.Bind(wx.EVT_BUTTON, lambda e: self.on_pos(True))
+        self.pos_clear.Bind(wx.EVT_BUTTON, lambda e: self.on_pos_clear())
         self.hud_reboot.Bind(wx.EVT_BUTTON, lambda e: self.frame.send_cmd({'cmd': 'debug', 'name': 'hud_reboot'}))
         # 0.1.15: HUD の通知の段 (hud.indicators)
         v.Add(_bold(wx.StaticText(sc, label='■ HUD の通知の段 (hud.indicators)')), 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
@@ -2520,6 +2524,15 @@ class SettingsTab(wx.Panel):
                 self.pos_up.SetValue(0.0)
         finally:
             self.pos_loading = False
+
+    def on_pos_clear(self):
+        """0.1.18: POS RESET。プロファイルの hud.position を消し、コクピットへ None を送る (コクピットは users/ の保存も消して既定に戻す)。"""
+        settings = self.model.settings(create=False)
+        if settings is not None and 'hud.position' in settings:
+            settings.pop('hud.position')
+            self.frame.mark_dirty()
+        self._pos_fill()
+        self.frame.send_setting_live('hud.position', None, False)   # remove=False: users/ の値に戻さず、コクピットで reset_position
 
     def on_pos(self, reset):
         """0.1.16: HUD の上下を settings の hud.position に書き、コクピットへその場で送る。リセット = 今の中心の上下を 0 に。"""
