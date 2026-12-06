@@ -37,6 +37,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ 0.1.17 の足したもの (ユーザー 2026-12-06: 本当に再起動が要るか)
   - 起動時の設定は再起動しなくてよくなった。毎フレーム読む値 (操作・押し時間・残す秒数など) はその場で効く。
     HUD を作るときに使う値 (文字・段・板の距離・描画) は名前に (HUD REBOOT) を付け、「HUD REBOOT」のボタンで効かせる。
+  - EngineStart: パネルの命令 engine_start と、見出し「エンジン」(engine.start_off / reboot_on_start / off_pad)。
   - プロファイルのタブの「HUD の上下」の横に「HUD REBOOT」のボタン (コクピットの HUD だけを作り直す。操作は止めない)。
 
 ■ 0.1.15 の足したもの (_joystick.py v0.1.61 の形に合わせた)
@@ -173,7 +174,8 @@ _NO_DOUBLE = object()
 _NO_VALUE = object()              # 0.1.11: settings にキーが無い印             # 0.1.7: 項目に double が書かれていない印
 ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud', 'double']   # 0.1.6: double (VIEW のダブルクリック)
 TOP_KEY_ORDER = ['format', 'format_version', 'profile', 'settings', 'input', 'panels']
-PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view']   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
+PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view', 'engine_start']   # 0.1.17: 'engine_start' = ダブルトリガーでエンジンを かける / 止める
+#   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
 # 0.1.5: 命令 'key' に書けるキーの名前 (_joystick.py の KEY_SCANCODES と同じ。'sc:0x1E' の形も書ける)
 KEY_NAMES = ['ESC', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'MINUS', 'EQUALS', 'BACKSPACE', 'TAB',
              'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', 'LBRACKET', 'RBRACKET', 'ENTER', 'LCTRL',
@@ -597,6 +599,10 @@ SETTING_SPECS = [
     _spec('hud.log', 'HUD: デバッグログを出す (HUD REBOOT)', 'bool', True, 'HUD の左上のログ。'),
     _spec('hud.ind_sec', 'HUD: 通知の段を残す秒数', 'float', 2.0, '通知の段 (pulse) を、ボタンを離してから残す秒数の既定 (段ごとの秒数が優先)。', lo=0.0, hi=60.0, step=0.5),
     _spec('hud.bank_scale', 'HUD: バンク角の目盛り (HUD REBOOT)', 'bool', True, 'クロスヘアの下の弧の目盛り (SACC と同じ。指す印は出さない)。'),
+    # 0.1.17: EngineStart (パネルの項目 engine_start をダブルトリガー)
+    _spec('engine.start_off', 'エンジン: 止めた状態で起動', 'bool', False, 'true = 起動したらエンジンを止めた状態 (HUD なし、ゲームへの出力なし)。パネルの ENGINE START をダブルトリガーでかける。'),
+    _spec('engine.reboot_on_start', 'エンジン: かけたら HUD REBOOT', 'bool', False, 'true = エンジンをかけたとき HUD をパネルごと作り直す。false = 隠した HUD を出し直すだけ。'),
+    _spec('engine.off_pad', 'エンジン: 止めている間もボタンと十字キー', 'bool', False, 'true = エンジンを止めている間も、ボタンと十字キー (POV) をゲームへ出す (ゲームのメニュー用)。HUD は止まっているので十字の印は出ない。'),
     _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く (右の通知の段や左のインジゲータに少しかかる)。'),
     _spec('hud.bank_center', 'HUD: バンク角の真ん中の 3 本線 (HUD REBOOT)', 'bool', False, '真下に短い線を 3 本 (視界の邪魔になりうる)。'),
     _spec('hud.debug_crosshair', 'HUD: 基準の十字線', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
@@ -632,6 +638,7 @@ SETTING_GROUPS = [
     ('十字キーとパネル', ['dpad.', 'panel.', 'config.']),
     ('HUD', ['hud.']),
     ('デバッグ', ['debug.']),
+    ('エンジン (EngineStart)', ['engine.']),     # 0.1.17
     ('実験・デバッグ', ['exp.']),     # 0.1.16
 ]
 
