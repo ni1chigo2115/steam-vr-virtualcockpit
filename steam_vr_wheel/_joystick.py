@@ -9337,6 +9337,7 @@ class ConfigMode(object):
                         and now - t[3] <= f_sec):
                     self._exec_slot(hand, ps, t[0])     # 倒しきって素早く戻した
                 self._tilt[hand] = None
+                self._flick_rearm[hand] = False         # 0.1.62: 中央に戻した = 再装填済み (残すと次の 1 回目の倒しきりを数えず、2 回倒さないと実行されなかった)
                 if hand == 'right' and ps.selected is not None:
                     ps.selected = None                  # 補助は戻すと消える
                 continue
@@ -9354,6 +9355,7 @@ class ConfigMode(object):
                 continue
             if t is None or t[0] != slot:                  # 0.1.62: 0346d7f で消してしまった行を戻す (コンフィグに入ると落ちた)
                 self._tilt[hand] = [slot, now, False, now if full else None]
+                self._flick_rearm[hand] = False         # 0.1.62: 新しく倒した (別の項目へ動いた) ら、連続の止めは解く
                 if ps.selected != slot:
                     ps.select(slot)
                     if hand == 'left':
