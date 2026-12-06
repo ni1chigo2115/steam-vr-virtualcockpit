@@ -37,6 +37,8 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ 0.1.17 の足したもの (ユーザー 2026-12-06: 本当に再起動が要るか)
   - 起動時の設定は再起動しなくてよくなった。毎フレーム読む値 (操作・押し時間・残す秒数など) はその場で効く。
     HUD を作るときに使う値 (文字・段・板の距離・描画) は名前に (HUD REBOOT) を付け、「HUD REBOOT」のボタンで効かせる。
+  - 0.1.19: 0.1.18 で足した 2 つの数の設定 (config.hold_exec_sec / engine.double_sec) に刻み (step) が無く、
+    設定のタブを作るところで落ちて窓が出なかった (pythonw なのでエラーも見えない)。刻みを足し、起動で落ちたら media/vc_gui_crash.txt に書く。
   - EngineStart: パネルの命令 engine_start と、見出し「エンジン」(engine.start_off / reboot_on_start / off_pad / keep_window)。
   - プロファイルのタブの「HUD の上下」の横に「HUD REBOOT」のボタン (コクピットの HUD だけを作り直す。操作は止めない)。
 
@@ -143,7 +145,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.18'
+VC_GUI_VERSION = '0.1.19'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -544,7 +546,7 @@ SETTING_SPECS = [
           choices=['flick', 'hold']),
     _spec('config.flick_return_sec', 'コンフィグ: flick の戻しの時間 (秒)', 'float', 0.25,
           '倒しきってから、この秒数 (0.05〜1) 以内に戻すと実行する。', lo=0.05, hi=1.0, step=0.01),
-    _spec('config.hold_exec_sec', 'コンフィグ: 戻せない操作の長押し (秒)', 'float', 1.5, 'POS RESET と右の DEFAULT は、倒したままこの秒数で実行する (誤って実行しないため)。', lo=0.3, hi=5.0),
+    _spec('config.hold_exec_sec', 'コンフィグ: 戻せない操作の長押し (秒)', 'float', 1.5, 'POS RESET と右の DEFAULT は、倒したままこの秒数で実行する (誤って実行しないため)。', lo=0.3, hi=5.0, step=0.1),
     _spec('panel.select_shape', 'パネル: 選んだ扇形の辺', 'choice', 'straight',
           'straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。', choices=['straight', 'arc']),
     _spec('panel.select_mark', 'パネル: 選んだ項目の印', 'choice', 'both',
@@ -601,7 +603,7 @@ SETTING_SPECS = [
     _spec('hud.ind_sec', 'HUD: 通知の段を残す秒数', 'float', 2.0, '通知の段 (pulse) を、ボタンを離してから残す秒数の既定 (段ごとの秒数が優先)。', lo=0.0, hi=60.0, step=0.5),
     _spec('hud.bank_scale', 'HUD: バンク角の目盛り (HUD REBOOT)', 'bool', True, 'クロスヘアの下の弧の目盛り (SACC と同じ。指す印は出さない)。'),
     # 0.1.17: EngineStart (パネルの項目 engine_start をダブルトリガー)
-    _spec('engine.double_sec', 'エンジン: ダブルトリガーの間 (秒)', 'float', 0.6, 'ENGINE START の 2 回の実行をダブルとみなす間。', lo=0.2, hi=2.0),
+    _spec('engine.double_sec', 'エンジン: ダブルトリガーの間 (秒)', 'float', 0.6, 'ENGINE START の 2 回の実行をダブルとみなす間。', lo=0.2, hi=2.0, step=0.05),
     _spec('engine.start_off', 'エンジン: 止めた状態で起動', 'bool', False, 'true = 起動したらエンジンを止めた状態 (HUD なし、ゲームへの出力なし)。パネルの ENGINE START をダブルトリガーでかける。'),
     _spec('engine.reboot_on_start', 'エンジン: かけたら HUD REBOOT', 'bool', False, 'true = エンジンをかけたとき HUD をパネルごと作り直す。false = 隠した HUD を出し直すだけ。'),
     _spec('engine.off_pad', 'エンジン: 止めている間もボタンと十字キー', 'bool', False, 'true = エンジンを止めている間も、ボタンと十字キー (POV) をゲームへ出す (ゲームのメニュー用)。HUD は止まっているので十字の印は出ない。'),
@@ -1945,7 +1947,7 @@ class ParamRow(wx.Panel):
             return wx.CheckBox(self, label='true')
         if kind == 'int':
             return wx.SpinCtrl(self, min=int(spec['lo']), max=int(spec['hi']), initial=int(spec['default']), size=(120, -1))
-        c = wx.SpinCtrlDouble(self, min=spec['lo'], max=spec['hi'], initial=0.0, inc=spec['step'], size=(130, -1))
+        c = wx.SpinCtrlDouble(self, min=spec['lo'], max=spec['hi'], initial=0.0, inc=spec['step'] or 0.1, size=(130, -1))   # 0.1.19: step の無い設定で落ちて窓が出なかった
         c.SetDigits(3)
         return c
 
@@ -4740,7 +4742,29 @@ def parse_args(argv):
     return ns
 
 
+def _write_crash(path):
+    """0.1.19: 起動中に落ちたら、その内容をファイルに残す (pythonw.exe で開くと、エラーがどこにも出ないので)。"""
+    import traceback
+    try:
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(time.strftime('%Y-%m-%d %H:%M:%S') + ' VC コンソール ' + VC_GUI_VERSION + '\n')
+            f.write(traceback.format_exc())
+    except Exception:
+        pass
+
+
+CRASH_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_gui_crash.txt')   # 0.1.19: 起動で落ちたときの記録
+
+
 def run(argv=None):
+    try:
+        _run(argv)
+    except Exception:
+        _write_crash(CRASH_PATH)
+        raise
+
+
+def _run(argv=None):
     argv = sys.argv if argv is None else argv
     args = parse_args(argv)
     app = wx.App(False)
