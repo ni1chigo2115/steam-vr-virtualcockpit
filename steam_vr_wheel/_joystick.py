@@ -149,10 +149,16 @@ HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心
 }
 HUD_BANK_SCALE = True                      # [CONFIG] (0.1.61) クロスヘアの下にバンク角の目盛り (十字線を中心にした弧の上の短い線) を出す。
                                            #   ユーザー 2026-12-05: SACC の目盛り。機体の角度をつかみやすくする目安。指す印 (△) は動かせないので出さない
-HUD_BANK_TICKS_DEG = (10, 20, 30)          # [CONFIG] (0.1.61) 目盛りのバンク角 [度] (左右に同じ角度で出す)
+HUD_BANK_TICKS_DEG = (10, 20, 30)          # [CONFIG] (0.1.61) 目盛りのバンク角 [度] (左右に同じ角度で出す)。
+                                           #   2026-12-06: 45° を足すと右の通知の段 (FLARE と AUTO PILOT の間) と左のインジゲータにかかる。
+                                           #   広げるなら弧を下げる (HUD_PART_POS_DEG['bank']) が、覗く窓を小さくしている (hud.window_scale 0.7) と窓の外に出る
 HUD_BANK_LONG_DEG = (30,)                  # [CONFIG] (0.1.61) 長い線にする角度
 HUD_BANK_TICK_M = (0.008, 0.014)           # [CONFIG] (0.1.61) 線の長さ (短い, 長い) [m、0.55 m 先の実寸]
-HUD_BANK_LINE_PX = 3                       # [CONFIG] (0.1.61) 線の太さ [px]
+HUD_BANK_LINE_PX = 4                       # [CONFIG] (0.1.61) 線の太さ [px] (2026-12-06: 景色に埋もれるので 3 → 4)
+HUD_BANK_OUTLINE_PX = 2                    # [CONFIG] (0.1.61) 線の裏の暗い縁の太さ [px] (片側)。0 = 縁なし。明るい景色でも線が見えるように
+HUD_BANK_OUTLINE_ALPHA = 0.7               # [CONFIG] (0.1.61) 暗い縁の濃さ (0〜1)
+HUD_BANK_CENTER = False                    # [CONFIG] (0.1.61) 真ん中 (真下) に短い線を 3 本並べる。視界の邪魔になりうるので既定は出さない
+HUD_BANK_CENTER_DEG = (-4, 0, 4)           # [CONFIG] (0.1.61) 真ん中の線の角度 [度] (HUD_BANK_CENTER が True のとき)
 HUD_DEBUG_ROW_PLACE = [                    # [CONFIG] (0.1.61) 'table' でデバッグ用の段を積む場所 (id の頭, HUD_PART_POS_DEG のキー)。上から順に最初に合ったもの。
     ('dbg_trg', 'dbg_low'),                #   通知の列の下に積むと、通知の段 (HUD_IND_SLOTS) を足したぶん板からはみ出した (ユーザー 2026-12-05)ので、
     ('dbg_pnl', 'dbg_low'),                #   空いている十字線の上と下に分けて積む。段の真ん中を積み始めの水平角にそろえる
@@ -2198,12 +2204,16 @@ class HudLayout(object):
         lw = max(1, int(round(float(HUD_BANK_LINE_PX) * self.ss)))
         pad = int(long_l + lw * 2 + 4)
         segs = []
-        for a in HUD_BANK_TICKS_DEG:
-            L = long_l if a in HUD_BANK_LONG_DEG else short_l
-            for sgn in (-1, 1):
-                t = math.radians(float(a) * sgn)
-                ux, uy = math.sin(t), math.cos(t)              # 中心から真下を 0° として外向き (y は下 +)
-                segs.append(((R * ux, R * uy), ((R + L) * ux, (R + L) * uy)))
+        angs = [(float(a) * sgn, a in HUD_BANK_LONG_DEG) for a in HUD_BANK_TICKS_DEG for sgn in (-1, 1)]
+        if HUD_BANK_CENTER:                                    # 2026-12-06: 真ん中の 3 本 (既定は出さない)
+            angs += [(float(a), False) for a in HUD_BANK_CENTER_DEG]
+        for a, is_long in angs:
+            L = long_l if is_long else short_l
+            t = math.radians(a)
+            ux, uy = math.sin(t), math.cos(t)                  # 中心から真下を 0° として外向き (y は下 +)
+            segs.append(((R * ux, R * uy), ((R + L) * ux, (R + L) * uy)))
+        ol = max(0, int(round(float(HUD_BANK_OUTLINE_PX) * self.ss)))
+        pad += ol
         xs = [p[0] for sg in segs for p in sg]
         ys = [p[1] for sg in segs for p in sg]
         x0, y0 = min(xs) - pad, min(ys) - pad
@@ -2211,6 +2221,13 @@ class HudLayout(object):
         img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
         col = tuple(HUD_COLOR_GREEN)
+        if ol > 0:                                             # 2026-12-06: 先に暗い縁 (太い線) を引き、その上に緑の線
+            dark = (0, 0, 0, int(255 * max(0.0, min(1.0, float(HUD_BANK_OUTLINE_ALPHA)))))
+            for (ax, ay), (bx, by) in segs:
+                ex, ey = (bx - ax), (by - ay)
+                n = math.hypot(ex, ey) or 1.0
+                ex, ey = ex / n * ol, ey / n * ol            # 線の端も縁で包む
+                d.line([ax - ex - x0, ay - ey - y0, bx + ex - x0, by + ey - y0], fill=dark, width=lw + 2 * ol)
         for (ax, ay), (bx, by) in segs:
             d.line([ax - x0, ay - y0, bx - x0, by - y0], fill=col, width=lw)
         img = hud_glow(img)
@@ -6032,6 +6049,16 @@ THROTTLE_PIVOT_OFFSET = (0.0, -0.03, 0.0)   # (x, y, z) メートル。(0,0,0) =
 # 「握り(handgrip)の中心」を自動取得してオフセットに使う。None = 使わない。
 # 優先順位: 計測結果ファイル > レンダーモデル部品 > 上の THROTTLE_PIVOT_OFFSET
 THROTTLE_REF_COMPONENT = 'handgrip'
+def pivot_file_writable():
+    """(0.1.61 2026-12-06) throttle_pivot.json に書けるか。読み取り専用 (計測した値を固定したいとき) なら False で、計測を始めない。"""
+    try:
+        if os.path.exists(THROTTLE_PIVOT_FILE):
+            return os.access(THROTTLE_PIVOT_FILE, os.W_OK)
+        return os.access(os.path.dirname(THROTTLE_PIVOT_FILE), os.W_OK)
+    except Exception:
+        return True
+
+
 THROTTLE_PIVOT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'throttle_pivot.json')
 # コンソールで C キー → 3秒後(振動1回)から5秒間計測 → 完了(振動2回)で保存・適用
 PIVOT_CAL_DELAY_SEC = 3.0
@@ -8060,7 +8087,7 @@ CRUISE_ACTIONS = ('toggle', 'on', 'off', 'center')
 CRUISE_ADJUSTS = ('temporary', 'set', 'locked')
 # --- (0.1.61) 起動時の設定 ---------------------------------------------------------------------------
 # HUD を作る前に、起動するプロファイルの settings から [CONFIG] の変数を上書きする (ユーザー 2026-12-05: プログラムにしか無い
-# 変数を GUI からも変えたい)。HUD の段や大きさは起動時に作るので、変えたら次の起動から効く (VC コンソールにもそう書く)。
+# 変数を GUI からも変えたい)。2026-12-06: 再起動は要らない。STARTUP_LIVE_KEYS はその場で、ほかは HUD REBOOT (HUD だけ作り直す) で効く。
 # (settings の名前, 変数の名前, 種類 'bool' / 'float' / 'text', 下限, 上限)。'hud.board_dist_m' は HUD_PLATE_POS の z (奥行き)。
 # 'exp.' は実験・デバッグ用 (VC コンソールの「実験・デバッグ」の見出し)。
 STARTUP_SETTINGS = [
@@ -8098,6 +8125,36 @@ STARTUP_SETTINGS = [
     ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', None, None),
 ]
 HUD_TEXT_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # (0.1.61) HUD の文字 (Hornet) で安全に描ける字
+# (0.1.61 2026-12-06) その場で効く起動時の設定 (毎フレーム読む値)。ほかは HUD を作るときに使うので、HUD REBOOT
+# (コンフィグの POSITION ▸ HUD ▸ HUD REBOOT、VC コンソールのボタン、コマンド hud_reboot) で効く。プログラムの再起動は要らない。
+STARTUP_LIVE_KEYS = ('hud.mnvr_hold_sec', 'hud.brake_hold_sec', 'hud.ind_sec', 'hud.debug_crosshair', 'hud.fakefar_dist_m',
+                     'hud.far_window_clip', 'exp.cruise', 'exp.panel_press_sec', 'exp.config_gesture_sec',
+                     'exp.joy_legacy_scaling', 'exp.joy_align_to_grab_heading', 'exp.throttle_limiter',
+                     'exp.throttle_limit_ratio', 'exp.panel_hide_right_in_pov')
+_STARTUP_BASE = {}                         # 起動時の設定を入れる前の [CONFIG] の値 (設定を消したときに戻す。2 回目に掛け算しない)
+
+
+def apply_startup_live(key, value):
+    """(0.1.61 2026-12-06) STARTUP_LIVE_KEYS の 1 つを、その場で [CONFIG] の変数に入れる (ほかの変数には触らない)。
+    value が None なら [CONFIG] の値に戻す。入れた値の表示の文字を返す。使えない値なら None。"""
+    for k, name, kind, lo, hi in STARTUP_SETTINGS:
+        if k != key:
+            continue
+        g = globals()
+        if name not in _STARTUP_BASE:
+            _STARTUP_BASE[name] = g[name]
+        if value is None:
+            g[name] = _STARTUP_BASE[name]
+            return '既定'
+        if kind == 'bool' and isinstance(value, bool):
+            g[name] = value
+        elif kind == 'float' and isinstance(value, (int, float)) and not isinstance(value, bool):
+            g[name] = max(float(lo), min(float(hi), float(value)))
+        else:
+            print("[Settings] Warning: {} の値 {!r} は使えません ({})".format(key, value, kind))
+            return None
+        return config_value_text(key, g[name])
+    return None
 
 
 def apply_startup_settings(settings):
@@ -8105,6 +8162,10 @@ def apply_startup_settings(settings):
     文字や段に関わる変数が変わったら、通知の段 (HUD_NOTICE_ROWS) を作り直す。HUD を作る前に呼ぶ。"""
     global HUD_NOTICE_ROWS, HUD_PLATE_POS
     g = globals()
+    for n in set(r[1] for r in STARTUP_SETTINGS) | set(['HUD_BOARD_BASE_M', 'HUD_WINDOW_BASE_M']):
+        _STARTUP_BASE.setdefault(n, g[n])
+    for n, v0 in _STARTUP_BASE.items():          # 2026-12-06: 何度呼んでも同じ結果 (HUD REBOOT で呼び直す)
+        g[n] = v0
     done = []
     for key, name, kind, lo, hi in STARTUP_SETTINGS:
         if not isinstance(settings, dict) or key not in settings:
@@ -8126,15 +8187,15 @@ def apply_startup_settings(settings):
             print("[Settings] Warning: {} の値 {!r} は使えません ({})。[CONFIG] の値のままにします".format(key, settings[key], kind))
             continue
         if key == 'hud.board_dist_m':
-            k = float(v) / max(0.05, abs(float(HUD_PLATE_POS[2])))     # 板と覗く窓の実寸も同じ割合で (見える角度を保つ)
+            k = float(v) / max(0.05, abs(float(HUD_PLATE_POS[2])))     # 板と覗く窓の実寸も同じ割合で (見える角度を保つ。[CONFIG] の値から)
             HUD_PLATE_POS = (HUD_PLATE_POS[0], HUD_PLATE_POS[1], -float(v))
             g['HUD_BOARD_BASE_M'] = tuple(float(x) * k for x in HUD_BOARD_BASE_M)
             g['HUD_WINDOW_BASE_M'] = tuple(float(x) * k for x in HUD_WINDOW_BASE_M)
         else:
             g[name] = v
         done.append('{} = {}'.format(key, v))
+    HUD_NOTICE_ROWS = hud_build_notice_rows()
     if done:
-        HUD_NOTICE_ROWS = hud_build_notice_rows()
         print("[Settings] 起動時の設定: {}".format(', '.join(done)))
     return done
 
@@ -8815,13 +8876,12 @@ def config_menu_folders(profiles, has_prev):
             '8': {'label': 'PNL ASPECT', 'cfg': 'panel.aspect'},
         },
         'hudpos': {
-            '2': {'label': 'HUD UP', 'act': 'cmd', 'cmd': 'hud_center_up'},
-            '3': {'label': 'HUD DOWN', 'act': 'cmd', 'cmd': 'hud_center_down'},
-            '4': {'label': 'HUD CENTER', 'act': 'cmd', 'cmd': 'hud_center_toggle'},
+            # 2026-12-06: HUD UP / DOWN / CENTER は外した (上下は HUD HEIGHT、中心は 'eye' が前提。キーの , / . / Y には残る)
+            '2': {'label': 'HUD HEIGHT', 'cfg': 'hud.up_m'},                    # 0.1.61: 上下を右パネルで細かく (1 mm / 5 mm)
+            '3': {'label': 'HUD REBOOT', 'act': 'cmd', 'cmd': 'hud_reboot'},     # 0.1.61: HUD だけ作り直す (起動時の設定を効かせる)
             '5': {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset'},  # 0.1.47: 保存した HUD の位置を消す
             '6': {'label': 'WIN SIZE', 'cfg': 'hud.window_scale'},              # 0.1.60: 覗く窓の大きさ (全体)
             '7': {'label': 'WIN WIDTH', 'cfg': 'hud.window_width_scale'},       # 0.1.60: 覗く窓の横幅
-            '8': {'label': 'HUD HEIGHT', 'cfg': 'hud.up_m'},                    # 0.1.61: 上下を右パネルで細かく (1 mm / 5 mm)
         },
         'panelpos': {                                   # 0.1.52: パネルの置き場所と見た目
             '2': {'label': 'PNL TILT', 'cfg': 'panel.tilt_deg'},
@@ -9797,6 +9857,27 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._apply_profile_hud_position('プロファイルの切り替え')   # 0.1.56
         return True
 
+    def hud_reboot(self):
+        """(0.1.61 2026-12-06) HUD だけを作り直す。今のプロファイルの起動時の設定 (STARTUP_SETTINGS) を入れてから作るので、
+        HUD の段・文字・板の距離・描画の細かさが、プログラムを再起動せずに効く。操作・vJoy・パネルの状態は止めない。
+        メインのループ (コマンド、コンフィグ、VC コンソール) から呼ぶ。描画のスレッドは close() で止まる。"""
+        print("[HUD] HUD REBOOT: HUD を作り直します")
+        old, self.hud = self.hud, None
+        if old is not None:
+            try:
+                old.close()
+            except Exception as e:
+                print("[HUD] Warning: 前の HUD を閉じられません: {}: {}".format(type(e).__name__, e))
+        try:
+            apply_startup_settings(self.inputs.settings if self.inputs is not None else {})
+        except Exception as e:
+            print("[Settings] Warning: 起動時の設定を入れられません: {}: {}".format(type(e).__name__, e))
+        hud = HudPlateOverlay(debug=False)
+        self.hud = hud if hud.initialized else None
+        self._panel_sent = {}             # パネルの絵を新しい HUD に送り直す
+        self._user_applied = False        # HUD MODE と位置を次のフレームで入れ直す
+        print("[HUD] HUD REBOOT: {}".format("できました" if self.hud is not None else "HUD を作れませんでした (操作は続けられます)"))
+
     def _apply_profile_hud_position(self, why):
         """(0.1.56) HUD の位置をプロファイルごとに。プロファイルの 'hud.position' (users/ の保存を含む) → users/vc_user.json の
         'hud.position' (0.1.55 までの全体の保存) → [CONFIG] の値の順に使う。以後の保存は今のプロファイルへ。"""
@@ -9888,10 +9969,18 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             what = '{} {:+.3f} M'.format(str(self.hud.center).upper(), self.hud._center_adj[self.hud.center][1])
         elif key == 'hud.indicators':                    # 0.1.61: 自分で決める通知の段。次のフレームから効く
             what = '{} 個'.format(len(hud_indicator_defs(inp.settings)[0]))
-        elif any(r[0] == key for r in STARTUP_SETTINGS):   # 0.1.61: 起動時の設定は次の起動から
-            inp.settings[key] = value
-            print("[GUI] VC コンソールから: {} は次の起動から効きます (保存してください)".format(key))
-            return
+        elif any(r[0] == key for r in STARTUP_SETTINGS):   # 0.1.61: 起動時の設定
+            if value is None:
+                inp.settings.pop(key, None)
+            else:
+                inp.settings[key] = value
+            if key in STARTUP_LIVE_KEYS:                    # 2026-12-06: 毎フレーム読む値はその場で (この 1 つだけ入れる)
+                what = apply_startup_live(key, value)
+                if what is None:
+                    return
+            else:
+                print("[GUI] VC コンソールから: {} は HUD REBOOT で効きます".format(key))
+                return
         elif spec and key != 'throttle.mode' and self.assist is not None:
             k, cname, kind, lo, hi, choices = spec[0]
             src = {k: value} if value is not None else {}
@@ -10509,6 +10598,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         ('hud_center_toggle', "HUD の中心を 低い位置 (フラットのゲーム向け) ⇔ 目の真正面 (SACC と同じ) に切り替える"),
         ('hud_center_down', "HUD を少し下へ (HUD_CENTER_NUDGE_M。0.1.47 から users/vc_user.json に保存)"),
         ('hud_center_up', "HUD を少し上へ (同上)"),
+        ('hud_reboot', "(0.1.61) HUD だけを作り直す (起動時の設定を効かせる。操作は止めない)"),
         ('hud_position_reset', "(0.1.47) 保存した HUD の位置 (上下・中心・RECENTER の目) を消して [CONFIG] の値に戻す"),
     ]
 
@@ -10543,10 +10633,13 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         elif name == 'hud_predict_reset':
             hud_adjust_predict_extra(None)
         elif name == 'pivot_calibration':
-            if self._cal_phase is None:
+            if self._cal_phase is None and not pivot_file_writable():
+                print("[Throttle] throttle_pivot.json は読み取り専用です。ピボットの計測はしません")   # 2026-12-06 ユーザーの依頼
+            elif self._cal_phase is None:
                 self._cal_phase = 'wait'
                 self._cal_t = time.time()
-                print("[Throttle] 計測予約: {:.0f}秒後に開始します。左コントローラーを持ってください".format(PIVOT_CAL_DELAY_SEC))
+                print("[Throttle] ピボット計測: {:.0f} 秒後に開始".format(PIVOT_CAL_DELAY_SEC))
+                print("[Throttle] 左コントローラーを持って待つ")
             else:
                 self._cal_phase = None
                 self._pivot_cal = None
@@ -10579,6 +10672,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             hud_toggle_fixed_ref()
         elif name == 'hud_crosshair':
             hud_toggle_crosshair()
+        elif name == 'hud_reboot':
+            self.hud_reboot()
         elif name == 'hud_position_reset':
             if hud is not None and hasattr(hud, 'reset_position'):
                 hud.reset_position()
@@ -10725,7 +10820,9 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
 
     def start_throttle_pivot_calibration(self):
         self._pivot_cal = PivotCalibrator()
-        print("[Throttle] ピボット計測開始: 左手首を支点に、縦・横・ひねりを大きめに{:.0f}秒回してください (腕は動かさない)".format(PIVOT_CAL_RECORD_SEC) + "")
+        print("[Throttle] ピボット計測開始 ({:.0f} 秒)".format(PIVOT_CAL_RECORD_SEC))      # 2026-12-06: HUD のログで崩れないよう短い行に
+        print("[Throttle] 手首を支点に、縦・横・ひねりを大きく")
+        print("[Throttle] 腕は動かさない")
 
     def finish_throttle_pivot_calibration(self, apply=True):
         cal, self._pivot_cal = self._pivot_cal, None
@@ -10736,7 +10833,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if o is None:
             print("[Throttle] ピボット計測失敗: {}".format(msg))
             return None
-        print("[Throttle] ピボットオフセット = ({:.4f}, {:.4f}, {:.4f}) m  (固定するなら THROTTLE_PIVOT_OFFSET に記入)".format(*o))
+        print("[Throttle] ピボット計測完了: ({:.4f}, {:.4f}, {:.4f}) m".format(*o))
         if apply:
             self.throttle_pivot_offset = o
         return o

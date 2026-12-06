@@ -34,6 +34,11 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
   - プロファイルのタブに「HUD の上下」(hud.position の EYE / LOW の上下 [m]) とリセット。その場でコクピットへ送る。
   - パネルの項目の HUD の印は MNVR / BRAKE と大文字で出す (コクピットはどちらでも受ける)。
 
+■ 0.1.17 の足したもの (ユーザー 2026-12-06: 本当に再起動が要るか)
+  - 起動時の設定は再起動しなくてよくなった。毎フレーム読む値 (操作・押し時間・残す秒数など) はその場で効く。
+    HUD を作るときに使う値 (文字・段・板の距離・描画) は名前に (HUD REBOOT) を付け、「HUD REBOOT」のボタンで効かせる。
+  - プロファイルのタブの「HUD の上下」の横に「HUD REBOOT」のボタン (コクピットの HUD だけを作り直す。操作は止めない)。
+
 ■ 0.1.15 の足したもの (_joystick.py v0.1.61 の形に合わせた)
   - プロファイルのタブに「HUD の通知の段」(settings の hud.indicators): 右の列の CRUISE の下に出す項目 (GEAR / FLARE /
     AUTO PILOT など) を自分で並べる。名前・見張る vJoy のボタン・出し方 (pulse / toggle)・残す秒数。足す / 直す / 消す / 上へ / 下へ。
@@ -137,7 +142,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.16'
+VC_GUI_VERSION = '0.1.17'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -567,32 +572,32 @@ SETTING_SPECS = [
           'パネルのラベルの横に、割り当てたボタンのパッドの印を自動で出す位置。off = 出さない。', choices=GLYPH_SIDES),
     _spec('panel.glyph_map', 'パネル: ボタン番号と印の対応', 'glyphmap', GLYPH_MAP_DEFAULT,
           '{"vJoy のボタン番号": "印の名前"} の形。印の名前は ' + ' '.join(GLYPH_NAMES) + ' のどれか。書くと既定の表の代わりになる。'),
-    # 0.1.16: 起動時の設定 (_joystick.py の STARTUP_SETTINGS)。次の起動から効く
-    _spec('hud.board_dist_m', 'HUD: 板の距離 [m] (次の起動から)', 'float', 0.55,
+    # 0.1.16: 起動時の設定 (_joystick.py の STARTUP_SETTINGS)。0.1.17: (HUD REBOOT) の付いたものは HUD REBOOT で、ほかはその場で効く
+    _spec('hud.board_dist_m', 'HUD: 板の距離 [m] (HUD REBOOT)', 'float', 0.55,
           '目から板 (HUD の部品を並べる面) までの距離 (0.3〜2.0)。部品の角度と、板・覗く窓の見える大きさは保つ (部品の文字は遠いほど小さく見える。'
           'HUD: 部品の大きさで合わせる)。', lo=0.3, hi=2.0, step=0.01),
-    _spec('hud.mnvr_text', 'HUD: MNVR の表示名 (次の起動から)', 'text', 'MNVR',
+    _spec('hud.mnvr_text', 'HUD: MNVR の表示名 (HUD REBOOT)', 'text', 'MNVR',
           'MNVR の印の文字 (英大文字・数字・空白 / . - +)。ゲームに合わせて SNAP などに。'),
-    _spec('hud.brake_text', 'HUD: BRAKE の表示名 (次の起動から)', 'text', 'BRAKE', 'BRAKE の印の文字。'),
-    _spec('hud.mnvr_hold_sec', 'HUD: MNVR を残す秒数 (次の起動から)', 'float', 1.5, 'ボタンを離してから MNVR の印を残す秒数。', lo=0.0, hi=10.0, step=0.1),
-    _spec('hud.brake_hold_sec', 'HUD: BRAKE を残す秒数 (次の起動から)', 'float', 0.3, 'ブレーキが 0 に戻ってから BRAKE の印を残す秒数。', lo=0.0, hi=10.0, step=0.1),
-    _spec('hud.depth_distance_m', 'HUD: 遠さ [m] (次の起動から)', 'float', 20.0,
+    _spec('hud.brake_text', 'HUD: BRAKE の表示名 (HUD REBOOT)', 'text', 'BRAKE', 'BRAKE の印の文字。'),
+    _spec('hud.mnvr_hold_sec', 'HUD: MNVR を残す秒数', 'float', 1.5, 'ボタンを離してから MNVR の印を残す秒数。', lo=0.0, hi=10.0, step=0.1),
+    _spec('hud.brake_hold_sec', 'HUD: BRAKE を残す秒数', 'float', 0.3, 'ブレーキが 0 に戻ってから BRAKE の印を残す秒数。', lo=0.0, hi=10.0, step=0.1),
+    _spec('hud.depth_distance_m', 'HUD: 遠さ [m] (HUD REBOOT)', 'float', 20.0,
           'FAR / FAKEFAR で HUD を見せる遠さ (板の面から奥へ)。0 = 板に貼り付き。', lo=0.0, hi=200.0, step=1.0),
-    _spec('hud.fakefar_dist_m', 'HUD: FAKEFAR の置き場所 [m] (次の起動から)', 'float', 0.56,
+    _spec('hud.fakefar_dist_m', 'HUD: FAKEFAR の置き場所 [m]', 'float', 0.56,
           'FAKEFAR のオーバーレイを板から何 m 奥に置くか。ほかのオーバーレイに隠れない範囲で大きいほど揺れが減る。', lo=0.0, hi=5.0, step=0.01),
-    _spec('hud.far_window_clip', 'HUD: FAR で窓の形に切り抜く (次の起動から)', 'bool', True, 'true = SACC のようにガラスの形で切り抜く。'),
-    _spec('hud.part_angle_scale', 'HUD: 部品の密度 (次の起動から)', 'float', 0.7,
+    _spec('hud.far_window_clip', 'HUD: FAR で窓の形に切り抜く', 'bool', True, 'true = SACC のようにガラスの形で切り抜く。'),
+    _spec('hud.part_angle_scale', 'HUD: 部品の密度 (HUD REBOOT)', 'float', 0.7,
           '配置表の角度に掛ける倍率。小さいほど部品が十字線の方へ寄る (大きさは変えない)。', lo=0.3, hi=1.5, step=0.01),
-    _spec('hud.scale', 'HUD: 部品の大きさ (次の起動から)', 'float', 0.85, 'HUD の部品の大きさの倍率 (位置の角度は変えない)。', lo=0.4, hi=1.5, step=0.01),
-    _spec('hud.row_bg_alpha', 'HUD: 通知の段の背景の濃さ (次の起動から)', 'float', 0.35, '文字の下の黒い薄板の濃さ (0 = 無し)。', lo=0.0, hi=1.0, step=0.05),
-    _spec('hud.clock', 'HUD: 時計を出す (次の起動から)', 'bool', True, '左の時計の段。'),
-    _spec('hud.clock_tenths', 'HUD: 時計に 0.1 秒の桁 (次の起動から)', 'bool', True, '動画と見比べる用。false にすると描き直しが減る。'),
-    _spec('hud.version_show', 'HUD: 版の表記を出す (次の起動から)', 'bool', True, '右上の版の表記。'),
-    _spec('hud.splash_sec', 'HUD: 起動時の表示の秒数 (次の起動から)', 'float', 5.0, '起動時に真ん中に出すシステム名の秒数 (0 = 出さない)。', lo=0.0, hi=30.0, step=0.5),
-    _spec('hud.log', 'HUD: デバッグログを出す (次の起動から)', 'bool', True, 'HUD の左上のログ。'),
-    _spec('hud.ind_sec', 'HUD: 通知の段を残す秒数 (次の起動から)', 'float', 2.0, '通知の段 (pulse) を、ボタンを離してから残す秒数の既定 (段ごとの秒数が優先)。', lo=0.0, hi=60.0, step=0.5),
-    _spec('hud.bank_scale', 'HUD: バンク角の目盛り (次の起動から)', 'bool', True, 'クロスヘアの下の弧の目盛り (SACC と同じ。指す印は出さない)。'),
-    _spec('hud.debug_crosshair', 'HUD: 基準の十字線 (次の起動から)', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
+    _spec('hud.scale', 'HUD: 部品の大きさ (HUD REBOOT)', 'float', 0.85, 'HUD の部品の大きさの倍率 (位置の角度は変えない)。', lo=0.4, hi=1.5, step=0.01),
+    _spec('hud.row_bg_alpha', 'HUD: 通知の段の背景の濃さ (HUD REBOOT)', 'float', 0.35, '文字の下の黒い薄板の濃さ (0 = 無し)。', lo=0.0, hi=1.0, step=0.05),
+    _spec('hud.clock', 'HUD: 時計を出す (HUD REBOOT)', 'bool', True, '左の時計の段。'),
+    _spec('hud.clock_tenths', 'HUD: 時計に 0.1 秒の桁 (HUD REBOOT)', 'bool', True, '動画と見比べる用。false にすると描き直しが減る。'),
+    _spec('hud.version_show', 'HUD: 版の表記を出す (HUD REBOOT)', 'bool', True, '右上の版の表記。'),
+    _spec('hud.splash_sec', 'HUD: 起動時の表示の秒数 (HUD REBOOT)', 'float', 5.0, '起動時に真ん中に出すシステム名の秒数 (0 = 出さない)。', lo=0.0, hi=30.0, step=0.5),
+    _spec('hud.log', 'HUD: デバッグログを出す (HUD REBOOT)', 'bool', True, 'HUD の左上のログ。'),
+    _spec('hud.ind_sec', 'HUD: 通知の段を残す秒数', 'float', 2.0, '通知の段 (pulse) を、ボタンを離してから残す秒数の既定 (段ごとの秒数が優先)。', lo=0.0, hi=60.0, step=0.5),
+    _spec('hud.bank_scale', 'HUD: バンク角の目盛り (HUD REBOOT)', 'bool', True, 'クロスヘアの下の弧の目盛り (SACC と同じ。指す印は出さない)。'),
+    _spec('hud.debug_crosshair', 'HUD: 基準の十字線', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
     _spec('exp.cruise', 'クルーズを使う (CRUISE_MODE_ENABLED)', 'bool', True, 'false = パネルの CRUISE の項目を実行しても何もしない。'),
     _spec('exp.panel_press_sec', 'パネル: ボタンを押している時間 (PANEL_PRESS_SEC)', 'float', 0.10, 'パネルの項目でボタンを出すときの押す時間 [秒]。', lo=0.02, hi=1.0, step=0.01),
     _spec('exp.config_gesture_sec', 'コンフィグに入る長さ (CONFIG_GESTURE_SEC)', 'float', 1.5, '両スティックを上に保つ時間 [秒]。', lo=0.5, hi=5.0, step=0.1),
@@ -600,12 +605,12 @@ SETTING_SPECS = [
           'true = 角度 x sin(θ/2) の旧い計算に戻す (新旧の比較用。第三の入力の検討のために残す)。'),
     _spec('exp.joy_align_to_grab_heading', '操縦桿: つかんだ向きに軸をそろえる (JOY_ALIGN_TO_GRAB_HEADING)', 'bool', True,
           'true = つかんだ瞬間のコントローラーの向きに軸をそろえる (プレイエリアの向きに依存しない)。'),
-    _spec('exp.hud_opacity', 'HUD: 不透明度 (HUD_OPACITY)', 'float', 0.85, '線・文字・記号の不透明度 (0.8〜1.0 が目安)。', lo=0.1, hi=1.0, step=0.05),
-    _spec('exp.hud_softness', 'HUD: やわらかさ (HUD_SOFTNESS)', 'float', 0.15, '縮小したときのやわらかさ。0 = くっきり。', lo=0.0, hi=1.0, step=0.05),
-    _spec('exp.hud_render_scale', 'HUD: 内部の絵の細かさ (HUD_RENDER_SCALE)', 'float', 1.5,
+    _spec('exp.hud_opacity', 'HUD: 不透明度 (HUD_OPACITY) (HUD REBOOT)', 'float', 0.85, '線・文字・記号の不透明度 (0.8〜1.0 が目安)。', lo=0.1, hi=1.0, step=0.05),
+    _spec('exp.hud_softness', 'HUD: やわらかさ (HUD_SOFTNESS) (HUD REBOOT)', 'float', 0.15, '縮小したときのやわらかさ。0 = くっきり。', lo=0.0, hi=1.0, step=0.05),
+    _spec('exp.hud_render_scale', 'HUD: 内部の絵の細かさ (HUD_RENDER_SCALE) (HUD REBOOT)', 'float', 1.5,
           '1.0 = 以前と同じ、2.0 = 縦横 2 倍 (なめらかだが描き直しが重くなる)。', lo=0.5, hi=3.0, step=0.1),
-    _spec('exp.hud_glow_strength', 'HUD: にじむ光の濃さ (HUD_GLOW_STRENGTH)', 'float', 0.35, '文字と線のまわりの光。', lo=0.0, hi=1.0, step=0.05),
-    _spec('exp.hud_font_test', 'HUD: フォント確認の段 (HUD_FONT_TEST)', 'bool', True,
+    _spec('exp.hud_glow_strength', 'HUD: にじむ光の濃さ (HUD_GLOW_STRENGTH) (HUD REBOOT)', 'float', 0.35, '文字と線のまわりの光。', lo=0.0, hi=1.0, step=0.05),
+    _spec('exp.hud_font_test', 'HUD: フォント確認の段 (HUD_FONT_TEST) (HUD REBOOT)', 'bool', True,
           'デバッグの段にボタン記号の確認を足す (そろそろ要らない。false で段が減る)。'),
     _spec('exp.throttle_limiter', 'スロットル: リミッター (THROTTLE_ACCELERATOR_LIMITTER)', 'bool', True, 'スロットルを一度止める高さを使う。'),
     _spec('exp.throttle_limit_ratio', 'スロットル: リミッターの高さ (THROTTLE_ACCEL_LIMIT_RATIO)', 'float', 0.8, '止める高さの割合。', lo=0.1, hi=1.0, step=0.01),
@@ -625,7 +630,7 @@ SETTING_GROUPS = [
     ('十字キーとパネル', ['dpad.', 'panel.', 'config.']),
     ('HUD', ['hud.']),
     ('デバッグ', ['debug.']),
-    ('実験・デバッグ (次の起動から)', ['exp.']),     # 0.1.16
+    ('実験・デバッグ', ['exp.']),     # 0.1.16
 ]
 
 
@@ -2401,12 +2406,16 @@ class SettingsTab(wx.Panel):
         self.pos_up.SetDigits(3)
         ph.Add(self.pos_up, 0, wx.RIGHT, 12)
         self.pos_reset = wx.Button(sc, label='リセット (0 に戻す)')
-        ph.Add(self.pos_reset, 0)
+        ph.Add(self.pos_reset, 0, wx.RIGHT, 12)
+        self.hud_reboot = wx.Button(sc, label='HUD REBOOT')     # 0.1.17: HUD だけ作り直す ((HUD REBOOT) の設定を効かせる)
+        self.hud_reboot.SetToolTip('コクピットの HUD だけを作り直します。名前に (HUD REBOOT) の付いた設定が効きます。操作は止まりません')
+        ph.Add(self.hud_reboot, 0)
         v.Add(ph, 0, wx.LEFT | wx.BOTTOM, 8)
         self.pos_loading = False
         self.pos_center.Bind(wx.EVT_CHOICE, lambda e: self.on_pos(False))
         self.pos_up.Bind(wx.EVT_SPINCTRLDOUBLE, lambda e: self.on_pos(False))
         self.pos_reset.Bind(wx.EVT_BUTTON, lambda e: self.on_pos(True))
+        self.hud_reboot.Bind(wx.EVT_BUTTON, lambda e: self.frame.send_cmd({'cmd': 'debug', 'name': 'hud_reboot'}))
         # 0.1.15: HUD の通知の段 (hud.indicators)
         v.Add(_bold(wx.StaticText(sc, label='■ HUD の通知の段 (hud.indicators)')), 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
         v.Add(_gray(wx.StaticText(sc, label='右の列の CRUISE の下に、上から並べた順に出します (緑の枠つき。{} 個まで。デバッグの段はその下)。\n'
