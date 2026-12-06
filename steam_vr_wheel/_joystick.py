@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.61'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.62'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -6999,7 +6999,7 @@ PANEL_TILT_EXECS = ('centre', 'threshold')
 PANEL_ITEM_HOLD = True       # [CONFIG] (0.1.41) True = 実行した操作 (トリガーの半押し / スティックを倒したまま) を続けている間、項目のボタンを押したままにする。
                              #   False = 0.1.40 まで (PANEL_PRESS_SEC だけ押して離す)。項目ごとに "hold": true / false でも決められる
 PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view', 'engine_start')   # (0.1.34) パネルの項目に書ける命令 (0.1.42: 'brake' と 'cruise' は DriveAssist。0.1.43: 'config' = コンフィグモードへ。0.1.47: 'key' = キーボード、'view' = 頭の向きを RX / RY へ)
-# (0.1.61 2026-12-06) EngineStart。パネルの項目 "command": "engine_start" をダブルトリガー (ENGINE_DOUBLE_SEC 以内に 2 回実行) で
+# (0.1.62 2026-12-06) EngineStart。パネルの項目 "command": "engine_start" をダブルトリガー (ENGINE_DOUBLE_SEC 以内に 2 回実行) で
 # エンジンを かける / 止める。止めている間 (Joystick.engine_on = False):
 #   - HUD を隠す。パネルは ENGINE START の項目・それを含むフォルダ・CONFIG だけ見せる (ほかは空き、選べない)。
 #   - ゲームへの出力を止める: 操縦桿は中立、スロットルは 0 (自動で発艦しないように。かけたときも 0 から)、クルーズは切る。
@@ -7007,7 +7007,7 @@ PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view'
 #     (ゲームのメニューを操作するため)。
 #   - かけたとき: 'engine.reboot_on_start' = true なら HUD REBOOT (パネルも描き直す)、false なら HUD を出し直す。
 #   - 起動時: 'engine.start_off' = true なら止めた状態から始まる。
-ENGINE_DOUBLE_SEC = 0.6                    # [CONFIG] (0.1.61) ENGINE START の 2 回の実行をダブルとみなす間 [秒]
+ENGINE_DOUBLE_SEC = 0.6                    # [CONFIG] (0.1.62) ENGINE START の 2 回の実行をダブルとみなす間 [秒]
 ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの settings のキー → 既定
     'engine.start_off': False,
     'engine.reboot_on_start': False,
@@ -8669,7 +8669,7 @@ CONFIG_FLICK_RETURN_SEC = 0.25             # [CONFIG] (0.1.45) 'flick': 倒し�
 CONFIG_FLICK_REARM_GAP = 0.15             # [CONFIG] (0.1.62) 'flick' で実行したあと、CONFIG_FLICK_BACK よりこれだけ内側まで戻すまでは、次の倒しきりを数えない
 CONFIG_FLICK_REPEAT_SEC = 0.35             # [CONFIG] (0.1.62) 'flick' の同じ手の実行の最短の間 [秒]。境目にスティックを保つと実行が続き、
                                            #   保存と描き直しでパネルが固まった (#164、2026-12-06)。この 2 つで連続の実行を止める
-CONFIG_HOLD_EXEC_SEC = 1.5                 # [CONFIG] (0.1.61) 'hold_exec' の付いた項目 (POS RESET、右の DEFAULT など戻せない操作) は、
+CONFIG_HOLD_EXEC_SEC = 1.5                 # [CONFIG] (0.1.62) 'hold_exec' の付いた項目 (POS RESET、右の DEFAULT など戻せない操作) は、
                                            #   倒したままこの秒数で実行する (素早く戻す・トリガーでは実行しない)。誤って実行しないため (ユーザー 2026-12-06)
 CONFIG_HOLD_AXES = True                    # [CONFIG] (0.1.43) コンフィグ中、操縦桿とスロットルの軸を入ったときの値のままにする (False = 動かせる)
 RIGHT_PANEL_BLOCKED_BY_LEFT = True         # [CONFIG] (0.1.43) 左スティックを倒している間は右パネルを動かさない (01 の 3.4。出入りの操作と右パネルの 1 番がぶつからないように)
