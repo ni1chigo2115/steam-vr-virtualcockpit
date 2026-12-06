@@ -152,6 +152,9 @@ HUD_BANK_SCALE = True                      # [CONFIG] (0.1.61) クロスヘア�
 HUD_BANK_TICKS_DEG = (10, 20, 30)          # [CONFIG] (0.1.61) 目盛りのバンク角 [度] (左右に同じ角度で出す)。
                                            #   2026-12-06: 45° を足すと右の通知の段 (FLARE と AUTO PILOT の間) と左のインジゲータにかかる。
                                            #   広げるなら弧を下げる (HUD_PART_POS_DEG['bank']) が、覗く窓を小さくしている (hud.window_scale 0.7) と窓の外に出る
+HUD_BANK_WIDE = False                      # [CONFIG] (0.1.61) True = HUD_BANK_WIDE_DEG も足して広く (SACC のように、右の通知の段や左のインジゲータにかかってもよい)。
+                                           #   ユーザー 2026-12-06: 設定で切り替え。プロファイルの 'hud.bank_wide' (HUD REBOOT で効く)
+HUD_BANK_WIDE_DEG = (45,)                  # [CONFIG] (0.1.61) 広くするときに足す角度 [度]
 HUD_BANK_LONG_DEG = (30,)                  # [CONFIG] (0.1.61) 長い線にする角度
 HUD_BANK_TICK_M = (0.008, 0.014)           # [CONFIG] (0.1.61) 線の長さ (短い, 長い) [m、0.55 m 先の実寸]
 HUD_BANK_LINE_PX = 4                       # [CONFIG] (0.1.61) 線の太さ [px] (2026-12-06: 景色に埋もれるので 3 → 4)
@@ -2204,7 +2207,8 @@ class HudLayout(object):
         lw = max(1, int(round(float(HUD_BANK_LINE_PX) * self.ss)))
         pad = int(long_l + lw * 2 + 4)
         segs = []
-        angs = [(float(a) * sgn, a in HUD_BANK_LONG_DEG) for a in HUD_BANK_TICKS_DEG for sgn in (-1, 1)]
+        ticks = tuple(HUD_BANK_TICKS_DEG) + (tuple(HUD_BANK_WIDE_DEG) if HUD_BANK_WIDE else ())   # 2026-12-06: 広くするかは設定で
+        angs = [(float(a) * sgn, a in HUD_BANK_LONG_DEG) for a in ticks for sgn in (-1, 1)]
         if HUD_BANK_CENTER:                                    # 2026-12-06: 真ん中の 3 本 (既定は出さない)
             angs += [(float(a), False) for a in HUD_BANK_CENTER_DEG]
         for a, is_long in angs:
@@ -8109,6 +8113,8 @@ STARTUP_SETTINGS = [
     ('hud.log', 'HUD_LOG_ENABLED', 'bool', None, None),
     ('hud.ind_sec', 'HUD_IND_SEC', 'float', 0.0, 60.0),                 # 通知の段 (pulse) を残す秒数の既定 (項目の sec が優先)
     ('hud.bank_scale', 'HUD_BANK_SCALE', 'bool', None, None),            # クロスヘアの下のバンク角の目盛り
+    ('hud.bank_wide', 'HUD_BANK_WIDE', 'bool', None, None),              # 目盛りを 45° まで広げる (ほかの部品にかかってもよい)
+    ('hud.bank_center', 'HUD_BANK_CENTER', 'bool', None, None),          # 真ん中 (真下) の 3 本線
     ('hud.debug_crosshair', 'HUD_DEBUG_CROSSHAIR', 'bool', None, None),  # 基準の目の真正面の十字線 (U キーでも切り替え)
     ('exp.cruise', 'CRUISE_MODE_ENABLED', 'bool', None, None),
     ('exp.panel_press_sec', 'PANEL_PRESS_SEC', 'float', 0.02, 1.0),
