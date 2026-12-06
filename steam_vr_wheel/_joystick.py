@@ -4477,8 +4477,11 @@ class HudPlateOverlay(object):
             self._src_dirty = False
         gfx.begin_output(self._fbo, W, H, self.out_w, self.out_h, self._n_eyes())
         e = float(HUD_DEBUG_EDGE_PX) * self.ss
+        off = getattr(self, '_content_off', False)   # 0.1.62: エンジン停止中は中身を描かない (窓のふちだけ)
         for i, mp in enumerate(maps):
             gfx.set_eye(i)
+            if off:
+                mp = None if (mp is None or mp[0] != 'far') else ('far', 0, 0, 0, 0, 0, 0, 0, 0)
             if mp is not None and mp[0] == 'far':
                 # 'far': 写し方 (qx0..qy1) で描き、板(窓)から見える範囲 (x0..y1, 出力の px) の外は描かない
                 _, x0, y0, x1, y1, qx0, qy0, qx1, qy1 = mp
@@ -5857,11 +5860,28 @@ class HudPlateOverlay(object):
 
     def show(self):
         if self.initialized:
+            self._content_off = False
             self._visible = True
+            self._redraw_now()
             self._show_for_mode()
 
-    def hide(self):
+    def _redraw_now(self):
+        """(0.1.62) 次の描画で出力を必ず描き直す (中身を消す / 戻すとき)。"""
+        self._map_key = None
+        with self._lock:
+            self._pending_force = True
+
+    def hide(self, keep_window=False):
+        """HUD を隠す。(0.1.62) keep_window = True: オーバーレイは出したまま、中身 (文字・ゲージ・十字線) を描かず、
+        覗く窓のふちの縦線 ('plate'/'fakefar' は出力に描く線、'far' は板の位置の縦線のオーバーレイ) だけ残す (エンジン停止)。"""
         if self.initialized:
+            if keep_window:
+                self._content_off = True
+                self._visible = True
+                self._redraw_now()
+                self._show_for_mode()
+                return
+            self._content_off = False
             self._visible = False
             for h in (self._h_frame, self._h_edge, self._h_far):
                 if h is not None:
@@ -7020,12 +7040,14 @@ PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view'
 #     割り当ての命令はパネルの実行 (panel_execute) だけ通す。'engine.off_pad' = true なら、ボタンと十字キー (POV) もゲームへ出す
 #     (ゲームのメニューを操作するため)。
 #   - かけたとき: 'engine.reboot_on_start' = true なら HUD REBOOT (パネルも描き直す)、false なら HUD を出し直す。
-#   - 起動時: 'engine.start_off' = true なら止めた状態から始まる。
+#   - 起動時: 'engine.start_off' = true なら止めた状態から始まる。プロファイルを読み込んだときも、その値に合わせる (0.1.62)。
+#   - 'engine.keep_window' = true (既定) なら、HUD の中身だけ消して、覗く窓のふち (HUD_DEBUG_EDGE_PX の縦線) は残す。
 ENGINE_DOUBLE_SEC = 0.6                    # [CONFIG] (0.1.62) ENGINE START の 2 回の実行をダブルとみなす間 [秒]
 ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの settings のキー → 既定
     'engine.start_off': False,
     'engine.reboot_on_start': False,
     'engine.off_pad': False,
+    'engine.keep_window': True,            # (0.1.62) 止めている間も覗く窓のふち (縦線) は出す。窓は物理的にある物なので (本人 12-06)
 }
 PANEL_ITEM_HUD_MARKS = ('mnvr', 'brake')  # (0.1.42) 項目の "hud" に書ける印 (そのボタンを押している間 'sig:<印>' が入る)
 
@@ -10020,7 +10042,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 why, '' if not self.engine_setting('engine.off_pad') else '。ボタンと十字キーは出す'))
             self._update_joystick_normal(0.5, 0.5, 0.5)   # 操縦桿は中立
             if self.hud is not None:
-                self.hud.hide()
+                self.hud.hide(keep_window=self.engine_setting('engine.keep_window'))
 
     def hud_reboot(self):
         """(0.1.61 2026-12-06) HUD だけを作り直す。今のプロファイルの起動時の設定 (STARTUP_SETTINGS) を入れてから作るので、
@@ -10051,7 +10073,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 pin.release()
         self.hud = hud if hud.initialized else None
         if self.hud is not None and not self.engine_on:
-            self.hud.hide()               # 0.1.61: エンジンを止めている間は隠したまま
+            self.hud.hide(keep_window=self.engine_setting('engine.keep_window'))   # 0.1.61: エンジンを止めている間は隠したまま
         self._panel_sent = {}             # パネルの絵を新しい HUD に送り直す
         self._user_applied = False        # HUD MODE と位置を次のフレームで入れ直す
         print("[HUD] HUD REBOOT: {}".format("できました" if self.hud is not None else "HUD を作れませんでした (操作は続けられます)"))
