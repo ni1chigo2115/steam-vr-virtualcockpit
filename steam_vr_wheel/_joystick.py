@@ -9314,6 +9314,7 @@ class ConfigMode(object):
                     t[2] = True
                     self._exec_slot(hand, ps, slot, held=True)
                 continue
+            if t is None or t[0] != slot:                  # 0.1.62: 0346d7f で消してしまった行を戻す (コンフィグに入ると落ちた)
                 self._tilt[hand] = [slot, now, False, now if full else None]
                 if ps.selected != slot:
                     ps.select(slot)
