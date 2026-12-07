@@ -2158,19 +2158,19 @@ class LogTab(wx.Panel):
             self._set_log_colour(LOG_FG)
         except Exception:
             pass
-        self.hint = _gray(wx.StaticText(self, label='ジョイスティックを起動するとここにログが出ます'))
+        self.hint = _gray(wx.StaticText(self, label=T('gui.log.empty')))
         self.filter_box = wx.TextCtrl(self, size=(200, -1))
-        self.btn_pause = wx.ToggleButton(self, label='一時停止')
-        self.btn_clear = wx.Button(self, label='消す')
-        self.btn_open = wx.Button(self, label='フォルダを開く')
+        self.btn_pause = wx.ToggleButton(self, label=T('gui.log.pause'))
+        self.btn_clear = wx.Button(self, label=T('gui.log.clear'))
+        self.btn_open = wx.Button(self, label=T('gui.log.open_folder'))
 
         bar = wx.BoxSizer(wx.HORIZONTAL)
-        bar.Add(wx.StaticText(self, label='絞り込み:'), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        bar.Add(wx.StaticText(self, label=T('gui.log.filter')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
         bar.Add(self.filter_box, 0, wx.RIGHT, 12)
         bar.Add(self.btn_pause, 0, wx.RIGHT, 6)
         bar.Add(self.btn_clear, 0, wx.RIGHT, 6)
         bar.Add(self.btn_open, 0, wx.RIGHT, 12)
-        bar.Add(_gray(wx.StaticText(self, label='例: [Panel]  (表示だけ消します。ファイルは消えません)')), 0, wx.ALIGN_CENTER_VERTICAL)
+        bar.Add(_gray(wx.StaticText(self, label=T('gui.log.filter.hint'))), 0, wx.ALIGN_CENTER_VERTICAL)
         v = wx.BoxSizer(wx.VERTICAL)
         v.Add(bar, 0, wx.ALL, 8)
         v.Add(self.hint, 0, wx.LEFT | wx.BOTTOM, 10)
@@ -2244,7 +2244,7 @@ class LogTab(wx.Panel):
         try:
             exists, reset, new_lines = self.tail.poll()
         except Exception as e:
-            self.frame.set_status('ログを読めません: {}'.format(e))
+            self.frame.set_status(T('gui.log.read_failed').format(e))
             return
         if exists != self.exists:
             self.exists = exists
@@ -2254,7 +2254,7 @@ class LogTab(wx.Panel):
             self.lines = []
             if not self.paused:
                 self.refresh_view()
-            self.frame.set_status('ログが空になりました (ジョイスティックの起動)。先頭から読み直します')
+            self.frame.set_status(T('gui.log.emptied'))
         if not new_lines:
             return
         self.lines.extend(new_lines)
@@ -2277,15 +2277,15 @@ class LogTab(wx.Panel):
 
     def on_pause(self, event):
         self.paused = self.btn_pause.GetValue()
-        self.btn_pause.SetLabel('再開' if self.paused else '一時停止')
+        self.btn_pause.SetLabel(T('gui.log.resume') if self.paused else T('gui.log.pause'))
         if not self.paused:
             self.refresh_view()
-        self.frame.set_status('ログの表示を止めています (裏では読み続けます)' if self.paused else 'ログの表示を再開しました')
+        self.frame.set_status(T('gui.log.paused') if self.paused else T('gui.log.resumed'))
 
     def on_clear(self, event):
         self.lines = []
         self.txt.SetValue('')
-        self.frame.set_status('表示を消しました (ファイルは消えていません)')
+        self.frame.set_status(T('gui.log.cleared'))
 
     def on_open(self, event):
         folder = os.path.dirname(self.log_path)
@@ -2293,9 +2293,9 @@ class LogTab(wx.Panel):
             if sys.platform == 'win32':
                 os.startfile(folder)
             else:
-                self.frame.set_status('フォルダを開けるのは Windows だけです: {}'.format(folder))
+                self.frame.set_status(T('gui.log.folder_windows_only').format(folder))
         except Exception as e:
-            self.frame.set_status('フォルダを開けません: {}'.format(e))
+            self.frame.set_status(T('gui.log.folder_failed').format(e))
 
 
 # ------------------------------------------------------------------------------
@@ -2351,7 +2351,7 @@ class ConfigTab(wx.Panel):
         self.lang_choice.Bind(wx.EVT_CHOICE, self.on_language)
         lrow.Add(self.lang_choice, 0)
         v.Add(lrow, 0, wx.ALL, 8)
-        box = wx.StaticBox(self, label='古い設定 (media/config.json、変えるとすぐ保存)')
+        box = wx.StaticBox(self, label=T('gui.config.head'))
         bs = wx.StaticBoxSizer(box, wx.VERTICAL)
         for key, kind, en, jp in CONFIG_ITEMS:
             if kind == 'bool':
@@ -2368,7 +2368,7 @@ class ConfigTab(wx.Panel):
                 bs.Add(row, 0, wx.ALL, 3)
             self.ctrls[key] = c
         v.Add(bs, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
-        self.btn_reload = wx.Button(self, label='設定を読み直す')
+        self.btn_reload = wx.Button(self, label=T('gui.config.reload'))
         self.btn_reload.Bind(wx.EVT_BUTTON, lambda e: self.read_config(ask=False))
         v.Add(self.btn_reload, 0, wx.ALL, 8)
         self.SetSizer(v)
@@ -2384,30 +2384,30 @@ class ConfigTab(wx.Panel):
             try:
                 from steam_vr_wheel import PadConfig, ConfigException
             except Exception as e:
-                self.msg.SetLabel('steam_vr_wheel を読み込めません: {}'.format(e))
+                self.msg.SetLabel(T('gui.config.import_failed').format(e))
                 self._set_enabled(False)
                 return
             try:
                 self.config = PadConfig()
             except ConfigException as e:
                 if not ask:
-                    self.msg.SetLabel('設定ファイルのエラー: {}'.format(e))
+                    self.msg.SetLabel(T('gui.config.file_error').format(e))
                     self._set_enabled(False)
                     return
-                msg = '設定ファイルのエラー: {}\n既定値で作り直しますか?'.format(e)
+                msg = T('gui.config.file_error.rebuild').format(e)
                 if wx.MessageBox(msg, 'Config Error', wx.YES_NO | wx.ICON_QUESTION) == wx.YES:
                     try:
                         self.config = PadConfig(load_defaults=True)
                     except Exception as e2:
-                        self.msg.SetLabel('既定値で作り直せません: {}'.format(e2))
+                        self.msg.SetLabel(T('gui.config.rebuild_failed').format(e2))
                         self._set_enabled(False)
                         return
                 else:
-                    self.msg.SetLabel('設定ファイルを読めないので、この画面は使えません')
+                    self.msg.SetLabel(T('gui.config.unusable'))
                     self._set_enabled(False)
                     return
             except Exception as e:
-                self.msg.SetLabel('設定を読めません: {}'.format(e))
+                self.msg.SetLabel(T('gui.config.read_failed').format(e))
                 self._set_enabled(False)
                 return
         self.msg.SetLabel('')
@@ -2418,7 +2418,7 @@ class ConfigTab(wx.Panel):
                 try:
                     c.SetValue(getattr(self.config, key))
                 except Exception as e:
-                    self.frame.set_status('設定 {} を読めません: {}'.format(key, e))
+                    self.frame.set_status(T('gui.config.key_read_failed').format(key, e))
         finally:
             self.loading = False
 
@@ -2427,9 +2427,9 @@ class ConfigTab(wx.Panel):
             return
         try:
             setattr(self.config, key, self.ctrls[key].GetValue())
-            self.frame.set_status('設定を保存しました: {}'.format(key))
+            self.frame.set_status(T('gui.config.saved').format(key))
         except Exception as e:
-            self.frame.set_status('設定を保存できません: {}: {}'.format(key, e))
+            self.frame.set_status(T('gui.config.save_failed').format(key, e))
 
 
 # ------------------------------------------------------------------------------
@@ -3027,10 +3027,10 @@ class CockpitTab(wx.Panel):
 
         self.info = _bold(wx.StaticText(self, label=''))
         self.ch = wx.Choice(self, size=(260, -1))
-        self.btn_switch = wx.Button(self, label='切り替え')
-        self.btn_reload = wx.Button(self, label='読み直し')
-        self.btn_show = wx.Button(self, label='コンソールを出す')
-        self.btn_hide = wx.Button(self, label='コンソールを隠す')
+        self.btn_switch = wx.Button(self, label=T('gui.cockpit.switch'))
+        self.btn_reload = wx.Button(self, label=T('gui.cockpit.reload'))
+        self.btn_show = wx.Button(self, label=T('gui.cockpit.console_show'))
+        self.btn_hide = wx.Button(self, label=T('gui.cockpit.console_hide'))
         self.dbg_btns = []
         for name, text in DEBUG_COMMANDS:
             b = wx.Button(self, label=text)
@@ -3040,20 +3040,20 @@ class CockpitTab(wx.Panel):
 
         v = wx.BoxSizer(wx.VERTICAL)
         v.Add(self.info, 0, wx.ALL, 10)
-        v.Add(_bold(wx.StaticText(self, label='動かしているプロファイル')), 0, wx.LEFT | wx.TOP, 10)
+        v.Add(_bold(wx.StaticText(self, label=T('gui.cockpit.running_profile'))), 0, wx.LEFT | wx.TOP, 10)
         row = wx.BoxSizer(wx.HORIZONTAL)
         row.Add(self.ch, 0, wx.RIGHT, 6)
         row.Add(self.btn_switch, 0, wx.RIGHT, 6)
         row.Add(self.btn_reload, 0)
         v.Add(row, 0, wx.ALL, 10)
-        v.Add(_gray(wx.StaticText(self, label='切り替え = 選んだプロファイルを読み込ませる。読み直し = 今のプロファイルをファイルから読み直させる。')), 0, wx.LEFT, 10)
-        v.Add(_bold(wx.StaticText(self, label='黒いコンソール窓')), 0, wx.LEFT | wx.TOP, 18)
+        v.Add(_gray(wx.StaticText(self, label=T('gui.cockpit.switch.help'))), 0, wx.LEFT, 10)
+        v.Add(_bold(wx.StaticText(self, label=T('gui.cockpit.console'))), 0, wx.LEFT | wx.TOP, 18)
         row2 = wx.BoxSizer(wx.HORIZONTAL)
         row2.Add(self.btn_show, 0, wx.RIGHT, 6)
         row2.Add(self.btn_hide, 0)
         v.Add(row2, 0, wx.ALL, 10)
-        v.Add(_gray(wx.StaticText(self, label='この窓が開いている間、本体は黒いコンソール窓を隠します。')), 0, wx.LEFT, 10)
-        v.Add(_bold(wx.StaticText(self, label='デバッグ (結果は ログ のタブに出ます)')), 0, wx.LEFT | wx.TOP, 18)
+        v.Add(_gray(wx.StaticText(self, label=T('gui.cockpit.console.help'))), 0, wx.LEFT, 10)
+        v.Add(_bold(wx.StaticText(self, label=T('gui.cockpit.debug'))), 0, wx.LEFT | wx.TOP, 18)
         row3 = wx.BoxSizer(wx.HORIZONTAL)
         for b in self.dbg_btns:
             row3.Add(b, 0, wx.RIGHT, 6)
@@ -3077,7 +3077,7 @@ class CockpitTab(wx.Panel):
             except Exception:
                 pass
         if not running:
-            self.info.SetLabel('コクピットは止まっています (ボタンは使えません)')
+            self.info.SetLabel(T('gui.cockpit.stopped'))
             return
         self.info.SetLabel(cockpit_summary(st))
         profiles = st.get('profiles')
@@ -3096,7 +3096,7 @@ class CockpitTab(wx.Panel):
     def on_switch(self, event):
         i = self.ch.GetSelection()
         if i == wx.NOT_FOUND:
-            self.frame.set_status('切り替えるプロファイルを選んでください')
+            self.frame.set_status(T('gui.cockpit.pick_profile'))
             return
         self.frame.send_cmd({'cmd': 'profile_load', 'file': self.ch.GetString(i)})
 
@@ -3121,12 +3121,12 @@ class CloseChoiceDialog(wx.Dialog):
     """閉じるときの 3 択。choice = 'quit' / 'close' / 'cancel'。"""
 
     def __init__(self, parent):
-        wx.Dialog.__init__(self, parent, title='閉じる')
+        wx.Dialog.__init__(self, parent, title=T('gui.close.title'))
         self.choice = 'cancel'
         v = wx.BoxSizer(wx.VERTICAL)
-        v.Add(wx.StaticText(self, label='コクピットが動いています。どうしますか?'), 0, wx.ALL, 14)
+        v.Add(wx.StaticText(self, label=T('gui.close.question')), 0, wx.ALL, 14)
         h = wx.BoxSizer(wx.HORIZONTAL)
-        for key, text in (('quit', 'コクピットも終了する'), ('close', 'この窓だけ閉じる'), ('cancel', 'キャンセル')):
+        for key, text in (('quit', T('gui.close.quit')), ('close', T('gui.close.window_only')), ('cancel', T('gui.cancel'))):
             b = wx.Button(self, label=text)
             b.choice_key = key
             b.Bind(wx.EVT_BUTTON, self.on_btn)
@@ -3134,7 +3134,7 @@ class CloseChoiceDialog(wx.Dialog):
             if key == 'cancel':
                 b.SetDefault()
         v.Add(h, 0, wx.ALL, 14)
-        v.Add(_gray(wx.StaticText(self, label='「この窓だけ閉じる」を選ぶと、本体は黒いコンソール窓をまた出します。')), 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 14)
+        v.Add(_gray(wx.StaticText(self, label=T('gui.close.help'))), 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 14)
         self.SetSizerAndFit(v)
         self.CentreOnParent()
 
@@ -4616,12 +4616,12 @@ class MainFrame(wx.Frame):
         # プロファイルの選び (0.1.5: どのタブでも出す。選ぶと VR 内のプロファイルも切り替える (SWITCH_COCKPIT_ON_CHOOSE))
         self.bar = wx.Panel(root)
         bh = wx.BoxSizer(wx.HORIZONTAL)
-        bh.Add(wx.StaticText(self.bar, label='プロファイル:'), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        bh.Add(wx.StaticText(self.bar, label=T('gui.main.profile')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
         self.ch_profile = wx.Choice(self.bar, size=(240, -1))
         bh.Add(self.ch_profile, 0, wx.RIGHT, 6)
-        self.btn_reload = wx.Button(self.bar, label='再読込 (元に戻す)')
-        self.btn_save = wx.Button(self.bar, label='保存')
-        self.btn_saveas = wx.Button(self.bar, label='別名で保存')
+        self.btn_reload = wx.Button(self.bar, label=T('gui.main.revert'))
+        self.btn_save = wx.Button(self.bar, label=T('gui.main.save'))
+        self.btn_saveas = wx.Button(self.bar, label=T('gui.main.save_as'))
         for b in (self.btn_reload, self.btn_save, self.btn_saveas):
             bh.Add(b, 0, wx.RIGHT, 6)
         self.dirty_st = _bold(wx.StaticText(self.bar, label=''))
@@ -4684,13 +4684,13 @@ class MainFrame(wx.Frame):
         self.update_dirty_label()
 
     def update_dirty_label(self):
-        self.dirty_st.SetLabel('* 保存していない変更があります' if self.model.dirty else '')
+        self.dirty_st.SetLabel(T('gui.main.unsaved') if self.model.dirty else '')
         self.bar.Layout()
 
     def on_tick(self, event):
         """1 秒ごと: 生存の印を書く → 状態を読んで帯とコクピットのタブに出す。"""
         if not write_alive(self.alive_path):
-            self.set_status('生存の印を書けません: {}'.format(self.alive_path))
+            self.set_status(T('gui.main.alive_failed').format(self.alive_path))
         try:
             st = read_cockpit_status(self.status_path)
             self.cockpit_status = st
@@ -4703,7 +4703,7 @@ class MainFrame(wx.Frame):
             self.follow_cockpit_profile(st)
             self.poll_cockpit_overrides()       # 0.1.12
         except Exception as e:
-            self.set_status('状態を表示できません: {}'.format(e))
+            self.set_status(T('gui.main.status_failed').format(e))
 
     def follow_cockpit_profile(self, st):
         """0.1.5: コクピットの中 (VR のコンフィグや N キー) でプロファイルが替わったら、上の欄も合わせる。
@@ -4716,7 +4716,7 @@ class MainFrame(wx.Frame):
         if self.model.path and same_profile_file(self.model.path, cur):
             return
         if self.model.dirty:
-            msg = 'コクピットのプロファイルが {} に替わりました (保存していない変更があるので、こちらは替えていません)'.format(cur)
+            msg = T('gui.main.cockpit_profile_changed_kept').format(cur)
             self.set_status(msg)
             self.log_tab.add_note(msg)
             return
@@ -4726,7 +4726,7 @@ class MainFrame(wx.Frame):
         self.model.path = None              # fill_profile_choice が今のファイルを優先しないように
         self.fill_profile_choice(select_name=cur)
         self.load_selected(ask=False)
-        msg = 'コクピットに合わせてプロファイルを {} にしました'.format(cur)
+        msg = T('gui.main.cockpit_profile_followed').format(cur)
         self.set_status(msg)
         self.log_tab.add_note(msg)
 
@@ -4740,24 +4740,24 @@ class MainFrame(wx.Frame):
             ok, msg = send_cockpit_cmd(self.cmd_path, {'cmd': 'setting', 'file': os.path.basename(self.model.path),
                                                        'key': key, 'value': value, 'remove': bool(remove)})
             if ok:
-                self.set_status('コクピットに送りました (その場で使う。保存はまだ): {}'.format(key))
+                self.set_status(T('gui.main.sent_live').format(key))
             else:
                 self.set_status(msg)
         except Exception as e:
-            self.set_status('コクピットに送れません: {}'.format(e))
+            self.set_status(T('gui.main.send_failed').format(e))
 
     def poll_cockpit_overrides(self):
         """0.1.12: コクピットのコンフィグのメニューで変えた値 (users/) を、その場で表に出す。"""
         try:
             changed = self.model.poll_overrides()
         except Exception as e:
-            self.set_status('users/ の設定を読めません: {}'.format(e))
+            self.set_status(T('gui.main.users_read_failed').format(e))
             return
         if not changed:
             return
         self.settings_tab.on_model_loaded()
         self.mark_dirty()
-        msg = 'コクピットで変えた設定を出しました (保存するとプロファイルに入ります): {}'.format(', '.join(sorted(changed)))
+        msg = T('gui.main.cockpit_settings_shown').format(', '.join(sorted(changed)))
         self.set_status(msg)
         self.log_tab.add_note(msg)
 
@@ -4774,11 +4774,11 @@ class MainFrame(wx.Frame):
             if st is None or not same_profile_file(path, st.get('profile_file')):
                 return
             if self.send_cmd({'cmd': 'profile_reload'}):
-                msg = '保存したのでコクピットに profile_reload を送りました: {}'.format(os.path.basename(path))
+                msg = T('gui.main.saved_reload_sent').format(os.path.basename(path))
                 self.set_status(msg)
                 self.log_tab.add_note(msg)
         except Exception as e:
-            self.set_status('自動の読み直しに失敗: {}'.format(e))
+            self.set_status(T('gui.main.auto_reload_failed').format(e))
 
     def on_page(self, event):
         page = self.nb.GetCurrentPage()      # 0.1.5: プロファイルの欄はどのタブでも出したまま
@@ -4786,12 +4786,12 @@ class MainFrame(wx.Frame):
             try:
                 self.button_tab.refresh()       # プロファイルのタブで settings を変えたあとに合わせる
             except Exception as e:
-                self.set_status('ボタンの表を作り直せません: {}'.format(e))
+                self.set_status(T('gui.main.buttons_rebuild_failed').format(e))
         if page is self.panel_tab:
             try:
                 self.panel_tab.on_shown()
             except Exception as e:
-                self.set_status('見本を描き直せません: {}'.format(e))
+                self.set_status(T('gui.main.preview_failed').format(e))
         event.Skip()
 
     # ---- プロファイルの選び ----
@@ -4815,12 +4815,12 @@ class MainFrame(wx.Frame):
         if want is not None:
             self.ch_profile.SetSelection(want)
         else:
-            self.set_status('profiles フォルダに *.json がありません: {}'.format(PROFILE_DIR))
+            self.set_status(T('gui.main.no_profiles').format(PROFILE_DIR))
 
     def confirm_discard(self):
         if not self.model.dirty:
             return True
-        return wx.MessageBox('保存していない変更があります。捨てますか?', '確認', wx.YES_NO | wx.ICON_QUESTION) == wx.YES
+        return wx.MessageBox(T('gui.main.discard'), T('gui.confirm'), wx.YES_NO | wx.ICON_QUESTION) == wx.YES
 
     def load_selected(self, ask=True):
         i = self.ch_profile.GetSelection()
@@ -4861,7 +4861,7 @@ class MainFrame(wx.Frame):
             return
         name = os.path.basename(self.model.path)
         if self.send_cmd({'cmd': 'profile_load', 'file': name}):
-            msg = 'コクピットも {} に切り替えました'.format(name)
+            msg = T('gui.main.cockpit_switched').format(name)
             self.set_status(msg)
             self.log_tab.add_note(msg)
 
@@ -4882,8 +4882,8 @@ class MainFrame(wx.Frame):
             self.auto_reload_if_current(self.model.path)
 
     def on_save_as(self, event):
-        dlg = wx.FileDialog(self, '別名で保存', defaultDir=PROFILE_DIR, defaultFile=os.path.basename(self.model.path or 'new_profile.json'),
-                            wildcard='プロファイル (*.json)|*.json', style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT)
+        dlg = wx.FileDialog(self, T('gui.main.save_as'), defaultDir=PROFILE_DIR, defaultFile=os.path.basename(self.model.path or 'new_profile.json'),
+                            wildcard=T('gui.main.profile_filter'), style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT)
         try:
             if dlg.ShowModal() != wx.ID_OK:
                 return
@@ -4899,7 +4899,7 @@ class MainFrame(wx.Frame):
 
     def on_close(self, event):
         if self.model.dirty and event.CanVeto():
-            if wx.MessageBox('保存していない変更があります。捨てて閉じますか?', '確認', wx.YES_NO | wx.ICON_QUESTION) != wx.YES:
+            if wx.MessageBox(T('gui.main.discard_close'), T('gui.confirm'), wx.YES_NO | wx.ICON_QUESTION) != wx.YES:
                 event.Veto()
                 return
         try:
@@ -4913,7 +4913,7 @@ class MainFrame(wx.Frame):
                     if choice == 'quit':
                         self.send_cmd({'cmd': 'quit'})
         except Exception as e:
-            self.set_status('閉じる前の確認に失敗: {}'.format(e))
+            self.set_status(T('gui.main.close_check_failed').format(e))
         try:
             self.tick_timer.Stop()
         except Exception:
