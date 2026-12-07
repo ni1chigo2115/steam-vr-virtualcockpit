@@ -7686,6 +7686,35 @@ class InputLayer(object):
                 return side, row
         return None, None
 
+    def _hud_mark_key(self, mark, where):
+        """(0.1.63) 項目・割り当ての "hud" を印のキーにする: 'mnvr' / 'brake' / 'ind:<通知の段の名前>'。使えなければ None (1 行の警告)。"""
+        if mark is None:
+            return None
+        if str(mark).strip().lower() in PANEL_ITEM_HUD_MARKS:
+            return str(mark).strip().lower()                                      # 0.1.61: 'MNVR' と書いても同じ (VC コンソールは大文字で書く)
+        ikeys = [d['key'] for d in hud_indicator_defs(self.settings)[0]]         # 0.1.61: 自分で決めた通知の段の名前
+        if str(mark).strip().upper() in ikeys:
+            return 'ind:' + str(mark).strip().upper()
+        print("[Panel] Warning: hud は {} か通知の段の名前 ({}: {!r})。光らせません".format(' / '.join(PANEL_ITEM_HUD_MARKS), where, mark))
+        return None
+
+    def _bind_hud_mark(self, name, value, args):
+        """(0.1.63) 割り当ての args に "hud" があれば、押している間その HUD の段を光らせる (離してから段の秒数だけ残す。本人 12-07)。"""
+        mark = self._hud_mark_key(args.get('hud'), '割り当て {}'.format(name))
+        if not mark:
+            return
+        if not hasattr(self, '_hud_mark_held'):
+            self._hud_mark_held = {}
+            self._hud_mark_until = {}
+        held = self._hud_mark_held.setdefault(mark, set())
+        if value:
+            held.add(('bind', name))
+        else:
+            held.discard(('bind', name))
+            if not held:
+                self._hud_mark_until[mark] = time.time() + (HUD_BRAKE_HOLD_SEC if mark == 'brake' else
+                                                            0.0 if mark.startswith('ind:') else HUD_MNVR_HOLD_SEC)
+
     def hud_mark(self, mark, now=None):
         """(0.1.42) "hud": mark の項目のボタンを押しているか (離してから HUD_MNVR_HOLD_SEC / HUD_BRAKE_HOLD_SEC の間も True)。"""
         if getattr(self, '_hud_mark_held', {}).get(mark):
@@ -7871,17 +7900,7 @@ class InputLayer(object):
             text = self._view_double_click(side, slot, row, name, how)   # 0.1.48: 2 回目ならボタン
             if text is not None:
                 return text
-        mark = row.get('hud')
-        if mark is not None and str(mark).strip().lower() in PANEL_ITEM_HUD_MARKS:
-            mark = str(mark).strip().lower()                                      # 0.1.61: 'MNVR' と書いても同じ (VC コンソールは大文字で書く)
-        if mark is not None and mark not in PANEL_ITEM_HUD_MARKS:
-            ikeys = [d['key'] for d in hud_indicator_defs(self.settings)[0]]     # 0.1.61: 自分で決めた通知の段の名前
-            if str(mark).strip().upper() in ikeys:
-                mark = 'ind:' + str(mark).strip().upper()
-        if mark is not None and mark not in PANEL_ITEM_HUD_MARKS and not str(mark).startswith('ind:'):
-            print("[Panel] Warning: 項目の hud は {} のどれか ({} の {}: {!r})。印は出しません".format(
-                ' / '.join(PANEL_ITEM_HUD_MARKS), side, slot, mark))
-            mark = None
+        mark = self._hud_mark_key(row.get('hud'), '{} の {}'.format(side, slot))
         hold_on = bool(row.get('hold', PANEL_ITEM_HOLD))
         pressed = []
         for a in many:
@@ -8008,6 +8027,8 @@ class InputLayer(object):
             print("[TRG] {} {}".format(name, '成り立った' if value else '外れた'))
         for cmd, args in self._bind.get(name, ()):
             getattr(self, '_cmd_' + cmd)(name, value, args)
+            if 'hud' in args:
+                self._bind_hud_mark(name, value, args)     # 0.1.63: 割り当てから HUD の段を光らせる
 
     def _engine_off_pad(self):
         """(0.1.61) エンジンを止めている間も、ボタンと十字キーをゲームへ出すか ('engine.off_pad')。"""

@@ -1064,7 +1064,7 @@ def read_binding_state(data, key):
     unbind = [normalize_input_name(n) for n in _list_of(inp, 'unbind')]
     rows = [r for r in _list_of(inp, 'bindings') if isinstance(r, dict) and normalize_input_name(r.get('input', '')) == name]
     st = {'name': name, 'mode': 'default', 'button': None, 'axis': None, 'panel': None, 'buttons': None,
-          'changed': False, 'text': ''}
+          'changed': False, 'text': '', 'hud': None, 'hud_choices': binding_hud_choices(data)}
     if rows:
         st['changed'] = True
         text = ' + '.join(describe_binding(r.get('command'), r.get('args')) for r in rows)
@@ -1076,6 +1076,9 @@ def read_binding_state(data, key):
         if len(rows) == 1 and not keeps_default:
             cmd = rows[0].get('command')
             args = rows[0].get('args') if isinstance(rows[0].get('args'), dict) else {}
+            if args.get('hud') is not None:                    # 0.1.21: 押している間に光らせる HUD の段
+                st['hud'] = str(args['hud'])
+                args = dict((k, v) for k, v in args.items() if k != 'hud')
             if cmd == 'vjoy_button' and set(args) == set(['button']) and _is_int(args['button']):
                 st['mode'], st['button'] = 'button', args['button']
             elif cmd == 'vjoy_axis' and set(args) == set(['axis']) and args['axis'] in VJOY_AXES:
@@ -1096,6 +1099,18 @@ def read_binding_state(data, key):
         if _input_base(data) == 'none':
             st['text'] = 'なし (base が none)'
     return st
+
+
+def binding_hud_choices(data):
+    """0.1.21: 割り当てで光らせられる HUD の段の名前: MNVR、BRAKE と、プロファイルの通知の段 (hud.indicators) の名前。"""
+    out = ['MNVR', 'BRAKE']
+    st = data.get('settings') if isinstance(data.get('settings'), dict) else {}
+    for d in (st.get('hud.indicators') or []):
+        if isinstance(d, dict) and d.get('label'):
+            name = str(d.get('id') or d.get('label')).strip().upper()
+            if name not in out:
+                out.append(name)
+    return out
 
 
 def apply_binding_choice(data, key, choice):
@@ -1144,6 +1159,8 @@ def apply_binding_choice(data, key, choice):
         cmd = 'vjoy_zone_button'
         args['hand'] = name.split('.')[0]
         args['buttons'] = [int(x) for x in choice['buttons']]
+    if cmd is not None and choice.get('hud'):
+        args['hud'] = str(choice['hud'])      # 0.1.21: 押している間に光らせる HUD の段
     if cmd is not None:
         row = collections.OrderedDict()
         row['input'] = name
@@ -3135,8 +3152,15 @@ class BindingDialog(wx.Dialog):
         self.txt_zone = wx.TextCtrl(self, size=(220, -1))
         lo, hi = ZONE_DEFAULT_RANGE.get(key.split('.')[0], (4, 8))
         self.txt_zone.ChangeValue(','.join(str(n) for n in range(lo, hi + 1)))
-        grid = wx.FlexGridSizer(3, 2, 6, 8)
-        for title, ctrl in (('ボタン番号 (1〜128)', self.spin), ('軸', self.ch_axis), ('区画の 5 つの番号 (上, 右, 下, 左, 中央の順)', self.txt_zone)):
+        self.hud_names = [None] + list(state.get('hud_choices') or [])     # 0.1.21: 押している間に光らせる HUD の段
+        if state.get('hud') and state['hud'].upper() not in [str(n).upper() for n in self.hud_names[1:]]:
+            self.hud_names.append(state['hud'])
+        self.ch_hud = wx.Choice(self, choices=['(光らせない)'] + [str(n) for n in self.hud_names[1:]])
+        up = [str(n).upper() if n else None for n in self.hud_names]
+        self.ch_hud.SetSelection(up.index(state['hud'].upper()) if state.get('hud') and state['hud'].upper() in up else 0)
+        grid = wx.FlexGridSizer(4, 2, 6, 8)
+        for title, ctrl in (('ボタン番号 (1〜128)', self.spin), ('軸', self.ch_axis), ('区画の 5 つの番号 (上, 右, 下, 左, 中央の順)', self.txt_zone),
+                            ('押している間に光らせる HUD の段', self.ch_hud)):
             grid.Add(wx.StaticText(self, label=title), 0, wx.ALIGN_CENTER_VERTICAL)
             grid.Add(ctrl, 0)
         v.Add(grid, 0, wx.ALL, 8)
@@ -3177,6 +3201,9 @@ class BindingDialog(wx.Dialog):
             c['panel'] = 'left_game' if mode == 'panel_left' else 'right_game'
         elif mode == 'zone':
             c['buttons'] = parse_intlistn(self.txt_zone.GetValue(), 5)
+        i = self.ch_hud.GetSelection()
+        if 0 < i < len(self.hud_names):
+            c['hud'] = self.hud_names[i]                   # 0.1.21
         return c
 
     def on_ok(self, event):
