@@ -3712,7 +3712,15 @@ class HudGfxOpenGL(HudGfx):
         return codes
 
     def submit(self, fn_texture, handle, texture_struct):
-        return fn_texture(handle, self.ctx.ct.byref(texture_struct))
+        err = fn_texture(handle, self.ctx.ct.byref(texture_struct))
+        # 0.1.63 (本人 12-08 実機): SteamVR はテクスチャを受け取るとき、こちらの GL の環境で GL エラー (1281 など) を残すことがある。
+        # 残ったままだと、次のこちらの GL 呼び出し (glBindTexture / glBindFramebuffer) の失敗に見えて、描画の 1 回分や
+        # 見せ方の切り替え (fakefar → far) が途中で止まり、左右の視差がずれた。パネルの受け渡しのあとは取っていなかった。
+        # ここで必ず取り除き、番号は self.submit_errors に貯める (表示は _clear_gl_errors で 1 回だけ)。
+        codes = self.drain_errors()
+        if codes:
+            self.submit_errors = (getattr(self, 'submit_errors', None) or []) + codes
+        return err
 
 
 def _hud_make_gfx():
@@ -4038,11 +4046,12 @@ class HudPlateOverlay(object):
         mode, self._mode_req = self._mode_req, False
         if not mode or mode == self.mode:
             return
+        if mode != 'plate' and self._h_far is None:
+            self._gfx.drain_errors()   # 0.1.63: 残った GL エラーで _init_far が途中で止まらないように
+            self._init_far()           # 0.1.63: 先に用意してから見せ方を変える (途中で失敗したら前の見せ方のまま。視差のずれの元)
         self.mode = mode
         self.far = mode != 'plate'
         if self.far:
-            if self._h_far is None:
-                self._init_far()
             self._place()              # 'far' と 'fakefar' で置く距離が違う
         self._h_main = self._h_far if self.far else self._h_frame
         self._show_for_mode()
@@ -5194,7 +5203,8 @@ class HudPlateOverlay(object):
         SteamVR はテクスチャを受け取るとき、こちらの GL の環境で処理をする。そこで出た GL エラーが残っていると、
         次のこちらの GL 呼び出しのエラーに見えてしまうので、ここで取り除く (最初の1回だけ表示)。
         """
-        codes = self._gfx.drain_errors()
+        codes = (getattr(self._gfx, 'submit_errors', None) or []) + self._gfx.drain_errors()
+        self._gfx.submit_errors = []
         if codes and not self._gl_err_reported:
             self._gl_err_reported = True
             print("[HUD Warning] SteamVR が{}のテクスチャを受け取るときに GL エラー {} (表示は続けます)".format(what, codes))
@@ -5793,8 +5803,20 @@ class HudPlateOverlay(object):
                 if not p['shown']:
                     self.vroverlay.showOverlay(p['h'])
                     p['shown'] = True
+                getattr(self, '_panel_retry', {}).pop(side, None)
             except Exception as e:
                 print("[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e))
+                # 0.1.63 (本人 12-08 実機: プロファイルを切り替えると右パネルが出ないことがあった): 失敗した絵は捨てずに
+                # 次の描画でもう一度上げる (新しい絵が届いていればそちら)。同じ側は続けて 10 回まで。
+                if not hasattr(self, '_panel_retry'):
+                    self._panel_retry = {}
+                n = self._panel_retry.get(side, 0) + 1
+                self._panel_retry[side] = n
+                if n <= 10:
+                    with self._lock:
+                        req.setdefault(side, (img, pos, width_m, tilt_deg, texel_aspect))
+                    if p is not None:
+                        p['place'] = None
 
     def _panel_close(self):
         for p in (getattr(self, '_panels', None) or {}).values():
@@ -5821,6 +5843,10 @@ class HudPlateOverlay(object):
 
     def _apply(self, args, force=False):
         """1回分の描画 (どちらのスレッドからでも同じ)。"""
+        try:
+            self._gfx.drain_errors()           # 0.1.63: 前の 1 回で残った GL エラーを、今回の呼び出しの失敗に見せない
+        except Exception:
+            pass
         self._panel_flush()                    # 0.1.37: パネルの絵が届いていれば上げる
         (throttle_val, pitch_val, roll_val, yaw_val, bmark_pressed, cece27_toggle, pov_mode,
          signals, buttons, values) = args

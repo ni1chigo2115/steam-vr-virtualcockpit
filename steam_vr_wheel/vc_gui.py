@@ -154,7 +154,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.22'
+VC_GUI_VERSION = '0.1.23'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -220,7 +220,7 @@ CRUISE_ACTIONS = ['toggle', 'on', 'off', 'center']
 HUD_MARKS = ['MNVR', 'BRAKE']           # 0.1.16: 大文字で書く (コクピットは小文字でも受ける)
 IND_KEY = 'hud.indicators'              # 0.1.15: 自分で決める通知の段 (_joystick.py の hud_indicator_defs)
 IND_MODES = ['pulse', 'toggle']         # pulse = 押している間 + 秒数 / toggle = 押すたびに出す・消す
-IND_MODE_TEXT = ['pulse (押している間 + 秒数)', 'toggle (押すたびに出す / 消す)']
+IND_MODE_TEXT = [T('gui.ind.mode.pulse'), T('gui.ind.mode.toggle')]
 IND_SLOTS = 4                           # _joystick.py の HUD_IND_SLOTS (これより多い分は HUD に出ない)
 IND_SEC_DEFAULT = 2.0                   # _joystick.py の HUD_IND_SEC
 _CHECK_HUD_MARKS = list(HUD_MARKS)      # validate_panels が今のプロファイルで作り直す (通知の段の名前を足す)
@@ -303,20 +303,20 @@ INPUT_ALIASES = {'left.x': 'left.a', 'left.y': 'left.menu', 'right.b': 'right.me
 BIND_COMMANDS = ['vjoy_button', 'vjoy_zone_button', 'vjoy_axis', 'vjoy_dpad', 'panel_execute', 'key', 'view']   # 0.1.5: 'key'、'view'
 INPUT_BASES = ['default', 'none']
 BIND_TABLE_ROWS = [      # (入力の名前, 画面の名前)。表の 1 行 = 物理の入力 1 つ
-    ('left.a', '左 X  (left.a)'), ('left.menu', '左 Y  (left.menu)'), ('left.grip', '左 グリップ  (left.grip)'),
-    ('left.stick_click', '左 スティック押し込み  (left.stick_click)'),
-    ('left.trigger_full', '左 トリガー 引き切り  (left.trigger_full)'), ('left.trigger_half', '左 トリガー 半押し  (left.trigger_half)'),
-    ('left.trigger_touch', '左 トリガー 触れる  (left.trigger_touch)'), ('left.trigger_value', '左 トリガー 軸  (left.trigger_value)'),
-    ('right.a', '右 A  (right.a)'), ('right.menu', '右 B  (right.menu)'), ('right.grip', '右 グリップ  (right.grip)'),
-    ('right.stick_click', '右 スティック押し込み  (right.stick_click)'),
-    ('right.trigger_full', '右 トリガー 引き切り  (right.trigger_full)'), ('right.trigger_half', '右 トリガー 半押し  (right.trigger_half)'),
-    ('right.trigger_touch', '右 トリガー 触れる  (right.trigger_touch)'), ('right.trigger_value', '右 トリガー 軸  (right.trigger_value)'),
+    ('left.a', T('gui.input.left.a')), ('left.menu', T('gui.input.left.menu')), ('left.grip', T('gui.input.left.grip')),
+    ('left.stick_click', T('gui.input.left.stick_click')),
+    ('left.trigger_full', T('gui.input.left.trigger_full')), ('left.trigger_half', T('gui.input.left.trigger_half')),
+    ('left.trigger_touch', T('gui.input.left.trigger_touch')), ('left.trigger_value', T('gui.input.left.trigger_value')),
+    ('right.a', T('gui.input.right.a')), ('right.menu', T('gui.input.right.menu')), ('right.grip', T('gui.input.right.grip')),
+    ('right.stick_click', T('gui.input.right.stick_click')),
+    ('right.trigger_full', T('gui.input.right.trigger_full')), ('right.trigger_half', T('gui.input.right.trigger_half')),
+    ('right.trigger_touch', T('gui.input.right.trigger_touch')), ('right.trigger_value', T('gui.input.right.trigger_value')),
 ]
 INPUT_KEY_ORDER = ['base', 'unbind', 'bindings']
 BINDING_KEY_ORDER = ['input', 'command', 'args']
 PROFILE_KEY_ORDER = ['id', 'name', 'note']
 
-DEBUG_COMMANDS = [('hud_recenter', 'HUD を基準に合わせ直す'), ('version', 'バージョンを出す'),
+DEBUG_COMMANDS = [('hud_recenter', T('gui.debug.hud_recenter')), ('version', T('gui.debug.version')),
                   ('drive_status', 'drive_status'), ('bus_status', 'bus_status')]   # 本体の debug 命令の名前
 
 GRAY = (110, 110, 110)
@@ -2241,6 +2241,8 @@ class LogTab(wx.Panel):
             self.txt.Thaw()
 
     def on_timer(self, event):
+        if getattr(self.frame, 'moving', False):
+            return                              # 0.1.23: 窓を動かしている間は読まない (動かし終えたら続きから読む)
         try:
             exists, reset, new_lines = self.tail.poll()
         except Exception as e:
@@ -2324,6 +2326,11 @@ CONFIG_ITEMS = [
 CONFIG_INT_MAX = {'wheel_degrees': 10000, 'wheel_centerforce': 100}
 
 
+def config_item_label(jp, en):
+    """0.1.23 (本人 12-08: 設定タブが英語になりきっていない): 日本語のときは「日本語   [元の英語]」、ほかの言語では元の英語だけ。"""
+    return '{}   [{}]'.format(jp, en) if vc_lang.current() == vc_lang.BASE_LANGUAGE else en
+
+
 class ConfigTab(wx.Panel):
     def on_language(self, evt):
         """0.1.21: 言語を選んだ。users/vc_user.json に書く (VC コンソールとコクピットは次に開いたときから)。"""
@@ -2355,7 +2362,7 @@ class ConfigTab(wx.Panel):
         bs = wx.StaticBoxSizer(box, wx.VERTICAL)
         for key, kind, en, jp in CONFIG_ITEMS:
             if kind == 'bool':
-                c = wx.CheckBox(self, label='{}   [{}]'.format(jp, en))
+                c = wx.CheckBox(self, label=config_item_label(jp, en))
                 c.Bind(wx.EVT_CHECKBOX, lambda e, k=key: self.on_change(k))
                 bs.Add(c, 0, wx.ALL, 3)
             else:
@@ -2364,7 +2371,7 @@ class ConfigTab(wx.Panel):
                 c.Bind(wx.EVT_TEXT_ENTER, lambda e, k=key: self.on_change(k))
                 row = wx.BoxSizer(wx.HORIZONTAL)
                 row.Add(c, 0, wx.RIGHT, 8)
-                row.Add(wx.StaticText(self, label='{}   [{}]'.format(jp, en)), 0, wx.ALIGN_CENTER_VERTICAL)
+                row.Add(wx.StaticText(self, label=config_item_label(jp, en)), 0, wx.ALIGN_CENTER_VERTICAL)
                 bs.Add(row, 0, wx.ALL, 3)
             self.ctrls[key] = c
         v.Add(bs, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
@@ -2799,19 +2806,20 @@ def _same_setting_value(a, b):
 class HudStylePreview(wx.Panel):
     """0.1.22 (本人 12-07): HUD の文字の見え方の見本。通知の段の背景の濃さ・不透明度・にじむ光を、明るい空 / 夕方 /
     暗い空 / 雲の上に描く。VR に入らずに読みやすさを比べる用 (色と光は近い形。実物は PIL で描くので少し違う)。
-    値はプロファイルのタブの行 (書かない行は既定値) から読む。これらの設定は HUD を作るときに絵に焼くので、VR へは HUD REBOOT で効く。"""
+    値はプロファイルのタブの行 (書かない行は既定値) から読む。これらの設定は HUD を作るときに絵に焼くので、VR へは HUD REBOOT で効く。
+    0.1.23 (本人 12-08 実機: うまく出ない): 丸いメニューの見本 (PreviewPanel) と同じく、ビットマップに描いてから貼る形にした
+    (AutoBufferedPaintDC とグラデーションをやめた)。描けないときは理由を字で出す。"""
     KEYS = ('hud.row_bg_alpha', 'exp.hud_opacity', 'exp.hud_glow_strength')
     GREEN = (130, 255, 180)                    # _joystick.py の HUD_COLOR_GREEN と同じ
-    SKIES = (((150, 190, 235), (205, 225, 245)), ((235, 150, 80), (120, 80, 110)),
-             ((20, 28, 45), (45, 55, 75)), ((240, 240, 240), (200, 205, 210)))
+    SKIES = ((165, 200, 235), (230, 150, 90), (25, 32, 48), (232, 232, 232))
     W, H = 640, 96
 
     def __init__(self, parent, tab):
         wx.Panel.__init__(self, parent, size=(self.W, self.H))
         self.tab = tab
         self.SetMinSize((self.W, self.H))
-        self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
         self.Bind(wx.EVT_PAINT, self.on_paint)
+        self.Bind(wx.EVT_ERASE_BACKGROUND, lambda e: None)
         self.SetToolTip(T('gui.hud_preview.tip'))
 
     def _value(self, key):
@@ -2825,28 +2833,52 @@ class HudStylePreview(wx.Panel):
         return 0.0
 
     def on_paint(self, event):
-        dc = wx.AutoBufferedPaintDC(self)
-        gc = wx.GraphicsContext.Create(dc)
-        if gc is None:
-            return
+        pdc = wx.PaintDC(self)          # 必ず作る (作らないと描き直しが続く)
+        try:
+            w, h = self.GetClientSize()
+            if w < 2 or h < 2:
+                return
+            bmp = wx.Bitmap(w, h)
+            dc = wx.MemoryDC(bmp)
+            try:
+                dc.SetBackground(wx.Brush(wx.Colour(30, 32, 36)))
+                dc.Clear()
+                try:
+                    self._draw(dc, w, h)
+                except Exception as e:
+                    dc.SetTextForeground(wx.Colour(235, 235, 235))
+                    dc.DrawText(T('gui.preview.failed').format(e), 6, 6)
+            finally:
+                dc.SelectObject(wx.NullBitmap)
+            pdc.DrawBitmap(bmp, 0, 0)
+        except Exception:
+            pass
+
+    def _draw(self, dc, w, h):
         plate = self._value('hud.row_bg_alpha')
         op = self._value('exp.hud_opacity')
         glow = self._value('exp.hud_glow_strength')
         n = len(self.SKIES)
-        cw = self.W // n
+        cw = w // n
+        for i, sky in enumerate(self.SKIES):
+            dc.SetPen(wx.TRANSPARENT_PEN)
+            dc.SetBrush(wx.Brush(wx.Colour(*sky)))
+            dc.DrawRectangle(i * cw, 0, cw if i < n - 1 else w - i * cw, h)
+        gc = wx.GraphicsContext.Create(dc)
+        if gc is None:
+            raise RuntimeError('GraphicsContext')
         font = wx.Font(13, wx.FONTFAMILY_TELETYPE, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD)
         g = self.GREEN
-        for i, (top, bottom) in enumerate(self.SKIES):
+        for i in range(n):
             x0 = i * cw
-            gc.SetBrush(gc.CreateLinearGradientBrush(x0, 0, x0, self.H, wx.Colour(*top), wx.Colour(*bottom)))
-            gc.SetPen(wx.TRANSPARENT_PEN)
-            gc.DrawRectangle(x0, 0, cw, self.H)
             for j, word in enumerate(('CRUISE', 'GEAR', '350')):
-                y = 14 + j * 26
-                gc.SetFont(font, wx.Colour(0, 0, 0))
-                tw, th = gc.GetTextExtent(word)[:2]
+                y = 12 + j * 26
+                gc.SetFont(font, wx.Colour(g[0], g[1], g[2]))
+                ext = gc.GetTextExtent(word)
+                tw, th = float(ext[0]), float(ext[1])
                 tx = x0 + (cw - tw) / 2.0
                 if plate > 0:
+                    gc.SetPen(wx.TRANSPARENT_PEN)
                     gc.SetBrush(wx.Brush(wx.Colour(0, 0, 0, int(255 * plate))))
                     gc.DrawRectangle(tx - 6, y - 2, tw + 12, th + 4)
                 if glow > 0:                         # にじむ光: 少しずらした薄い文字を重ねる (近い形)
@@ -2855,6 +2887,7 @@ class HudStylePreview(wx.Panel):
                         gc.DrawText(word, tx + dx, y + dy)
                 gc.SetFont(font, wx.Colour(g[0], g[1], g[2], int(255 * op)))
                 gc.DrawText(word, tx, y)
+        del gc
 
 
 # ------------------------------------------------------------------------------
@@ -3188,9 +3221,9 @@ class GlyphPopup(wx.PopupTransientWindow):
 # ------------------------------------------------------------------------------
 # タブ 4: ボタン (input)
 # ------------------------------------------------------------------------------
-BIND_MODES = [('default', '既定のまま'), ('none', '出さない'), ('button', 'vJoy ボタン'), ('axis', 'vJoy 軸'),
-              ('panel_left', '左パネルを実行'), ('panel_right', '右パネルを実行')]
-BIND_MODE_ZONE = ('zone', '区画ボタン (5 つの番号を決める)')
+BIND_MODES = [('default', T('gui.bindmode.default')), ('none', T('gui.bindmode.none')), ('button', T('gui.bindmode.button')), ('axis', T('gui.bindmode.axis')),
+              ('panel_left', T('gui.bindmode.panel_left')), ('panel_right', T('gui.bindmode.panel_right'))]
+BIND_MODE_ZONE = ('zone', T('gui.bindmode.zone'))
 
 
 class IndicatorDialog(wx.Dialog):
@@ -3585,7 +3618,7 @@ class ButtonTab(wx.Panel):
 # ------------------------------------------------------------------------------
 # タブ 5: パネル
 # ------------------------------------------------------------------------------
-KIND_ITEM, KIND_FOLDER, KIND_NONE, KIND_REST, KIND_EMPTY = '項目', 'フォルダ', 'NONE', 'REST', '空'
+KIND_ITEM, KIND_FOLDER, KIND_NONE, KIND_REST, KIND_EMPTY = T('gui.panels.kind.item'), T('gui.panels.kind.folder'), 'NONE', 'REST', T('gui.panels.kind.empty')
 
 
 class PanelTab(wx.Panel):
@@ -4662,6 +4695,14 @@ class MainFrame(wx.Frame):
         self.Bind(wx.EVT_TIMER, self.on_tick, self.tick_timer)
         self.on_tick(None)
         self.tick_timer.Start(TICK_MS)
+        # 0.1.23 (本人 12-08: 窓を動かすと慣性がついたように重い): 窓を動かしている間はログの読み込みと状態の読み込みを休む
+        # (どちらも主スレッドで動くので、動かす処理を待たせていた)。動かし終えたら追いつく。
+        self.moving = False
+        try:
+            self.Bind(wx.EVT_MOVE_START, lambda e: (setattr(self, 'moving', True), e.Skip()))
+            self.Bind(wx.EVT_MOVE_END, lambda e: (setattr(self, 'moving', False), e.Skip()))
+        except Exception:
+            pass
 
     # ---- 共通 ----
     def set_status(self, text):
@@ -4683,6 +4724,8 @@ class MainFrame(wx.Frame):
         if not write_alive(self.alive_path):
             self.set_status(T('gui.main.alive_failed').format(self.alive_path))
         try:
+            if getattr(self, 'moving', False):
+                return                          # 0.1.23: 窓を動かしている間は生存の印だけ
             st = read_cockpit_status(self.status_path)
             self.cockpit_status = st
             text = cockpit_summary(st)
@@ -4881,11 +4924,23 @@ class MainFrame(wx.Frame):
             path = dlg.GetPath()
         finally:
             dlg.Destroy()
+        st = self.cockpit_status
+        was_running = st is not None and bool(self.model.path) and same_profile_file(self.model.path, st.get('profile_file'))
         ok, msg = self.model.save(path)
         self.set_status(msg)
         if ok:
             self.fill_profile_choice()
-            self.auto_reload_if_current(self.model.path)
+            if was_running and not same_profile_file(path, st.get('profile_file')) and same_profile_file(path, os.path.basename(path)):
+                # 0.1.22 (本人 12-08 実機): 別名で保存したのに、コクピットは前の名前のまま → この窓がコクピットに合わせて
+                # 前のプロファイルへ戻ることがあった。コクピットが前の名前を動かしていたなら、新しい名前を読み込ませる。
+                name = os.path.basename(path)
+                self._cockpit_profile_seen = name
+                if self.send_cmd({'cmd': 'profile_load', 'file': name}):
+                    msg2 = T('gui.main.cockpit_switched').format(name)
+                    self.set_status(msg2)
+                    self.log_tab.add_note(msg2)
+            else:
+                self.auto_reload_if_current(self.model.path)
         self.update_dirty_label()
 
     def on_close(self, event):
