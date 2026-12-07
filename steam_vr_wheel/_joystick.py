@@ -5893,7 +5893,13 @@ class HudPlateOverlay(object):
             self._stop.set()
             th.join(3.0)                       # 0.1.62: HUD REBOOT 用に長めに待つ (描いている途中で GL を片付けない)
             if th.is_alive():
-                print("[HUD] Warning: 描画のスレッドが止まりません。GL は片付けずに残します")
+                print("[HUD] Warning: 描画のスレッドが止まりません。GL は片付けずに残します (オーバーレイは消す)")
+                for h in (self._h_frame, self._h_edge, self._h_far) + tuple(p.get('h') for p in (getattr(self, '_panels', None) or {}).values()):
+                    if self.vroverlay is not None and h is not None:
+                        try:
+                            self.vroverlay.destroyOverlay(h)   # 0.1.62: 残すと次の HUD が同じ名前のオーバーレイを作れない
+                        except Exception:
+                            pass
                 self.initialized = False
                 return
             self._thread = None
@@ -6910,6 +6916,7 @@ def read_panel_definitions(raw):
 
 
 class PanelState(object):
+    engine_filter = True                # (0.1.62) ENGINE_OFF で項目を隠すパネルか (ゲームのパネル。コンフィグのパネルは False)
     ENGINE_OFF = False                  # (0.1.61) True = エンジンを止めている (Joystick.engine_set が入れる。コンフィグのパネルには効かない)
     """(0.1.29) 1 枚のパネルの今の階層 (stack) と選んでいるスロット (selected)。画面にはまだ出さない (段階 1)。
     execute() は選んでいるスロットを実行した結果を (動き, 中身) で返す:
@@ -6950,7 +6957,7 @@ class PanelState(object):
         if t == 'REST':
             return 'rest'
         kind = 'folder' if row.get('folder') is not None else 'item'
-        if PanelState.ENGINE_OFF and not self._engine_visible(row):
+        if PanelState.ENGINE_OFF and self.engine_filter and not self._engine_visible(row):
             return 'hidden'                 # 0.1.61: エンジンを止めている間は見せない
         return kind
 
@@ -8248,6 +8255,12 @@ def apply_startup_live(key, value):
     return None
 
 
+def startup_settings_sig(settings):
+    """(0.1.62) HUD を作るときに使う起動時の設定 (STARTUP_LIVE_KEYS 以外) の値の組。HUD を作ったときと違えば HUD REBOOT が要る。"""
+    st = settings if isinstance(settings, dict) else {}
+    return tuple((k, repr(st.get(k))) for k, _n, _t, _lo, _hi in STARTUP_SETTINGS if k not in STARTUP_LIVE_KEYS)
+
+
 def apply_startup_settings(settings):
     """(0.1.61) STARTUP_SETTINGS を settings から [CONFIG] の変数に入れる。おかしい値は使わない。変えた名前のリストを返す。
     文字や段に関わる変数が変わったら、通知の段 (HUD_NOTICE_ROWS) を作り直す。HUD を作る前に呼ぶ。"""
@@ -8770,6 +8783,7 @@ class ConfigGesture(object):
 
 class ConfigPanelState(PanelState):
     """(0.1.43) コンフィグのパネル。8 項目固定 (01 の 3.2)。書いていない番号はエラーではなく、ただの空き (NONE)。"""
+    engine_filter = False               # 0.1.62: エンジンを止めていてもコンフィグの項目は全部見せる (止めている間にコンフィグが効かなかった。本人 12-07)
     blank = False                       # 0.1.62: True = 背景だけ (右の補助で、左が値を持たない項目のとき。文字なし・選べない)
 
     def slot_count(self):
@@ -9636,8 +9650,9 @@ def _panel_draw_arrow(img, c, length, angle_deg):
 
 
 def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None, select_alpha=None, text_scale=None,
-                     select_mark=None, arrow_scale=None, inner_ring=None, pings=None, aspect=None, cruise_c=False):
-    """(0.1.61) cruise_c = True なら、CRUISE の項目 (command 'cruise') の文字の下に C を足す (次に入れるクルーズがセンター。
+                     select_mark=None, arrow_scale=None, inner_ring=None, pings=None, aspect=None, cruise_c=False, minimal=False):
+    """(0.1.62) minimal = True: 外と中心の円・区切りの斜線を描かない (エンジン停止中。項目の文字・選び・矢印・スティックの点は残す。本人 12-07)。
+    (0.1.61) cruise_c = True なら、CRUISE の項目 (command 'cruise') の文字の下に C を足す (次に入れるクルーズがセンター。
     入れる前にわかるように。ユーザー 2026-12-06)。
     (0.1.36) PanelState の今の階層を、ラジアルのパネルの絵 (PIL の RGBA) にする。
     (0.1.47) bg_shape = 'circle' / 'square' / 'none' (None = PANEL_BG_SHAPE)。
@@ -9712,12 +9727,14 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
                 print("[Panel] Warning: ping を描けません: {}".format(e))
     fg = Image.new('RGBA', (W, S), (0, 0, 0, 0))     # 0.1.61: 線と文字の層。最後に重ねる
     d = ImageDraw.Draw(fg)
-    if PANEL_RINGS:
+    if minimal:
+        pass                                  # 0.1.62: エンジン停止中は円と斜線なし
+    elif PANEL_RINGS:
         d.line(XA(_panel_ring(c, R, 0, 360, 96)), fill=PANEL_COLOR, width=lw)
         d.ellipse([cx - r_in, c - r_in, cx + r_in, c + r_in], outline=PANEL_COLOR, width=lw)
     elif PANEL_INNER_RING if inner_ring is None else inner_ring:
         d.ellipse([cx - r_in, c - r_in, cx + r_in, c + r_in], outline=PANEL_COLOR, width=lw)   # 0.1.61: 中心の円だけ (横に伸ばさない)
-    if n > 1:
+    if n > 1 and not minimal:
         trim = (R - r_in) * max(0.0, min(0.45, float(PANEL_DIVIDER_TRIM)))     # 0.1.47: 両端を削る
         r0, r1 = r_in + trim, R - trim
         for i in range(n):
@@ -9893,6 +9910,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         try:                                       # 0.1.61: 起動するプロファイルの起動時の設定 (STARTUP_SETTINGS) を先に入れる
             prof0 = load_input_profile(startup_profile_file())
             apply_startup_settings((prof0 or {}).get('settings') or {})
+            self._hud_startup_sig = startup_settings_sig((prof0 or {}).get('settings') or {})   # 0.1.62
         except Exception as e:
             print("[Settings] Warning: 起動時の設定を読めません: {}: {}".format(type(e).__name__, e))
         self.hud = HudPlateOverlay(debug=False)
@@ -10005,6 +10023,14 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._apply_profile_hud_position('プロファイルの切り替え')   # 0.1.56
         if engine:
             self.engine_set(not self.engine_setting('engine.start_off'), 'プロファイルの読み込み')   # 0.1.62
+        # 0.1.62: 起動時の設定もプロファイルに合わせる (本人 12-07: 切り替えと HUD REBOOT を繰り返すと視差や段がずれた。
+        # 読み込みだけでは HUD を作るときの値が前のプロファイルのまま残り、いつ REBOOT したかで見え方が変わっていた)。
+        st = self.inputs.settings if self.inputs is not None else {}
+        for k in STARTUP_LIVE_KEYS:
+            apply_startup_live(k, st.get(k))          # その場で効く値 (無ければ [CONFIG] に戻す)
+        if self.hud is not None and getattr(self, '_hud_startup_sig', None) != startup_settings_sig(st):
+            print("[HUD] プロファイルの起動時の設定が今の HUD と違うので、HUD REBOOT します")
+            self.hud_reboot()
         return True
 
     def engine_setting(self, key):
@@ -10067,6 +10093,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                     print("[HUD] Warning: 前の HUD を閉じられません: {}: {}".format(type(e).__name__, e))
             try:
                 apply_startup_settings(self.inputs.settings if self.inputs is not None else {})
+                self._hud_startup_sig = startup_settings_sig(self.inputs.settings if self.inputs is not None else {})   # 0.1.62
             except Exception as e:
                 print("[Settings] Warning: 起動時の設定を入れられません: {}: {}".format(type(e).__name__, e))
             hud = HudPlateOverlay(debug=False)
@@ -11163,7 +11190,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         if not hasattr(self, '_panel_sent'):
             self._panel_sent = {}
-            self._panel_fonts = HudFonts()
+        if getattr(self, '_panel_fonts', None) is None:
+            self._panel_fonts = HudFonts()      # 0.1.62: engine_set が先に _panel_sent を作ると、フォントが作られずパネルが描けなかった (本人 12-07 のログ)
         panels = (self.inputs.panels if self.inputs is not None else None) or {}
         if self.cfgmode.active:
             panels = self.cfgmode.panels()                  # 0.1.43: コンフィグ中はコンフィグのパネル
@@ -11202,7 +11230,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha, select_shape=sel_shape,
                                                         select_alpha=sel_alpha, text_scale=tscale, select_mark=smark,
                                                         arrow_scale=ascale, inner_ring=iring, pings=pings, aspect=asp,
-                                                        cruise_c=cruise_c), pos,
+                                                        cruise_c=cruise_c,
+                                                        minimal=PanelState.ENGINE_OFF and ps.engine_filter), pos,
                                        width * asp, tilt, texel_aspect=asp)
                 self._panel_sent[side] = sig
             except Exception as e:
