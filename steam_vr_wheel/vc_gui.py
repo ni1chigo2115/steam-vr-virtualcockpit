@@ -356,9 +356,9 @@ def send_cockpit_cmd(path, obj):
         line = json.dumps(obj, ensure_ascii=False) + '\n'
         with open(path, 'ab') as f:         # 毎回、追記モードで開く
             f.write(line.encode('utf-8'))
-        return True, '命令を送りました: {}'.format(line.strip())
+        return True, T('gui.cmd.sent').format(line.strip())
     except Exception as e:
-        return False, '命令を送れません: {}'.format(e)
+        return False, T('gui.cmd.send_failed').format(e)
 
 
 def write_alive(path):
@@ -960,9 +960,9 @@ def check_glyph_map(v):
         raise ValueError(v)
     for k, g in v.items():
         if not (isinstance(k, str) and k.isdigit() and 1 <= int(k) <= 128):
-            raise ValueError('番号は 1〜128: {!r}'.format(k))
+            raise ValueError(T('gui.glyphmap.bad_number').format(k))
         if not isinstance(g, str) or g not in GLYPH_NAMES:
-            raise ValueError('印の名前: {!r}'.format(g))
+            raise ValueError(T('gui.glyphmap.bad_name').format(g))
 
 
 def parse_glyph_map(text):
@@ -1209,7 +1209,7 @@ def set_input_base(data, base):
     inp = data.get('input')
     if not isinstance(inp, dict):
         if inp is not None:
-            raise ValueError('input が { } の形ではありません')
+            raise ValueError(T('gui.bind.input_bad'))
         if base == 'default':
             return
         inp = collections.OrderedDict()
@@ -1377,15 +1377,15 @@ class ProfileModel(object):
         try:
             data = read_json_ordered(path)
         except Exception as e:
-            return False, '読めません: {}: {}'.format(os.path.basename(path), e)
+            return False, T('gui.model.read_failed').format(os.path.basename(path), e)
         if not isinstance(data, collections.OrderedDict):
-            return False, '読めません: {} の外側が {{ }} の形ではありません'.format(os.path.basename(path))
+            return False, T('gui.model.not_object').format(os.path.basename(path))
         self.path = path
         self.data = data
         self.dirty = False
         note = ''
         if data.get('format') != 'vc-profile' or data.get('format_version') != 1:
-            note = ' (format が vc-profile / 1 ではないので、ジョイスティックは読みません)'
+            note = T('gui.model.not_vc_profile')
         self.override_path, over = read_cockpit_overrides(path)       # 0.1.11: コクピットで変えた値を重ねる
         self.overrides = {}
         self.override_seen = dict(over)                               # 0.1.12
@@ -1397,28 +1397,28 @@ class ProfileModel(object):
                     st[k] = v
                     self.overrides[k] = v
             if self.overrides:
-                note += ' / コクピットで変えた設定 {} 個を重ねて出しています ({})。保存するとプロファイルに入ります'.format(
+                note += T('gui.model.users_overlay').format(
                     len(self.overrides), ', '.join(sorted(self.overrides)))
-        return True, '読み込みました: {}{}'.format(os.path.basename(path), note)
+        return True, T('gui.model.loaded').format(os.path.basename(path), note)
 
     def save(self, path=None):
         """書く。返り値 = (成功か, 1 行)。"""
         path = path or self.path
         if not path:
-            return False, '保存先がありません'
+            return False, T('gui.model.no_path')
         try:
             bak = write_profile_file(path, self.data)
         except Exception as e:
-            return False, '保存できません: {}: {}'.format(os.path.basename(path), e)
+            return False, T('gui.model.save_failed').format(os.path.basename(path), e)
         dropped = 0
         if self.overrides and self.override_path and os.path.basename(path) == os.path.basename(self.path or ''):
             dropped = drop_cockpit_overrides(self.override_path, self.overrides)   # 0.1.11: プロファイルに入れたので users/ から消す
             self.overrides = {}
         self.path = path
         self.dirty = False
-        return True, '保存しました: {}{}{}。ジョイスティックが読み直したとき (N キーで切り替え、または再起動) に効きます'.format(
-            os.path.basename(path), ' (古い中身は .bak に写しました)' if bak else '',
-            ' (コクピットで変えた設定 {} 個をプロファイルに入れ、users/ から消しました)'.format(dropped) if dropped else '')
+        return True, T('gui.model.saved').format(
+            os.path.basename(path), T('gui.model.bak') if bak else '',
+            T('gui.model.users_merged').format(dropped) if dropped else '')
 
     def poll_overrides(self):
         """0.1.12: users/ のファイルが変わっていたら、コクピットが新しく変えた値を settings に重ねる。
@@ -1604,45 +1604,45 @@ def _check_item(where, row, is_left, out):
     known = set(ITEM_KEY_ORDER)
     for k in row:
         if k not in known:
-            out.append(('warn', where, "知らないキー '{}' (そのまま残します)".format(k)))
+            out.append(('warn', where, T('gui.check.unknown_key').format(k)))
     t = row.get('type')
     if t is not None and t not in ('NONE', 'REST'):
-        out.append(('warn', where, "type は 'NONE' か 'REST' だけです ({!r})".format(t)))
+        out.append(('warn', where, T('gui.check.type').format(t)))
     label = row.get('label')
     if label is not None:
         bad = sorted(set(c for c in label_plain_chars(label) if c not in LABEL_OK_CHARS))
         if bad:
-            out.append(('info', where, 'ラベルに HUD の文字で出せない字があります: {} (A-Z 0-9 空白 / . - + だけ)'.format(' '.join(bad)[:20])))
+            out.append(('info', where, T('gui.check.label_chars').format(' '.join(bad)[:20])))
         for kind, val in split_label_tokens(label):
             if kind == 'u':
-                out.append(('warn', where, '知らない印 {} (字としてそのまま描かれます。使える名前: {})'.format(val, ' '.join(GLYPH_NAMES))))
+                out.append(('warn', where, T('gui.check.unknown_glyph').format(val, ' '.join(GLYPH_NAMES))))
     if 'glyph' in row and row['glyph'] is not False and not (isinstance(row['glyph'], str) and row['glyph'] in GLYPH_NAMES):
-        out.append(('warn', where, 'glyph は false か印の名前 ({}) です ({!r})'.format(' '.join(GLYPH_NAMES), row['glyph'])))
+        out.append(('warn', where, T('gui.check.glyph').format(' '.join(GLYPH_NAMES), row['glyph'])))
     if 'folder' in row and not is_left:
-        out.append(('warn', where, '右パネルの項目に folder は書けません (捨てられます)'))
+        out.append(('warn', where, T('gui.check.right_folder')))
     if 'exec' in row:
         if is_left:
-            out.append(('warn', where, "exec は右パネルだけの項目です (左では効きません)"))
+            out.append(('warn', where, T('gui.check.exec_left')))
         elif row['exec'] not in ('tilt', 'trigger'):
-            out.append(('warn', where, "exec は 'tilt' か 'trigger' です ({!r})".format(row['exec'])))
+            out.append(('warn', where, T('gui.check.exec').format(row['exec'])))
     for k in ('hold', 'block_a', 'latch'):
         if k in row and not isinstance(row[k], bool):
-            out.append(('warn', where, '{} は true / false です ({!r})'.format(k, row[k])))
+            out.append(('warn', where, T('gui.check.bool').format(k, row[k])))
     if 'hud' in row and str(row['hud']).strip().upper() not in _CHECK_HUD_MARKS:
-        out.append(('warn', where, "hud は MNVR か BRAKE か、通知の段の名前 ({}) です ({!r})".format(
-            ' / '.join(_CHECK_HUD_MARKS[len(HUD_MARKS):]) or 'プロファイルの hud.indicators', row['hud'])))
+        out.append(('warn', where, T('gui.check.hud').format(
+            ' / '.join(_CHECK_HUD_MARKS[len(HUD_MARKS):]) or T('gui.check.hud.rows'), row['hud'])))
     cmd = row.get('command')
     args = row.get('args')
     if args is not None and not isinstance(args, dict):
-        out.append(('warn', where, 'args は { } の形で書いてください'))
+        out.append(('warn', where, T('gui.bind.v.args_not_object')))
         args = None
     args = args or {}
     if cmd is None:
         if args:
-            out.append(('info', where, 'command が無いので args は使われません'))
+            out.append(('info', where, T('gui.check.args_unused')))
         return
     if cmd not in PANEL_COMMANDS:
-        out.append(('warn', where, "パネルの項目に書ける命令は {} だけです ({!r})".format(', '.join(PANEL_COMMANDS), cmd)))
+        out.append(('warn', where, T('gui.check.command').format(', '.join(PANEL_COMMANDS), cmd)))
         return
     if cmd == 'vjoy_button':
         nums = None
@@ -1651,15 +1651,15 @@ def _check_item(where, row, is_left, out):
         elif 'button' in args:
             nums = [args['button']]
         if not nums:
-            out.append(('warn', where, 'vjoy_button に button か buttons がありません'))
+            out.append(('warn', where, T('gui.check.need_button')))
         else:
             for b in nums:
                 if not _is_int(b) or b < 1 or b > 128:
-                    out.append(('warn', where, 'ボタン番号は 1〜128 の整数です ({!r})'.format(b)))
+                    out.append(('warn', where, T('gui.check.button_range').format(b)))
     elif cmd == 'brake':
         for k in args:
             if k not in KNOWN_BRAKE_ARGS:
-                out.append(('warn', where, "brake の args に知らないキー '{}'".format(k)))
+                out.append(('warn', where, T('gui.check.brake_key').format(k)))
         for s in BRAKE_ARG_SPECS:
             k = s['key'][len('brake.'):]
             if k not in args:
@@ -1667,20 +1667,20 @@ def _check_item(where, row, is_left, out):
             v = args[k]
             if s['kind'] == 'choice':
                 if v not in s['choices']:
-                    out.append(('warn', where, '{} は {} のどれかです ({!r})'.format(k, '/'.join(s['choices']), v)))
+                    out.append(('warn', where, T('gui.check.choice').format(k, '/'.join(s['choices']), v)))
             elif not _is_num(v) or v < s['lo'] or v > s['hi']:
-                out.append(('warn', where, '{} は {}〜{} の数です ({!r})'.format(k, s['lo'], s['hi'], v)))
+                out.append(('warn', where, T('gui.check.range').format(k, s['lo'], s['hi'], v)))
     elif cmd == 'cruise':
         act = args.get('action', 'toggle')
         if act not in CRUISE_ACTIONS:
-            out.append(('warn', where, "cruise の action は {} のどれかです ({!r})".format(', '.join(CRUISE_ACTIONS), act)))
+            out.append(('warn', where, T('gui.check.cruise').format(', '.join(CRUISE_ACTIONS), act)))
     elif cmd == 'key':
         names = key_args_names(args)
         if not names:
-            out.append(('warn', where, 'key に key か keys がありません'))
+            out.append(('warn', where, T('gui.check.need_key')))
         for k in names:
             if not is_key_name(k):
-                out.append(('warn', where, '知らないキーの名前です ({!r})'.format(k)))
+                out.append(('warn', where, T('gui.check.unknown_keyname').format(k)))
 
 
 def _check_table(side_label, fname, table, root, is_left, out):
@@ -1690,17 +1690,17 @@ def _check_table(side_label, fname, table, root, is_left, out):
         s = str(slot)
         where = '{} {}/{}'.format(side_label, fname, s)
         if s == '0':
-            out.append(('warn', where, "スロット '0' は中央 (何もしない) なので書けません。捨てられます"))
+            out.append(('warn', where, T('gui.check.slot0')))
             continue
         if s not in [str(i) for i in range(1, PANEL_SLOT_MAX + 1)]:
-            out.append(('warn', where, "スロット '{}' は使えません (1〜{} だけ)。捨てられます".format(s, PANEL_SLOT_MAX)))
+            out.append(('warn', where, T('gui.check.slot_range').format(s, PANEL_SLOT_MAX)))
             continue
         if not root and s == PANEL_BACK_SLOT:
-            out.append(('warn', where, "下の階層の '1' は「戻る」の予約なので書けません。捨てられます"))
+            out.append(('warn', where, T('gui.check.slot1')))
             continue
         row = table[slot]
         if not isinstance(row, dict):
-            out.append(('warn', where, '項目は { } の形で書いてください。捨てられます'))
+            out.append(('warn', where, T('gui.check.item_object')))
             continue
         kept.append(s)
         _check_item(where, row, is_left, out)
@@ -1708,7 +1708,7 @@ def _check_table(side_label, fname, table, root, is_left, out):
     for s in sorted(kept, key=_slot_sort_key):
         if int(s) > n:
             out.append(('warn', '{} {}/{}'.format(side_label, fname, s),
-                        '届きません (項目は {} 個なので 1〜{} 番だけ選べる。空きは NONE で埋める)'.format(n, n)))
+                        T('gui.check.unreachable').format(n, n)))
     return kept
 
 
@@ -1717,39 +1717,39 @@ def validate_panels(data):
     global _CHECK_HUD_MARKS
     out = []
     if not isinstance(data, dict):
-        return [('error', '全体', 'プロファイルの外側が { } の形ではありません')]
+        return [('error', T('gui.check.where.all'), T('gui.check.profile_object'))]
     _CHECK_HUD_MARKS = hud_mark_options(data)          # 0.1.15: 通知の段の名前も hud に書ける
     if len(indicator_list(data)) > IND_SLOTS:
-        out.append(('warn', IND_KEY, '通知の段は {} 個まで HUD に出ます ({} 個目からは出ません)'.format(IND_SLOTS, IND_SLOTS + 1)))
+        out.append(('warn', IND_KEY, T('gui.check.ind_max').format(IND_SLOTS, IND_SLOTS + 1)))
     panels = data.get('panels')
     if panels is None:
-        return [('info', 'panels', 'panels がありません (パネル無しで動きます)')]
+        return [('info', 'panels', T('gui.check.no_panels'))]
     if not isinstance(panels, dict):
-        return [('error', 'panels', "panels は {'left_game': ..., 'right_game': ...} の形で書いてください")]
+        return [('error', 'panels', T('gui.check.panels_shape'))]
     for k in panels:
         if k not in ('left_game', 'right_game'):
-            out.append(('warn', 'panels', "知らないキー '{}' (そのまま残します)".format(k)))
+            out.append(('warn', 'panels', T('gui.check.unknown_key').format(k)))
     if 'left_game' in panels:
         side = panels['left_game']
         if not isinstance(side, dict):
-            out.append(('error', 'left_game', 'パネルの中身は { } の形で書いてください'))
+            out.append(('error', 'left_game', T('gui.check.panel_object')))
         else:
             for k in side:
                 if k not in ('root', 'folders', 'latch'):
-                    out.append(('warn', 'left_game', "知らないキー '{}'".format(k)))
+                    out.append(('warn', 'left_game', T('gui.check.unknown_key_plain').format(k)))
             if 'latch' in side and not isinstance(side['latch'], bool):
-                out.append(('warn', 'left_game', 'latch は true / false です ({!r})'.format(side['latch'])))
+                out.append(('warn', 'left_game', T('gui.check.latch').format(side['latch'])))
             root = str(side.get('root', 'main'))
             folders = side.get('folders') or {}
             if not isinstance(folders, dict):
-                out.append(('error', 'left_game', 'folders は {フォルダ名: {スロット: 項目}} の形で書いてください'))
+                out.append(('error', 'left_game', T('gui.check.folders_shape')))
             else:
                 if root not in folders:
-                    out.append(('warn', 'left_game', "ルートのフォルダ '{}' がありません (空のルートとして動きます)".format(root)))
+                    out.append(('warn', 'left_game', T('gui.check.no_root').format(root)))
                 tables = {}
                 for fname in folders:
                     if not isinstance(folders[fname], dict):
-                        out.append(('warn', 'left ' + str(fname), 'フォルダは {スロット: 項目} の形で書いてください。捨てられます'))
+                        out.append(('warn', 'left ' + str(fname), T('gui.check.folder_shape')))
                         continue
                     kept = _check_table('left', fname, folders[fname], fname == root, True, out)
                     tables[fname] = dict((s, folders[fname][s]) for s in kept)
@@ -1757,17 +1757,17 @@ def validate_panels(data):
     if 'right_game' in panels:
         side = panels['right_game']
         if not isinstance(side, dict):
-            out.append(('error', 'right_game', 'パネルの中身は { } の形で書いてください'))
+            out.append(('error', 'right_game', T('gui.check.panel_object')))
         else:
             for k in side:
                 if k not in ('items', 'latch'):
-                    out.append(('warn', 'right_game', "知らないキー '{}'{}".format(
-                        k, ' (右パネルにフォルダは書けません。捨てられます)' if k == 'folders' else '')))
+                    out.append(('warn', 'right_game', T('gui.check.unknown_key_extra').format(
+                        k, T('gui.check.right_no_folders') if k == 'folders' else '')))
             if 'latch' in side and not isinstance(side['latch'], bool):
-                out.append(('warn', 'right_game', 'latch は true / false です ({!r})'.format(side['latch'])))
+                out.append(('warn', 'right_game', T('gui.check.latch').format(side['latch'])))
             items = side.get('items') or {}
             if not isinstance(items, dict):
-                out.append(('error', 'right_game', 'items は {スロット: 項目} の形で書いてください'))
+                out.append(('error', 'right_game', T('gui.check.items_shape')))
             else:
                 _check_table('right', 'items', items, True, False, out)
     return out
@@ -1786,9 +1786,9 @@ def _check_folder_links(root, tables, out):
             target = str(target)
             where = 'left {}/{}'.format(name, slot)
             if target not in tables:
-                out.append(('warn', where, "folder が指す '{}' がありません。この行は捨てられます".format(target)))
+                out.append(('warn', where, T('gui.check.folder_missing').format(target)))
             elif target in path:
-                out.append(('warn', where, "folder '{}' が循環しています。この行は捨てられます".format(target)))
+                out.append(('warn', where, T('gui.check.folder_loop').format(target)))
             else:
                 seen.add(target)
                 visit(target, path + [target])
@@ -1796,7 +1796,7 @@ def _check_folder_links(root, tables, out):
     visit(root, [root])
     for fname in tables:
         if fname not in seen:
-            out.append(('info', 'left ' + str(fname), 'ルートから届かないフォルダです'))
+            out.append(('info', 'left ' + str(fname), T('gui.check.folder_unreachable')))
 
 
 # ------------------------------------------------------------------------------
@@ -2913,7 +2913,7 @@ class PreviewPanel(wx.Panel):
                     self._draw(dc, w, h)
                 except Exception as e:
                     dc.SetTextForeground(wx.Colour(235, 235, 235))
-                    dc.DrawText('見本を描けません: {}'.format(e), 6, 6)
+                    dc.DrawText(T('gui.preview.failed').format(e), 6, 6)
             finally:
                 dc.SelectObject(wx.NullBitmap)
             pdc.DrawBitmap(bmp, 0, 0)
@@ -2972,7 +2972,7 @@ class PreviewPanel(wx.Panel):
         gc.DrawText(self.caption, 6, 3)
         n = len(self.entries)
         if n == 0:
-            gc.DrawText('(スロットがありません)', cx - 50, cy)
+            gc.DrawText(T('gui.preview.no_slots'), cx - 50, cy)
             return
 
         def pt(a, r):
@@ -3104,13 +3104,13 @@ class CockpitTab(wx.Panel):
 def cockpit_summary(st):
     """状態の 1 行 (窓の上の帯と、コクピットのタブで使う)。st が None なら止まっている。"""
     if st is None:
-        return 'コクピット: 止まっている'
+        return T('gui.summary.stopped')
     name = st.get('profile_name')
     fname = st.get('profile_file')
-    text = 'コクピット: 動作中 v{} / プロファイル: {} ({})'.format(
-        st.get('app_version', '?'), name if name else '-', fname if fname else 'ファイルなし')
+    text = T('gui.summary.running').format(
+        st.get('app_version', '?'), name if name else '-', fname if fname else T('gui.summary.no_file'))
     if st.get('config_mode'):
-        text += ' / コンフィグ中'
+        text += T('gui.summary.config')
     return text
 
 
