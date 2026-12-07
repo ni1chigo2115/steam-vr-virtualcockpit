@@ -154,7 +154,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.21'
+VC_GUI_VERSION = '0.1.22'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -570,11 +570,11 @@ SETTING_SPECS = [
           '矢印の長さの倍率 (0.2〜2.0)。1.0 = 中心から項目の文字の手前まで。', lo=0.2, hi=2.0, step=0.05),
     _spec('panel.tilt_exec', 'パネル: 右の倒し実行の方式', 'choice', 'centre',
           'centre = 中央から倒した瞬間に実行 (今まで通り)。threshold = 倒し量が「実行の閾値」を越えた瞬間に実行し、'
-          '「再装填の幅」だけ戻すと、また実行できる (中央まで戻さなくてよい)。', choices=['centre', 'threshold']),
+          '「次の実行までの戻し幅」だけ戻すと、また実行できる (中央まで戻さなくてよい)。', choices=['centre', 'threshold']),
     _spec('panel.tilt_exec_min', 'パネル: 実行の閾値', 'float', 0.80,
           'threshold のとき、この倒し量 (0.5〜0.98) を越えた瞬間に実行する。', lo=0.5, hi=0.98, step=0.01),
-    _spec('panel.rearm_margin', 'パネル: 再装填の幅', 'float', 0.05,
-          'threshold のとき、実行の閾値からこれだけ戻すと再装填する (0〜0.2)。小さすぎると閾値の付近の揺れで連発し、'
+    _spec('panel.rearm_margin', 'パネル: 次の実行までの戻し幅', 'float', 0.05,
+          'threshold のとき、実行の閾値からこれだけ戻すと、また実行できる (0〜0.2)。小さすぎると閾値の付近の揺れで連発し、'
           '大きすぎると押し直すときに角度がずれて隣の項目を選びやすい。', lo=0.0, hi=0.2, step=0.01),
     _spec('panel.slide_exec', 'パネル: 滑り込みで実行', 'bool', False,
           'threshold のとき、閾値を越えたまま隣の項目へ滑り込んでも実行する。false = 一度戻してから越えた項目だけ実行する。'),
@@ -622,14 +622,14 @@ SETTING_SPECS = [
     _spec('hud.mnvr_buttons', 'HUD: MNVR を光らせる vJoy のボタン', 'intlist_or_null', None,
           'ここに書いた vJoy のボタン (1〜128、カンマで区切る) が押されている間、HUD の MNVR を光らせる。ボタンの割り当てでもパネルでも、'
           'どちらから出したボタンでも光る。空 = パネルの項目の "hud": "mnvr" だけ。'),
-    _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く (右の通知の段や左のインジゲータに少しかかる)。'),
+    _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く (右の通知の段や左の操作インジケーターに少しかかる)。'),
     _spec('hud.bank_center', 'HUD: バンク角の真ん中の 3 本線 (HUD REBOOT)', 'bool', False, '真下に短い線を 3 本 (視界の邪魔になりうる)。'),
     _spec('hud.debug_crosshair', 'HUD: 基準の十字線', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
     _spec('exp.cruise', 'クルーズを使う (CRUISE_MODE_ENABLED)', 'bool', True, 'false = パネルの CRUISE の項目を実行しても何もしない。'),
     _spec('exp.panel_press_sec', 'パネル: ボタンを押している時間 (PANEL_PRESS_SEC)', 'float', 0.10, 'パネルの項目でボタンを出すときの押す時間 [秒]。', lo=0.02, hi=1.0, step=0.01),
     _spec('exp.config_gesture_sec', 'コンフィグに入る長さ (CONFIG_GESTURE_SEC)', 'float', 1.5, '両スティックを上に保つ時間 [秒]。', lo=0.5, hi=5.0, step=0.1),
-    _spec('exp.joy_legacy_scaling', '操縦桿: 旧い計算 (JOY_LEGACY_SCALING)', 'bool', False,
-          'true = 角度 x sin(θ/2) の旧い計算に戻す (新旧の比較用。第三の入力の検討のために残す)。'),
+    _spec('exp.joy_legacy_scaling', '操縦桿: 古い計算 (JOY_LEGACY_SCALING)', 'bool', False,
+          'true = 角度 x sin(θ/2) の古い計算に戻す (新旧の比較用。第三の入力の検討のために残す)。'),
     _spec('exp.joy_align_to_grab_heading', '操縦桿: つかんだ向きに軸をそろえる (JOY_ALIGN_TO_GRAB_HEADING)', 'bool', True,
           'true = つかんだ瞬間のコントローラーの向きに軸をそろえる (プレイエリアの向きに依存しない)。'),
     _spec('exp.hud_opacity', 'HUD: 不透明度 (HUD_OPACITY) (HUD REBOOT)', 'float', 0.85, '線・文字・記号の不透明度 (0.8〜1.0 が目安)。', lo=0.1, hi=1.0, step=0.05),
@@ -661,6 +661,20 @@ SETTING_GROUPS = [
     ('実験・デバッグ', ['exp.']),     # 0.1.16
 ]
 
+
+
+def _localize_specs():
+    """0.1.22: 設定の名前と説明を言語ファイルから引く (id は setting.<キー>.title / .help)。
+    言語ファイルに無ければコードの日本語のまま。見出しは setting.group.<最初の頭> (例: setting.group.throttle)。"""
+    for s in SETTING_SPECS:
+        s['title'] = vc_lang.get('setting.{}.title'.format(s['key']), s['title'])
+        s['help'] = vc_lang.get('setting.{}.help'.format(s['key']), s['help'])
+    for i, (title, heads) in enumerate(SETTING_GROUPS):
+        SETTING_GROUPS[i] = (vc_lang.get('setting.group.' + heads[0].rstrip('.'), title), heads)
+
+
+_localize_specs()
+SETTING_GROUP_OTHER = T('setting.group.other')
 
 def setting_group_index(key):
     for i, (_, heads) in enumerate(SETTING_GROUPS):
@@ -2438,7 +2452,7 @@ class SettingsTab(wx.Panel):
         # 0.1.5: 見出しごとにまとめて並べ、上の「移動」で見出しへ飛ぶ (項目が増えて長くなったため)
         jump = wx.BoxSizer(wx.HORIZONTAL)
         jump.Add(wx.StaticText(sc, label='移動:'), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
-        self.ch_jump = wx.Choice(sc, choices=[g[0] for g in SETTING_GROUPS] + ['その他'])
+        self.ch_jump = wx.Choice(sc, choices=[g[0] for g in SETTING_GROUPS] + [SETTING_GROUP_OTHER])
         jump.Add(self.ch_jump, 0)
         v.Add(jump, 0, wx.LEFT | wx.BOTTOM, 8)
         self.ch_jump.Bind(wx.EVT_CHOICE, self.on_jump)
@@ -2449,7 +2463,7 @@ class SettingsTab(wx.Panel):
             gi = setting_group_index(spec['key'])
             if gi != last_group:
                 last_group = gi
-                title = SETTING_GROUPS[gi][0] if gi < len(SETTING_GROUPS) else 'その他'
+                title = SETTING_GROUPS[gi][0] if gi < len(SETTING_GROUPS) else SETTING_GROUP_OTHER
                 head = _bold(wx.StaticText(sc, label='■ ' + title))
                 self.group_heads[gi] = head
                 v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)

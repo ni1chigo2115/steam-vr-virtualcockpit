@@ -125,6 +125,16 @@ def current():
     return _state['name']
 
 
+def get(key, default):
+    """id key の文字。今の言語にも日本語にも無ければ default (コードに書いた元の文) を返す。黙って返す (無いのが普通の id 用)。"""
+    if _state['name'] is None:
+        load()
+    s = _state['strings'].get(key)
+    if s is None:
+        s = _state['base'].get(key)
+    return default if s is None else s
+
+
 def T(key, **kw):
     """id key の文字 (今の言語)。kw は {名前} に差し込む値。"""
     if _state['name'] is None:
