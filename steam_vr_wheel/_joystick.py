@@ -7133,6 +7133,8 @@ PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view'
 #     割り当ての命令はパネルの実行 (panel_execute) だけ通す。'engine.off_pad' = true なら、ボタンと十字キー (POV) もゲームへ出す
 #     (ゲームのメニューを操作するため)。
 #   - かけたとき: 'engine.reboot_on_start' = true なら HUD REBOOT (パネルも描き直す)、false なら HUD を出し直す。
+#   - (0.1.63) 項目に "single": {"command": "vjoy_button" / "key", "args": {...}} を書くと、1 回目の実行でそのボタン / キーも出す
+#     (ゲーム側のエンジン始動などを同じ項目に載せる)。2 回目 (ダブル) はエンジンの切り替えだけ。
 #   - 起動時: 'engine.start_off' = true なら止めた状態から始まる。プロファイルを読み込んだときも、その値に合わせる (0.1.62)。
 #   - 'engine.keep_window' = true (既定) なら、HUD の中身だけ消して、覗く窓のふち (HUD_DEBUG_EDGE_PX の縦線) は残す。
 ENGINE_DOUBLE_SEC = 0.6                    # [CONFIG] (0.1.62) ENGINE START の 2 回の実行をダブルとみなす間 [秒]
@@ -7836,7 +7838,15 @@ class InputLayer(object):
             last = getattr(self, '_engine_click', None)
             if last is None or now - last > float(assist_cfg(self.owner, 'engine.double_sec', ENGINE_DOUBLE_SEC)):
                 self._engine_click = now
-                return 'ENGINE {}: もう一度で実行'.format('STOP' if self.owner.engine_on else 'START')
+                text = 'ENGINE {}: もう一度で実行'.format('STOP' if self.owner.engine_on else 'START')
+                one = row.get('single')             # 0.1.63: 1 回の実行で出すボタン / キー (ゲームのエンジン始動など。パネルの枠の節約。本人 12-07)
+                if isinstance(one, dict) and one.get('command') in ('vjoy_button', 'key'):
+                    sub = dict(one)
+                    sub.setdefault('hud', row.get('hud'))
+                    text += '。1 回目: ' + str(self._panel_item_press(side, slot, sub, how))
+                elif one is not None:
+                    print("[Panel] Warning: ENGINE START の single は {{\"command\": \"vjoy_button\" か \"key\", \"args\": ...}} の形で書いてください ({} の {})".format(side, slot))
+                return text
             self._engine_click = None
             self.owner.engine_set(not self.owner.engine_on, 'パネル')
             return 'ENGINE {}'.format('START' if self.owner.engine_on else 'STOP')
@@ -8307,6 +8317,7 @@ STARTUP_SETTINGS = [
     ('exp.throttle_limiter', 'THROTTLE_ACCELERATOR_LIMITTER', 'bool', None, None),
     ('exp.throttle_limit_ratio', 'THROTTLE_ACCEL_LIMIT_RATIO', 'float', 0.1, 1.0),
     ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', None, None),
+    ('hud.boot_sequence', 'HUD_BOOT_SEQUENCE', 'bool', None, None),     # 0.1.63: 起動の流れ (バーとロゴ) を使うか (HUD REBOOT)
 ]
 HUD_TEXT_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # (0.1.61) HUD の文字 (Hornet) で安全に描ける字
 # (0.1.61 2026-12-06) その場で効く起動時の設定 (毎フレーム読む値)。ほかは HUD を作るときに使うので、HUD REBOOT

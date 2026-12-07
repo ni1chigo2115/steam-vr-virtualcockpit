@@ -183,7 +183,7 @@ PANEL_BACK_SLOT = '1'                   # 下の階層で「戻る」に予約�
 VIEW_DOUBLE_BUTTON_DEFAULT = 10   # 0.1.7: _joystick.py の VIEW_DOUBLE_BUTTON と同じ (項目に double が無いときに押すボタン)
 _NO_DOUBLE = object()
 _NO_VALUE = object()              # 0.1.11: settings にキーが無い印             # 0.1.7: 項目に double が書かれていない印
-ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud', 'double']   # 0.1.6: double (VIEW のダブルクリック)
+ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud', 'double', 'single']   # 0.1.6: double (VIEW のダブルクリック)。0.1.21: single (ENGINE START の 1 回目で出すボタン / キー。今は JSON に書く)
 TOP_KEY_ORDER = ['format', 'format_version', 'profile', 'settings', 'input', 'panels']
 PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view', 'engine_start']   # 0.1.17: 'engine_start' = ダブルトリガーでエンジンを かける / 止める
 #   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
@@ -617,6 +617,8 @@ SETTING_SPECS = [
     _spec('engine.reboot_on_start', 'エンジン: かけたら HUD REBOOT', 'bool', False, 'true = エンジンをかけたとき HUD をパネルごと作り直す。false = 隠した HUD を出し直すだけ。'),
     _spec('engine.off_pad', 'エンジン: 止めている間もボタンと十字キー', 'bool', False, 'true = エンジンを止めている間も、ボタンと十字キー (POV) をゲームへ出す (ゲームのメニュー用)。HUD は止まっているので十字の印は出ない。'),
     _spec('engine.keep_window', 'エンジン: 止めている間も窓のふち', 'bool', True, 'true = エンジンを止めている間も、HUD の覗く窓のふち (縦線) は出す (中身だけ消す)。false = HUD ごと隠す。'),
+    _spec('hud.boot_sequence', 'HUD: 起動の流れ (バーとロゴ) (HUD REBOOT)', 'bool', True,
+          'true = 起動とエンジン始動のときに、ログ・進み具合のバー・ロゴを出してから HUD を出す。false = ロゴだけ (早く始めたいとき)。'),
     _spec('hud.mnvr_buttons', 'HUD: MNVR を光らせる vJoy のボタン', 'intlist_or_null', None,
           'ここに書いた vJoy のボタン (1〜128、カンマで区切る) が押されている間、HUD の MNVR を光らせる。ボタンの割り当てでもパネルでも、'
           'どちらから出したボタンでも光る。空 = パネルの項目の "hud": "mnvr" だけ。'),
