@@ -2441,6 +2441,7 @@ class SettingsTab(wx.Panel):
         self.frame = frame
         self.model = frame.model
         self.rows = []
+        self.style_preview = None
         sc = wx.ScrolledWindow(self)
         sc.SetScrollRate(0, 12)
         v = wx.BoxSizer(wx.VERTICAL)
@@ -2490,6 +2491,9 @@ class SettingsTab(wx.Panel):
                 self.group_heads[gi] = head
                 self.jump_targets.append((title, head))
                 v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
+                if gi < len(SETTING_GROUPS) and SETTING_GROUPS[gi][1][0] == 'hud.':
+                    self.style_preview = HudStylePreview(sc, self)     # 0.1.22: HUD の文字の見え方の見本
+                    v.Add(self.style_preview, 0, wx.LEFT | wx.BOTTOM, 8)
             row = ParamRow(sc, spec, self.on_row_change)
             self.rows.append(row)
             v.Add(row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
@@ -2613,6 +2617,8 @@ class SettingsTab(wx.Panel):
             present = bool(settings) and key in settings
             row.load(present, settings[key] if present else None)
             row.set_active(usable)
+        if self.style_preview is not None:
+            self.style_preview.Refresh()
         extra_lines = []
         if settings:
             for k in settings:
@@ -2774,6 +2780,8 @@ class SettingsTab(wx.Panel):
             return      # 0.1.14: 値が変わっていない (読み込みのときの wx のイベントが後から届いたもの)。送らない (#159、コクピットが重くなる)
         if not on and key not in settings:
             return
+        if self.style_preview is not None and key in HudStylePreview.KEYS:
+            self.style_preview.Refresh()
         if on:
             settings[key] = row.get_value()
         elif key in settings:
@@ -2789,6 +2797,67 @@ def _same_setting_value(a, b):
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         return abs(float(a) - float(b)) < 5e-5
     return a == b
+
+
+class HudStylePreview(wx.Panel):
+    """0.1.22 (本人 12-07): HUD の文字の見え方の見本。通知の段の背景の濃さ・不透明度・にじむ光を、明るい空 / 夕方 /
+    暗い空 / 雲の上に描く。VR に入らずに読みやすさを比べる用 (色と光は近い形。実物は PIL で描くので少し違う)。
+    値はプロファイルのタブの行 (書かない行は既定値) から読む。これらの設定は HUD を作るときに絵に焼くので、VR へは HUD REBOOT で効く。"""
+    KEYS = ('hud.row_bg_alpha', 'exp.hud_opacity', 'exp.hud_glow_strength')
+    GREEN = (130, 255, 180)                    # _joystick.py の HUD_COLOR_GREEN と同じ
+    SKIES = (((150, 190, 235), (205, 225, 245)), ((235, 150, 80), (120, 80, 110)),
+             ((20, 28, 45), (45, 55, 75)), ((240, 240, 240), (200, 205, 210)))
+    W, H = 640, 96
+
+    def __init__(self, parent, tab):
+        wx.Panel.__init__(self, parent, size=(self.W, self.H))
+        self.tab = tab
+        self.SetMinSize((self.W, self.H))
+        self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
+        self.Bind(wx.EVT_PAINT, self.on_paint)
+        self.SetToolTip(T('gui.hud_preview.tip'))
+
+    def _value(self, key):
+        for row in self.tab.rows:
+            if row.spec['key'] == key:
+                try:
+                    v = row.get_value() if row.chk.GetValue() else row.spec['default']
+                    return max(0.0, min(1.0, float(v)))
+                except Exception:
+                    return float(row.spec['default'])
+        return 0.0
+
+    def on_paint(self, event):
+        dc = wx.AutoBufferedPaintDC(self)
+        gc = wx.GraphicsContext.Create(dc)
+        if gc is None:
+            return
+        plate = self._value('hud.row_bg_alpha')
+        op = self._value('exp.hud_opacity')
+        glow = self._value('exp.hud_glow_strength')
+        n = len(self.SKIES)
+        cw = self.W // n
+        font = wx.Font(13, wx.FONTFAMILY_TELETYPE, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD)
+        g = self.GREEN
+        for i, (top, bottom) in enumerate(self.SKIES):
+            x0 = i * cw
+            gc.SetBrush(gc.CreateLinearGradientBrush(x0, 0, x0, self.H, wx.Colour(*top), wx.Colour(*bottom)))
+            gc.SetPen(wx.TRANSPARENT_PEN)
+            gc.DrawRectangle(x0, 0, cw, self.H)
+            for j, word in enumerate(('CRUISE', 'GEAR', '350')):
+                y = 14 + j * 26
+                gc.SetFont(font, wx.Colour(0, 0, 0))
+                tw, th = gc.GetTextExtent(word)[:2]
+                tx = x0 + (cw - tw) / 2.0
+                if plate > 0:
+                    gc.SetBrush(wx.Brush(wx.Colour(0, 0, 0, int(255 * plate))))
+                    gc.DrawRectangle(tx - 6, y - 2, tw + 12, th + 4)
+                if glow > 0:                         # にじむ光: 少しずらした薄い文字を重ねる (近い形)
+                    gc.SetFont(font, wx.Colour(g[0], g[1], g[2], int(90 * glow * op)))
+                    for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)):
+                        gc.DrawText(word, tx + dx, y + dy)
+                gc.SetFont(font, wx.Colour(g[0], g[1], g[2], int(255 * op)))
+                gc.DrawText(word, tx, y)
 
 
 # ------------------------------------------------------------------------------

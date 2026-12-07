@@ -278,6 +278,7 @@
     "gui.profile.simple.tip": "Show only the commonly used settings. Hidden settings stay in the profile as they are",
     "gui.profile.section.position": "HUD height (hud.position)",
     "gui.profile.section.indicators": "HUD indicator rows (hud.indicators)",
-    "gui.profile.section.extra": "Other settings (read only, saved as they are)"
+    "gui.profile.section.extra": "Other settings (read only, saved as they are)",
+    "gui.hud_preview.tip": "HUD text sample (bright sky / sunset / dark sky / cloud). Changes with the indicator row background below and with Opacity and Glow strength under Experimental. Applies in VR after HUD REBOOT"
   }
 }
