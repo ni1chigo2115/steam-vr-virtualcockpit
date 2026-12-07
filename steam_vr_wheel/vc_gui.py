@@ -3606,11 +3606,11 @@ class PanelTab(wx.Panel):
     # ---- 画面の組み立て ----
     def _build(self):
         self.tree = wx.TreeCtrl(self, size=(290, -1), style=wx.TR_HAS_BUTTONS | wx.TR_HIDE_ROOT | wx.TR_SINGLE)
-        self.btn_add = wx.Button(self, label='スロットを足す')
-        self.btn_del = wx.Button(self, label='消す')
-        self.btn_folder = wx.Button(self, label='フォルダを足す')
-        self.btn_up = wx.Button(self, label='上へ')
-        self.btn_down = wx.Button(self, label='下へ')
+        self.btn_add = wx.Button(self, label=T('gui.panels.add_slot'))
+        self.btn_del = wx.Button(self, label=T('gui.delete'))
+        self.btn_folder = wx.Button(self, label=T('gui.panels.add_folder'))
+        self.btn_up = wx.Button(self, label=T('gui.up'))
+        self.btn_down = wx.Button(self, label=T('gui.down'))
         grid = wx.FlexGridSizer(3, 2, 4, 4)
         for b in (self.btn_add, self.btn_del, self.btn_folder, self.btn_up, self.btn_down):
             grid.Add(b, 0, wx.EXPAND)
@@ -3621,7 +3621,7 @@ class PanelTab(wx.Panel):
         self.form = wx.ScrolledWindow(self)
         self.form.SetScrollRate(0, 12)
         fv = wx.BoxSizer(wx.VERTICAL)
-        self.info = _gray(wx.StaticText(self.form, label='左の木からスロットかフォルダを選んでください。'))
+        self.info = _gray(wx.StaticText(self.form, label=T('gui.panels.pick')))
         fv.Add(self.info, 0, wx.ALL, 8)
         self.box_folder = self._build_folder_box(self.form)
         fv.Add(self.box_folder, 0, wx.EXPAND | wx.ALL, 4)
@@ -3638,7 +3638,7 @@ class PanelTab(wx.Panel):
         pair.Add(self.preview_r, 0)
         right = wx.BoxSizer(wx.VERTICAL)
         right.Add(pair, 0)
-        right.Add(_gray(wx.StaticText(self, label='見本: 左パネル (今の階層) と右パネルを並べて出します。1 番が上、時計回り。\n黄色の縁 = 編集中の項目、灰 = NONE/REST、赤紫 = 書いていない番号、緑 = 戻る')), 0, wx.TOP, 6)
+        right.Add(_gray(wx.StaticText(self, label=T('gui.panels.preview.help'))), 0, wx.TOP, 6)
 
         top = wx.BoxSizer(wx.HORIZONTAL)
         top.Add(left, 0, wx.EXPAND | wx.ALL, 6)
@@ -3646,12 +3646,12 @@ class PanelTab(wx.Panel):
         top.Add(right, 0, wx.ALL, 6)
 
         self.val = wx.ListCtrl(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(-1, 140))
-        self.val.InsertColumn(0, '種類', width=60)
-        self.val.InsertColumn(1, '場所', width=170)
-        self.val.InsertColumn(2, '内容', width=800)
+        self.val.InsertColumn(0, T('gui.panels.col.kind'), width=60)
+        self.val.InsertColumn(1, T('gui.panels.col.where'), width=170)
+        self.val.InsertColumn(2, T('gui.panels.col.text'), width=800)
         v = wx.BoxSizer(wx.VERTICAL)
         v.Add(top, 1, wx.EXPAND)
-        v.Add(_bold(wx.StaticText(self, label='警告の一覧 (変えるたびに作り直します)')), 0, wx.LEFT, 8)
+        v.Add(_bold(wx.StaticText(self, label=T('gui.panels.warnings'))), 0, wx.LEFT, 8)
         v.Add(self.val, 0, wx.EXPAND | wx.ALL, 6)
         self.SetSizer(v)
 
@@ -3684,14 +3684,14 @@ class PanelTab(wx.Panel):
         self.folder_title = _bold(wx.StaticText(p, label=''))
         v.Add(self.folder_title, 0, wx.ALL, 4)
         self.txt_fname = wx.TextCtrl(p, size=(220, -1), style=wx.TE_PROCESS_ENTER)
-        self.btn_rename = wx.Button(p, label='名前を変える')
-        self.btn_root = wx.Button(p, label='ルートにする')
+        self.btn_rename = wx.Button(p, label=T('gui.panels.rename'))
+        self.btn_root = wx.Button(p, label=T('gui.panels.make_root'))
         r = wx.BoxSizer(wx.HORIZONTAL)
         r.Add(self.txt_fname, 0, wx.RIGHT, 6)
         r.Add(self.btn_rename, 0, wx.RIGHT, 6)
         r.Add(self.btn_root, 0)
         v.Add(r, 0, wx.ALL, 4)
-        v.Add(_gray(wx.StaticText(p, label='名前を変えると、指している項目の folder も書き換えます。')), 0, wx.ALL, 4)
+        v.Add(_gray(wx.StaticText(p, label=T('gui.panels.rename.help'))), 0, wx.ALL, 4)
         p.SetSizer(v)
         self.btn_rename.Bind(wx.EVT_BUTTON, self.on_rename)
         self.txt_fname.Bind(wx.EVT_TEXT_ENTER, self.on_rename)
@@ -3702,10 +3702,9 @@ class PanelTab(wx.Panel):
         """左右のパネル全体の設定 (今は latch だけ)。"""
         p = wx.Panel(parent)
         v = wx.BoxSizer(wx.VERTICAL)
-        self.chk_latch = wx.CheckBox(p, label='選びを残す (latch)')
+        self.chk_latch = wx.CheckBox(p, label=T('gui.panels.latch'))
         v.Add(self.chk_latch, 0, wx.ALL, 4)
-        v.Add(_gray(wx.StaticText(p, label='チェックあり (既定) = スティックを中央に戻しても、選んだ項目が残る。\n'
-                                           '外す = 中央に戻すと選びが消えて、前に選んでいた項目に戻る。項目ごとの latch があれば、そちらが先。')),
+        v.Add(_gray(wx.StaticText(p, label=T('gui.panels.latch.help'))),
               0, wx.LEFT | wx.BOTTOM, 4)
         p.SetSizer(v)
         self.chk_latch.Bind(wx.EVT_CHECKBOX, self.on_side_latch)
@@ -3727,18 +3726,18 @@ class PanelTab(wx.Panel):
         self.slot_title = _bold(wx.StaticText(p, label=''))
         v.Add(self.slot_title, 0, wx.ALL, 4)
 
-        self.row_kind, self.ch_kind = self._mk_row(p, '種類', lambda q: wx.Choice(q, choices=[KIND_ITEM]))
-        self.row_label, self.txt_label = self._mk_row(p, 'ラベル', lambda q: wx.TextCtrl(q, size=(170, -1)))
-        self.btn_glyph = wx.Button(self.row_label, label='印…', size=(46, -1))
-        self.btn_glyph.SetToolTip('パッドの印 ({A} など) をラベルに入れる')
+        self.row_kind, self.ch_kind = self._mk_row(p, T('gui.panels.kind'), lambda q: wx.Choice(q, choices=[KIND_ITEM]))
+        self.row_label, self.txt_label = self._mk_row(p, T('gui.panels.label'), lambda q: wx.TextCtrl(q, size=(170, -1)))
+        self.btn_glyph = wx.Button(self.row_label, label=T('gui.panels.glyph_btn'), size=(46, -1))
+        self.btn_glyph.SetToolTip(T('gui.panels.glyph_btn.tip'))
         self.row_label.GetSizer().Add(self.btn_glyph, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 6)
         self.lbl_hint = _gray(wx.StaticText(p, label=''))
         self.row_glyph, self.ch_glyph = self._mk_row(
-            p, '印 (glyph)', lambda q: wx.Choice(q, choices=['(自動)', '出さない'] + GLYPH_NAMES))
-        self.lbl_glyph = _gray(wx.StaticText(p, label='自動 = ボタン番号から印を選んでラベルの横に出す。ラベルに {A} などを書いたときは自動の印は付かない。'))
-        self.row_folder, self.ch_folder = self._mk_row(p, '入るフォルダ', lambda q: wx.Choice(q, choices=['']))
+            p, T('gui.panels.glyph'), lambda q: wx.Choice(q, choices=[T('gui.panels.glyph.auto'), T('gui.panels.glyph.off')] + GLYPH_NAMES))
+        self.lbl_glyph = _gray(wx.StaticText(p, label=T('gui.panels.glyph.help')))
+        self.row_folder, self.ch_folder = self._mk_row(p, T('gui.panels.folder'), lambda q: wx.Choice(q, choices=['']))
         self.row_cmd, self.ch_cmd = self._mk_row(
-            p, '命令 (command)', lambda q: wx.Choice(q, choices=['(なし)'] + PANEL_COMMANDS))
+            p, T('gui.panels.command'), lambda q: wx.Choice(q, choices=[T('gui.none')] + PANEL_COMMANDS))
         for r in (self.row_kind, self.row_label):
             v.Add(r, 0, wx.EXPAND | wx.ALL, 2)
         v.Add(self.lbl_hint, 0, wx.LEFT, 130)
@@ -3748,58 +3747,54 @@ class PanelTab(wx.Panel):
         v.Add(self.row_cmd, 0, wx.EXPAND | wx.ALL, 2)
 
         # args: vjoy_button
-        self.pnl_vjoy, self.txt_buttons = self._mk_row(p, 'ボタン番号', lambda q: wx.TextCtrl(q, size=(160, -1)))
+        self.pnl_vjoy, self.txt_buttons = self._mk_row(p, T('gui.panels.button'), lambda q: wx.TextCtrl(q, size=(160, -1)))
         vj = wx.BoxSizer(wx.VERTICAL)
         vj.Add(self.pnl_vjoy, 0, wx.EXPAND | wx.ALL, 2)
-        self.lbl_vjoy = _gray(wx.StaticText(p, label='1〜128。同時押しはカンマで区切る (例 3,5)。1 つなら {"button": N}、複数なら {"buttons": [..]}。'))
+        self.lbl_vjoy = _gray(wx.StaticText(p, label=T('gui.panels.button.help')))
         v.Add(vj, 0, wx.EXPAND)
         v.Add(self.lbl_vjoy, 0, wx.LEFT, 130)
         # args: key (0.1.5)
-        self.pnl_key, self.txt_keys = self._mk_row(p, 'キー', lambda q: wx.TextCtrl(q, size=(160, -1)))
+        self.pnl_key, self.txt_keys = self._mk_row(p, T('gui.panels.key'), lambda q: wx.TextCtrl(q, size=(160, -1)))
         v.Add(self.pnl_key, 0, wx.EXPAND | wx.ALL, 2)
-        self.lbl_key = _gray(wx.StaticText(p, label='キーボードのキー (例 1、F1、LSHIFT)。同時押しはカンマで区切る (例 LSHIFT,1)。'
-                                                     'ゲームの窓が前にあるときだけ届く。'))
+        self.lbl_key = _gray(wx.StaticText(p, label=T('gui.panels.key.help')))
         v.Add(self.lbl_key, 0, wx.LEFT, 130)
         # args: brake
         self.pnl_brake = wx.Panel(p)
         bv = wx.BoxSizer(wx.VERTICAL)
-        bv.Add(_gray(wx.StaticText(self.pnl_brake, label='brake の上書き (外した項目は、プロファイルの settings の brake.* を使う)')), 0, wx.ALL, 2)
+        bv.Add(_gray(wx.StaticText(self.pnl_brake, label=T('gui.panels.brake.head'))), 0, wx.ALL, 2)
         for spec in BRAKE_ARG_SPECS:
-            row = ParamRow(self.pnl_brake, spec, self.on_brake_row, write_label='上書きする', strip_prefix='brake.')
+            row = ParamRow(self.pnl_brake, spec, self.on_brake_row, write_label=T('gui.panels.brake.override'), strip_prefix='brake.')
             self.brake_rows.append(row)
             bv.Add(row, 0, wx.EXPAND)
         self.pnl_brake.SetSizer(bv)
         v.Add(self.pnl_brake, 0, wx.EXPAND | wx.LEFT, 10)
         # args: cruise
         self.pnl_cruise, self.ch_action = self._mk_row(
-            p, 'cruise の動き', lambda q: wx.Choice(q, choices=['(既定: toggle)'] + CRUISE_ACTIONS))
+            p, T('gui.panels.cruise'), lambda q: wx.Choice(q, choices=[T('gui.panels.cruise.default')] + CRUISE_ACTIONS))
         v.Add(self.pnl_cruise, 0, wx.EXPAND | wx.ALL, 2)
-        self.lbl_cruise = _gray(wx.StaticText(p, label='toggle = トリガーの二度引きが要る。on / off / center = トリガー 1 回で実行。'))
+        self.lbl_cruise = _gray(wx.StaticText(p, label=T('gui.panels.cruise.help')))
         v.Add(self.lbl_cruise, 0, wx.LEFT, 130)
         # 0.1.7: VIEW のダブルクリック (項目の "double")
         self.pnl_dbl, self.ch_dbl = self._mk_row(
-            p, 'ダブルクリック', lambda q: wx.Choice(q, choices=['(既定: vJoy ボタン {})'.format(VIEW_DOUBLE_BUTTON_DEFAULT),
-                                                              'vJoy ボタン', 'キーボード', '使わない']))
+            p, T('gui.panels.double'), lambda q: wx.Choice(q, choices=[T('gui.panels.double.default').format(VIEW_DOUBLE_BUTTON_DEFAULT),
+                                                              T('gui.panels.double.button'), T('gui.panels.double.key'), T('gui.panels.double.off')]))
         v.Add(self.pnl_dbl, 0, wx.EXPAND | wx.ALL, 2)
-        self.pnl_dbl_val, self.txt_dbl = self._mk_row(p, '  番号 / キー', lambda q: wx.TextCtrl(q, size=(160, -1)))
+        self.pnl_dbl_val, self.txt_dbl = self._mk_row(p, T('gui.panels.double.value'), lambda q: wx.TextCtrl(q, size=(160, -1)))
         v.Add(self.pnl_dbl_val, 0, wx.EXPAND | wx.ALL, 2)
         self.lbl_dbl = _gray(wx.StaticText(
-            p, label='VIEW を二度引き (スティックで実行する項目は二度倒し) したときに押すもの。ボタンは 1〜128 の番号 1 つ、\n'
-                     'キーは名前 (カンマで同時押し)。押している間は VIEW を止め、RX / RY は中央。'))
+            p, label=T('gui.panels.double.help')))
         v.Add(self.lbl_dbl, 0, wx.LEFT, 130)
         self._dbl_unknown = False
 
-        self.row_exec, self.ch_exec = self._mk_row(p, '実行 (exec)', lambda q: wx.Choice(q, choices=['(既定: tilt)', 'tilt', 'trigger']))
-        self.row_hold, self.ch_hold = self._mk_row(p, '押しっぱなし (hold)', lambda q: wx.Choice(q, choices=['(既定)', 'true', 'false']))
-        self.row_blocka, self.ch_blocka = self._mk_row(p, 'A を封じる (block_a)', lambda q: wx.Choice(q, choices=['(既定)', 'true', 'false']))
-        self.row_latch, self.ch_latch = self._mk_row(p, '選びが残る (latch)', lambda q: wx.Choice(q, choices=['(既定)', 'true', 'false']))
-        self.row_hud, self.ch_hud = self._mk_row(p, 'HUD の印 (hud)', lambda q: wx.Choice(q, choices=['(なし)'] + HUD_MARKS))
+        self.row_exec, self.ch_exec = self._mk_row(p, T('gui.panels.exec'), lambda q: wx.Choice(q, choices=[T('gui.panels.exec.default'), 'tilt', 'trigger']))
+        self.row_hold, self.ch_hold = self._mk_row(p, T('gui.panels.hold'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
+        self.row_blocka, self.ch_blocka = self._mk_row(p, T('gui.panels.block_a'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
+        self.row_latch, self.ch_latch = self._mk_row(p, T('gui.panels.item_latch'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
+        self.row_hud, self.ch_hud = self._mk_row(p, T('gui.panels.hud'), lambda q: wx.Choice(q, choices=[T('gui.none')] + HUD_MARKS))
         for r in (self.row_exec, self.row_hold, self.row_blocka, self.row_latch, self.row_hud):
             v.Add(r, 0, wx.EXPAND | wx.ALL, 2)
         self.lbl_misc = _gray(wx.StaticText(
-            p, label='exec = 右パネルだけ (tilt はスティックを倒す、trigger はトリガー)。hold = 操作が続く間ボタンを押し続ける。\n'
-                     'block_a = 選んでいる間、A ボタンをゲームへ出さない。hud = 押している間、その HUD の印を光らせる。\n'
-                     'latch = false にすると、スティックを中央に戻したとき選びが消えて、前に選んでいた項目に戻る (右の TGT など)。'))
+            p, label=T('gui.panels.options.help')))
         v.Add(self.lbl_misc, 0, wx.LEFT | wx.TOP, 6)
         p.SetSizer(v)
 
@@ -3888,7 +3883,7 @@ class PanelTab(wx.Panel):
             root = self.tree.AddRoot('panels')
             data = self.model.data
             # 左
-            lnode = self.tree.AppendItem(root, 'left_game  (左パネル)')
+            lnode = self.tree.AppendItem(root, T('gui.panels.tree.left'))
             self.tree.SetItemData(lnode, ('side', 'left'))
             self.node_of[('side', 'left')] = lnode
             folders = get_folders(data)
@@ -3898,14 +3893,14 @@ class PanelTab(wx.Panel):
                 names += [n for n in folders if n != rootname]
                 for fname in names:
                     key = ('folder', 'left', fname)
-                    fnode = self.tree.AppendItem(lnode, '{}{}'.format(fname, '  (ルート)' if fname == rootname else ''))
+                    fnode = self.tree.AppendItem(lnode, '{}{}'.format(fname, T('gui.panels.root') if fname == rootname else ''))
                     self.tree.SetItemData(fnode, key)
                     self.node_of[key] = fnode
                     table = folders[fname]
                     if isinstance(table, dict):
                         self._add_slot_nodes(fnode, 'left', fname, table, fname == rootname)
             # 右
-            rnode = self.tree.AppendItem(root, 'right_game  (右パネル)')
+            rnode = self.tree.AppendItem(root, T('gui.panels.tree.right'))
             self.tree.SetItemData(rnode, ('side', 'right'))
             self.node_of[('side', 'right')] = rnode
             rtable = get_table(data, 'right', 'items')
@@ -3935,7 +3930,7 @@ class PanelTab(wx.Panel):
     def _add_slot_nodes(self, parent, side, fname, table, root):
         if not root:
             key = ('back', side, fname)
-            n = self.tree.AppendItem(parent, '1: (戻る・予約)')
+            n = self.tree.AppendItem(parent, T('gui.panels.slot1_back'))
             self.tree.SetItemData(n, key)
             self.tree.SetItemTextColour(n, wx.Colour(*GRAY))
         for slot, written in self._slot_range(table, root):
@@ -3943,7 +3938,7 @@ class PanelTab(wx.Panel):
             if written:
                 n = self.tree.AppendItem(parent, self._item_text(slot, table[slot]))
             else:
-                n = self.tree.AppendItem(parent, '{}: (空)'.format(slot))
+                n = self.tree.AppendItem(parent, T('gui.panels.slot_empty').format(slot))
                 self.tree.SetItemTextColour(n, wx.Colour(200, 40, 190))
             self.tree.SetItemData(n, key)
             self.node_of[key] = n
@@ -3990,16 +3985,16 @@ class PanelTab(wx.Panel):
                 sd = get_side(self.model.data, key[1])
                 self.chk_latch.SetValue(not (isinstance(sd, dict) and sd.get('latch') is False))
             if kind == 'side':
-                self.info.SetLabel('左パネル (left_game): フォルダを入れ子にできる。\n右パネル (right_game): 1 階層だけ。フォルダは書けません。'
+                self.info.SetLabel(T('gui.panels.info.left')
                                    if key[1] == 'left' else
-                                   '右パネル (right_game): 1 階層だけ。フォルダは書けません。\n「スロットを足す」で項目を足せます。')
+                                   T('gui.panels.info.right'))
             elif kind == 'back':
-                self.info.SetLabel('1 番は下の階層の「戻る」に予約されています。ここには書けません。')
+                self.info.SetLabel(T('gui.panels.info.slot1'))
             elif key is None:
-                self.info.SetLabel('左の木からスロットかフォルダを選んでください。')
+                self.info.SetLabel(T('gui.panels.pick'))
             if kind == 'folder':
                 rootname = panel_root_name(self.model.data)
-                self.folder_title.SetLabel('フォルダ: {}{}'.format(key[2], '  (ルート)' if key[2] == rootname else ''))
+                self.folder_title.SetLabel(T('gui.panels.folder_title').format(key[2], T('gui.panels.root') if key[2] == rootname else ''))
                 self.txt_fname.ChangeValue(key[2])
                 self.btn_root.Enable(key[2] != rootname)
             if kind == 'slot':
@@ -4013,7 +4008,7 @@ class PanelTab(wx.Panel):
         _, side, fname, slot = self.cur
         item = self.cur_item
         is_left = side == 'left'
-        self.slot_title.SetLabel('{} パネル / {} / スロット {}'.format('左' if is_left else '右', fname if is_left else '', slot).replace(' /  /', ' /'))
+        self.slot_title.SetLabel(T('gui.panels.slot_title').format(T('gui.panels.side.left') if is_left else T('gui.panels.side.right'), fname if is_left else '', slot).replace(' /  /', ' /'))
         kinds = [KIND_ITEM] + ([KIND_FOLDER] if is_left else []) + [KIND_NONE, KIND_REST, KIND_EMPTY]
         self.ch_kind.Clear()
         for k in kinds:
@@ -4054,7 +4049,7 @@ class PanelTab(wx.Panel):
         self.row_cmd.Show(show_cmd)
         cmd = item.get('command') if has else None
         self.ch_cmd.Clear()
-        for c in ['(なし)'] + PANEL_COMMANDS:
+        for c in [T('gui.none')] + PANEL_COMMANDS:
             self.ch_cmd.Append(c)
         if cmd is None:
             self.ch_cmd.SetSelection(0)
@@ -4107,7 +4102,7 @@ class PanelTab(wx.Panel):
             cur = str(cur).strip().upper()
         if cur is not None and cur not in self._hud_opts:
             self._hud_opts.append(cur)                                  # 知らない値もそのまま残す
-        self.ch_hud.SetItems(['(なし)'] + [str(o) for o in self._hud_opts])
+        self.ch_hud.SetItems([T('gui.none')] + [str(o) for o in self._hud_opts])
         self._set_choice(self.ch_hud, cur, self._hud_opts, 1)
         self.box_slot.Layout()
 
@@ -4123,7 +4118,7 @@ class PanelTab(wx.Panel):
         elif isinstance(value, str) and value in GLYPH_NAMES:
             ch.SetSelection(2 + GLYPH_NAMES.index(value))
         else:
-            ch.SetSelection(ch.Append('(不明) {}'.format(json.dumps(value, ensure_ascii=False))))
+            ch.SetSelection(ch.Append(T('gui.panels.unknown').format(json.dumps(value, ensure_ascii=False))))
 
     def on_glyph_button(self, event):
         """ラベルの横の「印…」: 印の一覧を出し、選んだ印を {A} の形でカーソルの位置に入れる。"""
@@ -4138,7 +4133,7 @@ class PanelTab(wx.Panel):
             self._glyph_popup = pop
         except Exception as e:
             print('[VC] 印の一覧を開けません: {}'.format(e))
-            self.frame.set_status('印の一覧を開けません: {}'.format(e))
+            self.frame.set_status(T('gui.panels.glyph_list_failed').format(e))
 
     def _insert_glyph(self, name, pos):
         if self.cur_item is None:
@@ -4171,10 +4166,10 @@ class PanelTab(wx.Panel):
         text = self.txt_label.GetValue()
         bad = sorted(set(c for c in label_plain_chars(text) if c not in LABEL_OK_CHARS))
         unknown = [v for k, v in split_label_tokens(text) if k == 'u']
-        self.lbl_hint.SetLabel('HUD の文字で出せない字: {}'.format(' '.join(bad)[:30]) if bad else
-                               'HUD は英大文字・数字・空白 / . - + を出せます。{A} などはパッドの印 (「印…」で入れる)')
+        self.lbl_hint.SetLabel(T('gui.panels.label.bad_chars').format(' '.join(bad)[:30]) if bad else
+                               T('gui.panels.label.ok_chars'))
         if unknown:
-            self.lbl_hint.SetLabel('知らない印: {} (字として描かれます)'.format(' '.join(unknown)[:40]))
+            self.lbl_hint.SetLabel(T('gui.panels.label.unknown_glyph').format(' '.join(unknown)[:40]))
 
     # ---- フォームの変更 ----
     def on_kind(self, event):
@@ -4196,7 +4191,7 @@ class PanelTab(wx.Panel):
         if kind == KIND_FOLDER:
             others = [n for n in (get_folders(self.model.data) or {}) if n != fname]
             if not others:
-                self.frame.set_status('入れるフォルダがありません。先に「フォルダを足す」を押してください')
+                self.frame.set_status(T('gui.panels.no_folder'))
                 self.model_changed(rebuild=True)
                 return
             item.pop('type', None)
@@ -4215,7 +4210,7 @@ class PanelTab(wx.Panel):
             return
         sel = self.ch_cmd.GetString(self.ch_cmd.GetSelection())
         item = self.cur_item
-        if sel == '(なし)':
+        if sel == T('gui.none'):
             item.pop('command', None)
         else:
             item['command'] = sel
@@ -4305,12 +4300,12 @@ class PanelTab(wx.Panel):
                 item['double'] = collections.OrderedDict([('command', 'vjoy_button'),
                                                           ('args', collections.OrderedDict([('button', int(raw))]))])
             else:
-                self.frame.set_status('ダブルクリックのボタン番号は 1〜128 の整数 1 つです (今の入力は保存に入れていません)')
+                self.frame.set_status(T('gui.panels.double.bad_button'))
         else:
             names = [k.upper() for k in raw.split(',') if k]
             bad = [k for k in names if not is_key_name(k)]
             if not names or bad:
-                self.frame.set_status('ダブルクリックのキーの名前を書いてください: {} (今の入力は保存に入れていません)'.format(', '.join(bad) or '空'))
+                self.frame.set_status(T('gui.panels.double.need_key').format(', '.join(bad) or T('gui.empty')))
             else:
                 args = collections.OrderedDict([('key', names[0])] if len(names) == 1 else [('keys', names)])
                 item['double'] = collections.OrderedDict([('command', 'key'), ('args', args)])
@@ -4333,7 +4328,7 @@ class PanelTab(wx.Panel):
                     else:
                         ok = False
             if not ok:
-                self.frame.set_status('ボタン番号は 1〜128 の整数をカンマで区切ってください (今の入力は保存に入れていません)')
+                self.frame.set_status(T('gui.panels.bad_buttons'))
             else:
                 args.pop('button', None)
                 args.pop('buttons', None)
@@ -4345,7 +4340,7 @@ class PanelTab(wx.Panel):
             names = [p.strip().upper() for p in self.txt_keys.GetValue().replace('、', ',').split(',') if p.strip()]
             bad = [k for k in names if not is_key_name(k)]
             if bad:
-                self.frame.set_status('知らないキーの名前です: {} (今の入力は保存に入れていません)'.format(', '.join(bad)))
+                self.frame.set_status(T('gui.panels.unknown_key').format(', '.join(bad)))
             else:
                 args.pop('key', None)
                 args.pop('keys', None)
@@ -4396,7 +4391,7 @@ class PanelTab(wx.Panel):
                 free = str(i)
                 break
         if free is None:
-            self.frame.set_status('この階層は {} 個で満杯です'.format(PANEL_SLOT_MAX))
+            self.frame.set_status(T('gui.panels.level_full').format(PANEL_SLOT_MAX))
             return
         item = collections.OrderedDict()
         item['label'] = NEW_ITEM_LABEL
@@ -4415,19 +4410,19 @@ class PanelTab(wx.Panel):
                 self.model_changed(rebuild=True)
         elif key[0] == 'folder':
             if key[2] == panel_root_name(data):
-                self.frame.set_status('ルートのフォルダは消せません')
+                self.frame.set_status(T('gui.panels.root_undeletable'))
                 return
-            if wx.MessageBox("フォルダ '{}' を、中身ごと消しますか?".format(key[2]), '確認', wx.YES_NO | wx.ICON_QUESTION) != wx.YES:
+            if wx.MessageBox(T('gui.panels.delete_folder').format(key[2]), T('gui.confirm'), wx.YES_NO | wx.ICON_QUESTION) != wx.YES:
                 return
             folders = get_folders(data)
             if folders is not None and key[2] in folders:
                 del folders[key[2]]
                 self.model_changed(rebuild=True)
         else:
-            self.frame.set_status('消せるのはスロットとフォルダです')
+            self.frame.set_status(T('gui.panels.delete_only'))
 
     def on_add_folder(self, event):
-        dlg = wx.TextEntryDialog(self, 'フォルダの名前 (英数字のほうが安全です)', 'フォルダを足す', 'sub')
+        dlg = wx.TextEntryDialog(self, T('gui.panels.folder_name'), T('gui.panels.add_folder'), 'sub')
         try:
             if dlg.ShowModal() != wx.ID_OK:
                 return
@@ -4438,7 +4433,7 @@ class PanelTab(wx.Panel):
             return
         folders = get_folders(self.model.data, create=True)
         if name in folders:
-            self.frame.set_status("フォルダ '{}' はもうあります".format(name))
+            self.frame.set_status(T('gui.panels.folder_exists').format(name))
             return
         folders[name] = collections.OrderedDict()
         self.model_changed(rebuild=True, select=('folder', 'left', name))
@@ -4454,7 +4449,7 @@ class PanelTab(wx.Panel):
         new = int(slot) + delta
         root = is_root_level(data, side, fname)
         if new < (1 if root else 2) or new > PANEL_SLOT_MAX:
-            self.frame.set_status('これ以上は動かせません')
+            self.frame.set_status(T('gui.panels.cannot_move'))
             return
         table = get_table(data, side, fname)
         if table is None or slot not in table:
@@ -4479,7 +4474,7 @@ class PanelTab(wx.Panel):
         if not new or new == old or folders is None:
             return
         if new in folders:
-            self.frame.set_status("フォルダ '{}' はもうあります".format(new))
+            self.frame.set_status(T('gui.panels.folder_exists').format(new))
             return
         renamed = collections.OrderedDict()
         for n in folders:
@@ -4558,8 +4553,8 @@ class PanelTab(wx.Panel):
                     hl_l = idx
                 elif key[1] == 'right':
                     hl_r = idx
-        self.preview_l.set_level(level_entries(data, 'left', lname, True), '左 ' + lname, hl_l)
-        self.preview_r.set_level(level_entries(data, 'right', 'items', True), '右 items', hl_r)
+        self.preview_l.set_level(level_entries(data, 'left', lname, True), T('gui.panels.preview.left') + lname, hl_l)
+        self.preview_r.set_level(level_entries(data, 'right', 'items', True), T('gui.panels.preview.right'), hl_r)
 
     def refresh_validation(self):
         problems = validate_panels(self.model.data)
@@ -4575,10 +4570,10 @@ class PanelTab(wx.Panel):
 
     def _fill_validation(self, problems, bg):
         self.val.DeleteAllItems()
-        label = {'error': 'エラー', 'warn': '警告', 'info': '情報'}
+        label = {'error': T('gui.level.error'), 'warn': T('gui.level.warn'), 'info': T('gui.level.info')}
         colour = {'error': RED, 'warn': ORANGE, 'info': GRAY}
         if not problems:
-            problems = [('info', '', '警告はありません')]
+            problems = [('info', '', T('gui.panels.no_warnings'))]
         for i, (lv, where, msg) in enumerate(problems):
             self.val.InsertItem(i, label.get(lv, lv))
             self.val.SetItem(i, 1, where)
