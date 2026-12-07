@@ -1,0 +1,17 @@
+{
+  "format": "vc-lang",
+  "format_version": 1,
+  "language": "English",
+  "strings": {
+    "gui.title": "VC Console  v{version}",
+    "gui.tab.cockpit": "Cockpit",
+    "gui.tab.log": "Log",
+    "gui.tab.config": "Settings",
+    "gui.tab.profile": "Profile",
+    "gui.tab.buttons": "Buttons",
+    "gui.tab.panels": "Panels",
+    "gui.language": "Language (applies after restart)",
+    "gui.language.saved": "Language saved ({path}). The VC Console and the cockpit switch the next time they start",
+    "gui.language.failed": "Could not save the language"
+  }
+}

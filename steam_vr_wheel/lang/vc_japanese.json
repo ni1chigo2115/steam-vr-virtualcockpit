@@ -1,0 +1,17 @@
+{
+  "format": "vc-lang",
+  "format_version": 1,
+  "language": "日本語",
+  "strings": {
+    "gui.title": "VC コンソール  v{version}",
+    "gui.tab.cockpit": "コクピット",
+    "gui.tab.log": "ログ",
+    "gui.tab.config": "設定",
+    "gui.tab.profile": "プロファイル",
+    "gui.tab.buttons": "ボタン",
+    "gui.tab.panels": "パネル",
+    "gui.language": "言語 (再起動で切り替え)",
+    "gui.language.saved": "言語を保存しました ({path})。VC コンソールとコクピットを次に開いたときから切り替わります",
+    "gui.language.failed": "言語を保存できませんでした"
+  }
+}

@@ -37,6 +37,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ 0.1.17 の足したもの (ユーザー 2026-12-06: 本当に再起動が要るか)
   - 起動時の設定は再起動しなくてよくなった。毎フレーム読む値 (操作・押し時間・残す秒数など) はその場で効く。
     HUD を作るときに使う値 (文字・段・板の距離・描画) は名前に (HUD REBOOT) を付け、「HUD REBOOT」のボタンで効かせる。
+  - 0.1.21: 言語ファイル (lang/vc_japanese.json / vc_english.json、vc_lang.T)。まず窓の名前とタブ。users/vc_user.json の ui.language で選ぶ。
   - 0.1.20: hud.mnvr_buttons (MNVR を光らせる vJoy のボタン。数の個数は自由な 'intlist_or_null')。
   - 0.1.19: 0.1.18 で足した 2 つの数の設定 (config.hold_exec_sec / engine.double_sec) に刻み (step) が無く、
     設定のタブを作るところで落ちて窓が出なかった (pythonw なのでエラーも見えない)。刻みを足し、起動で落ちたら media/vc_gui_crash.txt に書く。
@@ -146,7 +147,14 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.20'
+try:                                       # 0.1.21: 言語ファイル (lang/vc_<名前>.json) から表示の文字を引く
+    from steam_vr_wheel import vc_lang
+except ImportError:                        # python vc_gui.py で直接動かしたとき
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from steam_vr_wheel import vc_lang
+T = vc_lang.T
+
+VC_GUI_VERSION = '0.1.21'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -2271,6 +2279,13 @@ CONFIG_INT_MAX = {'wheel_degrees': 10000, 'wheel_centerforce': 100}
 
 
 class ConfigTab(wx.Panel):
+    def on_language(self, evt):
+        """0.1.21: 言語を選んだ。users/vc_user.json に書く (VC コンソールとコクピットは次に開いたときから)。"""
+        i = self.lang_choice.GetSelection()
+        if 0 <= i < len(self.lang_names):
+            path = vc_lang.save_user_language(self.lang_names[i])
+            self.msg.SetLabel(T('gui.language.saved', path=path) if path else T('gui.language.failed'))
+
     def __init__(self, parent, frame):
         wx.Panel.__init__(self, parent)
         self.frame = frame
@@ -2280,6 +2295,16 @@ class ConfigTab(wx.Panel):
         v = wx.BoxSizer(wx.VERTICAL)
         self.msg = _gray(wx.StaticText(self, label=''))
         v.Add(self.msg, 0, wx.ALL, 8)
+        # 0.1.21: 言語 (lang/vc_<名前>.json)。users/vc_user.json の ui.language に書き、次に開いたときから効く
+        lrow = wx.BoxSizer(wx.HORIZONTAL)
+        lrow.Add(wx.StaticText(self, label=T('gui.language')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+        self.lang_names = vc_lang.available()
+        self.lang_choice = wx.Choice(self, choices=[vc_lang.language_title(n) for n in self.lang_names])
+        if vc_lang.current() in self.lang_names:
+            self.lang_choice.SetSelection(self.lang_names.index(vc_lang.current()))
+        self.lang_choice.Bind(wx.EVT_CHOICE, self.on_language)
+        lrow.Add(self.lang_choice, 0)
+        v.Add(lrow, 0, wx.ALL, 8)
         box = wx.StaticBox(self, label='古い設定 (media/config.json、変えるとすぐ保存)')
         bs = wx.StaticBoxSizer(box, wx.VERTICAL)
         for key, kind, en, jp in CONFIG_ITEMS:
@@ -4405,7 +4430,7 @@ class PanelTab(wx.Panel):
 # ==============================================================================
 class MainFrame(wx.Frame):
     def __init__(self, first_profile=None, log_path=None, status_path=None, cmd_path=None, alive_path=None):
-        wx.Frame.__init__(self, None, title='VC コンソール  v{}'.format(VC_GUI_VERSION), size=WINDOW_SIZE)
+        wx.Frame.__init__(self, None, title=T('gui.title', version=VC_GUI_VERSION), size=WINDOW_SIZE)
         self.status_path = status_path or STATUS_PATH
         self.cmd_path = cmd_path or CMD_PATH
         self.alive_path = alive_path or ALIVE_PATH
@@ -4441,12 +4466,12 @@ class MainFrame(wx.Frame):
         self.settings_tab = SettingsTab(self.nb, self)
         self.button_tab = ButtonTab(self.nb, self)
         self.panel_tab = PanelTab(self.nb, self)
-        self.nb.AddPage(self.cockpit_tab, 'コクピット')
-        self.nb.AddPage(self.log_tab, 'ログ')
-        self.nb.AddPage(self.config_tab, '設定')
-        self.nb.AddPage(self.settings_tab, 'プロファイル')
-        self.nb.AddPage(self.button_tab, 'ボタン')
-        self.nb.AddPage(self.panel_tab, 'パネル')
+        self.nb.AddPage(self.cockpit_tab, T('gui.tab.cockpit'))     # 0.1.21: 言語ファイルから
+        self.nb.AddPage(self.log_tab, T('gui.tab.log'))
+        self.nb.AddPage(self.config_tab, T('gui.tab.config'))
+        self.nb.AddPage(self.settings_tab, T('gui.tab.profile'))
+        self.nb.AddPage(self.button_tab, T('gui.tab.buttons'))
+        self.nb.AddPage(self.panel_tab, T('gui.tab.panels'))
 
         v = wx.BoxSizer(wx.VERTICAL)
         v.Add(self.head_st, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)

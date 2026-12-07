@@ -1,0 +1,149 @@
+# -*- coding: utf-8 -*-
+"""
+vc_lang.py (0.1.63 2026-12-07): 言語ファイルを読んで、id から表示の文字を返す。VC コンソール (vc_gui.py) と
+コクピット本体 (_joystick.py) の両方が使う。Python 3.5 で動く書き方 (f 文字列なし)。ほかのモジュールに依存しない。
+
+  - 言語ファイル: このフォルダの lang/vc_<名前>.json (例 vc_japanese.json、vc_english.json)。置くだけで選べる。
+      {"format": "vc-lang", "format_version": 1, "language": "English", "strings": {"<id>": "<文字>", ...}}
+  - 選ぶ設定: users/vc_user.json の settings の 'ui.language' (名前 = vc_ と .json の間。既定 'japanese')。
+  - 呼び方: T('gui.tab.log') / T('log.engine.stop', why='...')。差し込む値は名前つきの {why} だけ (訳で語順が変わるため)。
+  - 選んだ言語に無い id は日本語 (基準) の文字、日本語にも無ければ id そのものを返す (落とさない)。足りない id は 1 回だけ知らせる。
+"""
+import io
+import json
+import os
+
+LANG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lang')   # [CONFIG] 言語ファイルの置き場所
+BASE_LANGUAGE = 'japanese'                 # [CONFIG] 基準の言語 (全部の id がある。足りない訳はこれで出す)
+USER_JSON_CANDIDATES = (                   # users/vc_user.json の場所 (_joystick.py の USERS_DIR / USERS_DIR_FALLBACK と同じ)
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'users', 'vc_user.json'),
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'users', 'vc_user.json'),
+)
+
+_state = {'name': None, 'strings': {}, 'base': {}, 'missing': set(), 'warned': set()}
+
+
+def lang_path(name):
+    return os.path.join(LANG_DIR, 'vc_{}.json'.format(name))
+
+
+def available():
+    """選べる言語の名前のリスト (lang/vc_*.json)。"""
+    out = []
+    try:
+        for fn in sorted(os.listdir(LANG_DIR)):
+            if fn.startswith('vc_') and fn.endswith('.json'):
+                out.append(fn[3:-5])
+    except Exception:
+        pass
+    return out
+
+
+def _read(name):
+    """言語ファイルの strings (dict)。読めなければ {} と 1 行の知らせ。"""
+    path = lang_path(name)
+    try:
+        with io.open(path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        st = data.get('strings') if isinstance(data, dict) else None
+        if not isinstance(st, dict):
+            raise ValueError('strings がありません')
+        return dict((str(k), str(v)) for k, v in st.items())
+    except Exception as e:
+        print("[Lang] Warning: 言語ファイル {} を読めません: {}".format(path, e))
+        return {}
+
+
+def user_language():
+    """users/vc_user.json の 'ui.language' (無ければ BASE_LANGUAGE)。"""
+    for p in USER_JSON_CANDIDATES:
+        try:
+            if os.path.exists(p):
+                with io.open(p, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                v = ((data or {}).get('settings') or {}).get('ui.language')
+                if isinstance(v, str) and v:
+                    return v
+        except Exception:
+            continue
+    return BASE_LANGUAGE
+
+
+def save_user_language(name):
+    """users/vc_user.json の settings に 'ui.language' を書く (ほかのキーは残す)。返り値 = 書いたファイル (書けなければ None)。"""
+    for p in USER_JSON_CANDIDATES:
+        try:
+            d = os.path.dirname(p)
+            if not os.path.isdir(d):
+                os.makedirs(d)
+            data = {}
+            if os.path.exists(p):
+                with io.open(p, 'r', encoding='utf-8') as f:
+                    data = json.load(f) or {}
+            if not isinstance(data, dict):
+                data = {}
+            st = data.get('settings') if isinstance(data.get('settings'), dict) else {}
+            st['ui.language'] = str(name)
+            data['settings'] = st
+            tmp = p + '.tmp'
+            with io.open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+            os.replace(tmp, p)
+            return p
+        except Exception:
+            continue
+    return None
+
+
+def language_title(name):
+    """言語ファイルの "language" (表示の名前)。読めなければ name。"""
+    try:
+        with io.open(lang_path(name), 'r', encoding='utf-8') as f:
+            return str(json.load(f).get('language') or name)
+    except Exception:
+        return name
+
+
+def load(name=None):
+    """言語を読む (name = None なら users/vc_user.json の設定)。読んだ言語の名前を返す。"""
+    name = name or user_language()
+    if name not in available():
+        if name != BASE_LANGUAGE:
+            print("[Lang] Warning: 言語 '{}' のファイルがありません。{} にします".format(name, BASE_LANGUAGE))
+        name = BASE_LANGUAGE
+    base = _read(BASE_LANGUAGE)
+    _state['base'] = base
+    _state['strings'] = base if name == BASE_LANGUAGE else _read(name)
+    _state['name'] = name
+    _state['missing'] = set()
+    return name
+
+
+def current():
+    if _state['name'] is None:
+        load()
+    return _state['name']
+
+
+def T(key, **kw):
+    """id key の文字 (今の言語)。kw は {名前} に差し込む値。"""
+    if _state['name'] is None:
+        load()
+    s = _state['strings'].get(key)
+    if s is None:
+        s = _state['base'].get(key)
+        if key not in _state['missing']:
+            _state['missing'].add(key)
+            if s is None or _state['name'] != BASE_LANGUAGE:
+                print("[Lang] {} に '{}' がありません".format(_state['name'], key))
+        if s is None:
+            s = key
+    if kw:
+        try:
+            return s.format(**kw)
+        except Exception:
+            if key not in _state['warned']:
+                _state['warned'].add(key)
+                print("[Lang] Warning: '{}' の差し込みが合いません: {!r}".format(key, s))
+            return s
+    return s
