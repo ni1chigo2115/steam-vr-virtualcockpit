@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.61'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.62'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -277,6 +277,18 @@ HUD_SPLASH_COLOR = (130, 255, 180, 255)     # [CONFIG] (AC風テスト。元は 
 HUD_SPLASH_OPACITY = 1.0                   # [CONFIG] 文字の不透明度 (HUD_OPACITY の代わり。見やすさ優先で 1.0)
 HUD_SPLASH_PANEL_ALPHA = 0.75              # [CONFIG] 裏の板の濃さ。後ろの HUD の部品や明るい景色を隠して読みやすくする。0 = 板なし
 HUD_SPLASH_HIDE_LOG = True                 # [CONFIG] 出している間はデバッグログを隠す (重なるため。ログの行は残っていて、消えた後に出る)
+# (0.1.62 2026-12-07 本人の依頼) 起動の流れ (HUD_BOOT_SEQUENCE = True のとき。上の起動時の表示の代わり):
+#   ログを流したまま、真ん中に進み具合の横のバーを出す → 途中でロゴ (システム名とバージョン) が出る →
+#   バーが満タンになったら、ロゴとバーが消えながら、いつもの HUD (ゲージ・段・十字線) が出る。全体の長さは HUD_SPLASH_SEC。
+#   パネルの円と斜線は HUD_BOOT_PANEL_AT から出す (それまでは項目の文字とスティックの点だけ)。エンジンをかけるたびにもう一度。
+#   時刻は全体を 0〜1 にした割合で書く。
+HUD_BOOT_SEQUENCE = True                   # [CONFIG] False = 0.1.61 までの起動時の表示 (ロゴだけ、ほかの部品と同時に出る)
+HUD_BOOT_BAR_FULL = 0.80                   # [CONFIG] バーが満タンになる割合 (ここから、いつもの HUD が出て、ロゴとバーが消えはじめる)
+HUD_BOOT_LOGO_IN = (0.25, 0.40)            # [CONFIG] ロゴが出はじめる割合と、濃くなりきる割合
+HUD_BOOT_PANEL_AT = 0.50                   # [CONFIG] パネルの円と斜線を出す割合
+HUD_BOOT_BAR_W_PX = 520                    # [CONFIG] バーの幅 [px] (ロゴより狭ければロゴの幅)
+HUD_BOOT_BAR_H_PX = 14                     # [CONFIG] バーの高さ [px]
+HUD_BOOT_BAR_STEPS = 50                    # [CONFIG] バーの伸びの段階 (描き直しの回数)
 
 # --- システム通知インジゲータ (一番上の段 = Bマーク。下へ段が増える) ------------------------
 HUD_NOTICE_OFFSET = (0.13, 0.035)          # [CONFIG] 1段目(いちばん上)の中心の位置 (基準点から 右, 上) [m]
@@ -2021,6 +2033,7 @@ class HudLayout(object):
         self._build_version()
         self._build_log()
         self.splash = None
+        self.bootbar = None
         self._build_window()          # 起動時の表示の位置 (自動) は、ほかの部品で決まる窓から決める
         self._build_splash()
         self._build_window()
@@ -2396,6 +2409,11 @@ class HudLayout(object):
             if self.table:
                 cx, cy = 0.0, 0.0             # 0.1.60: 窓の真ん中 (十字線の上。起動の数秒だけ)
         self.splash = _Bag(img=img, size=img.size, topleft=(int(round(cx - w / 2.0)), int(round(cy - h / 2.0))))
+        self.bootbar = None
+        if HUD_BOOT_SEQUENCE:                 # 0.1.62: 起動の流れのバー (ロゴのすぐ下。絵は HudPlateOverlay._render_bootbar)
+            bw = int(round(max(float(HUD_BOOT_BAR_W_PX) * mult, w)))
+            bh = max(4, int(round(float(HUD_BOOT_BAR_H_PX) * mult)))
+            self.bootbar = _Bag(size=(bw, bh), topleft=(int(round(cx - bw / 2.0)), int(round(cy + h / 2.0 + gap))))
 
     # ---- デバッグログ (操作インジゲータの上、左揃え) ----
     def _build_log(self):
@@ -2474,7 +2492,7 @@ class HudLayout(object):
 
     # ---- 板(窓) ----
     def _geos(self):
-        extra = [x for x in [self.version] + list(self.logs) + [self.splash] if x is not None]
+        extra = [x for x in [self.version] + list(self.logs) + [self.splash, getattr(self, 'bootbar', None)] if x is not None]
         return [self.ind] + self.texts + self.row_geo + extra
 
     def _build_window(self):
@@ -3881,6 +3899,8 @@ class HudPlateOverlay(object):
             layers.append(_HudLayer('log', lg.size, lg.base, index=i))
         if lay.splash is not None:
             layers.append(_HudLayer('splash', lay.splash.size, lay.splash.base, static_img=lay.splash.img))
+        if getattr(lay, 'bootbar', None) is not None:
+            layers.append(_HudLayer('bootbar', lay.bootbar.size, lay.bootbar.base))   # 0.1.62
         return layers
 
     # ---------------------------------------------------------------- OpenGL / OpenVR の準備
@@ -4477,8 +4497,11 @@ class HudPlateOverlay(object):
             self._src_dirty = False
         gfx.begin_output(self._fbo, W, H, self.out_w, self.out_h, self._n_eyes())
         e = float(HUD_DEBUG_EDGE_PX) * self.ss
+        off = getattr(self, '_content_off', False)   # 0.1.62: エンジン停止中は中身を描かない (窓のふちだけ)
         for i, mp in enumerate(maps):
             gfx.set_eye(i)
+            if off:
+                mp = None if (mp is None or mp[0] != 'far') else ('far', 0, 0, 0, 0, 0, 0, 0, 0)
             if mp is not None and mp[0] == 'far':
                 # 'far': 写し方 (qx0..qy1) で描き、板(窓)から見える範囲 (x0..y1, 出力の px) の外は描かない
                 _, x0, y0, x1, y1, qx0, qy0, qx1, qy1 = mp
@@ -4486,7 +4509,7 @@ class HudPlateOverlay(object):
                     gfx.draw_textured(self._tex, qx0, qy0, qx1, qy1, clip=(x0, y0, x1, y1))
                     if not HUD_LOG_CLIP:
                         self._draw_log_unclipped(qx0, qy0, qx1, qy1)
-                    if HUD_DEBUG_CROSSHAIR:
+                    if HUD_DEBUG_CROSSHAIR and not getattr(self, '_boot_hide', False):   # 0.1.62: 起動の流れの途中は出さない
                         self._draw_crosshair(qx0, qy0, qx1, qy1)
                 continue
             if mp is not None:
@@ -5272,12 +5295,69 @@ class HudPlateOverlay(object):
         """起動時の表示 (システム名とバージョン) をもう一度出す。"""
         self._splash_t0 = time.time()
 
+    def boot_progress(self, now=None):
+        """(0.1.62) 起動の流れの進み具合 0〜1 (1 未満の間だけ)。流れが済んだ・使わないときは None。主スレッドからも読む。"""
+        if not HUD_BOOT_SEQUENCE or self.layout.splash is None or not HUD_SPLASH_SEC or float(HUD_SPLASH_SEC) <= 0:
+            return None
+        t0 = self._splash_t0
+        if t0 is None:
+            return 0.0
+        p = ((now or time.time()) - t0) / float(HUD_SPLASH_SEC)
+        return p if p < 1.0 else None
+
+    def _boot_logo_alpha(self, p):
+        """(0.1.62) 起動の流れのロゴの濃さ 0〜1。"""
+        a0, a1 = float(HUD_BOOT_LOGO_IN[0]), max(float(HUD_BOOT_LOGO_IN[0]) + 1e-3, float(HUD_BOOT_LOGO_IN[1]))
+        full = min(0.999, float(HUD_BOOT_BAR_FULL))
+        if p < a0:
+            return 0.0
+        if p < a1:
+            return (p - a0) / (a1 - a0)
+        if p < full:
+            return 1.0
+        return max(0.0, (1.0 - p) / (1.0 - full))
+
+    def _bootbar_key(self, p):
+        """(0.1.62) バーの (伸びの段階, 濃さの段階)。None = 出さない。"""
+        if p is None or self.layout.bootbar is None:
+            return None
+        full = min(0.999, max(0.01, float(HUD_BOOT_BAR_FULL)))
+        n = max(2, int(HUD_BOOT_BAR_STEPS))
+        fill = int(min(n, math.floor(p / full * n)))
+        a = 1.0 if p < full else max(0.0, (1.0 - p) / (1.0 - full))
+        step = int(math.ceil(a * 20))
+        return (fill, step) if step > 0 else None
+
+    def _render_bootbar(self, key):
+        """(0.1.62) 起動の流れのバー: 枠と、進んだ分の塗り。"""
+        fill, step = key
+        w, h = self.layout.bootbar.size
+        img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        c = tuple(HUD_SPLASH_COLOR[:3])
+        pa = int(round(255 * _hud_clamp(HUD_SPLASH_PANEL_ALPHA, 0.0, 1.0)))
+        if pa > 0:
+            d.rectangle([0, 0, w - 1, h - 1], fill=tuple(HUD_PANEL_COLOR[:3]) + (pa,))
+        lw = max(1, h // 6)
+        d.rectangle([0, 0, w - 1, h - 1], outline=c + (255,), width=lw)
+        n = max(2, int(HUD_BOOT_BAR_STEPS))
+        x1 = int(round((w - 2 * lw - 2) * fill / float(n)))
+        if x1 > 0:
+            d.rectangle([lw + 1, lw + 1, lw + x1, h - lw - 2], fill=c + (255,))
+        return img if step >= 20 else hud_fade_by(img, step / 20.0)
+
     def _splash_key(self, now):
         """起動時の表示の濃さ (0～20 の段階)。None = 出さない。"""
         if self.layout.splash is None:
             return None
         if self._splash_t0 is None:
             self._splash_t0 = now
+        p = self.boot_progress(now)
+        if HUD_BOOT_SEQUENCE:                 # 0.1.62: 起動の流れ (途中で出て、バーが満タンのあと消える)
+            if p is None:
+                return None
+            step = int(math.ceil(self._boot_logo_alpha(p) * 20))
+            return step if step > 0 else 0    # 0 = まだ出さない (流れの途中)
         left = float(HUD_SPLASH_SEC) - (now - self._splash_t0)
         if left <= 0.0:
             return None
@@ -5335,22 +5415,25 @@ class HudPlateOverlay(object):
                 int(round(g.box_cy - pitch * g.travel_y - g.cross.height / 2.0)),
                 bool(pov), bool(yellow))
 
-    def _refresh_layers(self, ind_key, board_key, log_key=None, splash_key=None):
+    def _refresh_layers(self, ind_key, board_key, log_key=None, splash_key=None, bar_key=None):
         """変わった層だけ作り直し、書き換える範囲(四角)を返す。"""
         rects = []
+        hide = getattr(self, '_boot_hide', False)       # 0.1.62: 起動の流れの途中はゲージ・段・文字を出さない
         for L in self._layers:
             if L.kind == 'indicator':
-                vis, key = True, ind_key
+                vis, key = not hide, ind_key
             elif L.kind == 'row':
                 key = board_key[L.index]
-                vis = key[0]
+                vis = key[0] and not hide
+            elif L.kind == 'bootbar':
+                vis, key = bar_key is not None, bar_key
             elif L.kind == 'log':
                 key = log_key[L.index] if log_key else None
                 vis = key is not None
             elif L.kind == 'splash':
                 vis, key = splash_key is not None, splash_key
             else:
-                vis, key = True, None
+                vis, key = not hide, None
             state = (vis, key)
             if state == L.state:
                 continue
@@ -5364,6 +5447,8 @@ class HudPlateOverlay(object):
                 L.img = self._render_log(key, L.index)
             elif L.kind == 'splash':
                 L.img = L.static_img if key >= 20 else hud_fade_by(L.static_img, key / 20.0)
+            elif L.kind == 'bootbar':
+                L.img = self._render_bootbar(key)
             else:
                 L.img = L.static_img
             if L.rect is not None:
@@ -5408,7 +5493,11 @@ class HudPlateOverlay(object):
           values  : {'名前': 値} 通知の段の 'text_fn' に渡す値 (例 'cruise_power')
         専用スレッドで描いているときは、値を預けるだけですぐ戻る (描くのはスレッド側)。
         """
-        if not self.initialized or not self._visible:
+        if not self.initialized:
+            return
+        if not self._visible:
+            if self._thread is None:
+                self._panel_flush()            # 0.1.62: 隠していてもパネルは動かす (スレッドで描くときはスレッド側)
             return
         args = (throttle_val, pitch_val, roll_val, yaw_val, bmark_pressed, cece27_toggle, pov_mode,
                 dict(signals) if signals else None, dict(buttons) if buttons else None,
@@ -5544,6 +5633,8 @@ class HudPlateOverlay(object):
             last = args
             if self._visible:
                 self._apply(args, force)
+            else:
+                self._panel_flush()            # 0.1.62: HUD を隠していても (エンジン停止) パネルの選びとスティックの点は描く (本人 12-06)
         try:
             self._gfx.detach()
         except Exception:
@@ -5770,11 +5861,15 @@ class HudPlateOverlay(object):
             ind_key = self._indicator_key(throttle_val, pitch_val, roll_val, yaw_val, pov_mode,
                                           self.board.is_any(HUD_BAR_YELLOW_WHEN))
             splash_key = self._splash_key(now)
-            if splash_key is not None and HUD_SPLASH_HIDE_LOG:
+            bp = self.boot_progress(now)                    # 0.1.62: 起動の流れ
+            self._boot_hide = bp is not None and bp < float(HUD_BOOT_BAR_FULL)   # バーが満タンになるまで、いつもの部品は出さない
+            if splash_key is not None and HUD_SPLASH_HIDE_LOG and bp is None:
                 log_key = None
             else:
                 log_key = [self._log_key(now, i) for i in range(len(self.layout.logs))]
-            rects = self._refresh_layers(ind_key, board_key, log_key, splash_key)
+            if splash_key == 0:
+                splash_key = None
+            rects = self._refresh_layers(ind_key, board_key, log_key, splash_key, self._bootbar_key(bp))
             content_changed = bool(rects) and self._recomposite(rects)
             if content_changed:
                 self._src_dirty = True
@@ -5851,11 +5946,28 @@ class HudPlateOverlay(object):
 
     def show(self):
         if self.initialized:
+            self._content_off = False
             self._visible = True
+            self._redraw_now()
             self._show_for_mode()
 
-    def hide(self):
+    def _redraw_now(self):
+        """(0.1.62) 次の描画で出力を必ず描き直す (中身を消す / 戻すとき)。"""
+        self._map_key = None
+        with self._lock:
+            self._pending_force = True
+
+    def hide(self, keep_window=False):
+        """HUD を隠す。(0.1.62) keep_window = True: オーバーレイは出したまま、中身 (文字・ゲージ・十字線) を描かず、
+        覗く窓のふちの縦線 ('plate'/'fakefar' は出力に描く線、'far' は板の位置の縦線のオーバーレイ) だけ残す (エンジン停止)。"""
         if self.initialized:
+            if keep_window:
+                self._content_off = True
+                self._visible = True
+                self._redraw_now()
+                self._show_for_mode()
+                return
+            self._content_off = False
             self._visible = False
             for h in (self._h_frame, self._h_edge, self._h_far):
                 if h is not None:
@@ -5865,7 +5977,17 @@ class HudPlateOverlay(object):
         th = getattr(self, '_thread', None)
         if th is not None:
             self._stop.set()
-            th.join(1.0)
+            th.join(3.0)                       # 0.1.62: HUD REBOOT 用に長めに待つ (描いている途中で GL を片付けない)
+            if th.is_alive():
+                print("[HUD] Warning: 描画のスレッドが止まりません。GL は片付けずに残します (オーバーレイは消す)")
+                for h in (self._h_frame, self._h_edge, self._h_far) + tuple(p.get('h') for p in (getattr(self, '_panels', None) or {}).values()):
+                    if self.vroverlay is not None and h is not None:
+                        try:
+                            self.vroverlay.destroyOverlay(h)   # 0.1.62: 残すと次の HUD が同じ名前のオーバーレイを作れない
+                        except Exception:
+                            pass
+                self.initialized = False
+                return
             self._thread = None
         pth = getattr(self, '_pose_thread', None)
         if pth is not None:
@@ -5889,6 +6011,10 @@ class HudPlateOverlay(object):
                     for t in (self._tex, self._tex_edge):
                         if t is not None:
                             gfx.delete_texture(t)
+                except Exception:
+                    pass
+                try:
+                    gfx.detach()                       # 0.1.62: このスレッドから外す (次の HUD が同じ環境を使っても困らない)
                 except Exception:
                     pass
                 gfx.close()
@@ -6830,7 +6956,7 @@ def _read_panel_side(side, is_left):
     for fname, table in raw_folders.items():
         fname = str(fname)
         if not isinstance(table, dict):
-            print("[Panel] Warning: フォルダ '{}' は {スロット: 項目} の形で書いてください。このフォルダは捨てます".format(fname))
+            print("[Panel] Warning: フォルダ '{}' は {{スロット: 項目}} の形で書いてください。このフォルダは捨てます".format(fname))
             continue
         rows = {}
         for slot, row in table.items():
@@ -6842,7 +6968,7 @@ def _read_panel_side(side, is_left):
                 print("[Panel] Warning: 下の階層の '1' は「戻る」の予約なので書けません (フォルダ '{}')。捨てます".format(fname))
                 continue
             if not isinstance(row, dict):
-                print("[Panel] Warning: フォルダ '{}' のスロット '{}' の項目は {} の形で書いてください。捨てます".format(fname, slot))
+                print("[Panel] Warning: フォルダ '{}' のスロット '{}' の項目は {{}} の形で書いてください。捨てます".format(fname, slot))
                 continue
             if not is_left and 'folder' in row:
                 print("[Panel] Warning: 右パネルの項目にフォルダは書けません (スロット '{}')。'folder' を捨てます".format(slot))
@@ -6876,6 +7002,8 @@ def read_panel_definitions(raw):
 
 
 class PanelState(object):
+    engine_filter = True                # (0.1.62) ENGINE_OFF で項目を隠すパネルか (ゲームのパネル。コンフィグのパネルは False)
+    ENGINE_OFF = False                  # (0.1.61) True = エンジンを止めている (Joystick.engine_set が入れる。コンフィグのパネルには効かない)
     """(0.1.29) 1 枚のパネルの今の階層 (stack) と選んでいるスロット (selected)。画面にはまだ出さない (段階 1)。
     execute() は選んでいるスロットを実行した結果を (動き, 中身) で返す:
       ('none', None)    何もしない (スロット 0、空き、選んでいない)
@@ -6914,10 +7042,26 @@ class PanelState(object):
             return 'none'
         if t == 'REST':
             return 'rest'
-        return 'folder' if row.get('folder') is not None else 'item'
+        kind = 'folder' if row.get('folder') is not None else 'item'
+        if PanelState.ENGINE_OFF and self.engine_filter and not self._engine_visible(row):
+            return 'hidden'                 # 0.1.61: エンジンを止めている間は見せない
+        return kind
+
+    def _engine_visible(self, row, seen=None):
+        """(0.1.61) エンジンを止めている間に見せる項目か: ENGINE START、CONFIG、ENGINE START を (深くても) 含むフォルダ。"""
+        if row.get('command') in ('engine_start', 'config', 'view'):   # VIEW (頭の向き) はコクピットと関係ないので使える (ユーザー 2026-12-06)
+            return True
+        name = row.get('folder')
+        if name is None:
+            return False
+        seen = seen or set()
+        if name in seen:
+            return False
+        seen.add(name)
+        return any(isinstance(r, dict) and self._engine_visible(r, seen) for r in (self.folders.get(name) or {}).values())
 
     def selectable(self, slot):
-        return self.slot_kind(slot) not in ('error_none', 'none')
+        return self.slot_kind(slot) not in ('error_none', 'none', 'hidden')
 
     def select(self, slot):
         """スロットを選ぶ。'0' と知らないスロットは、選んでいない扱いにする。"""
@@ -6981,7 +7125,23 @@ PANEL_PRESS_SEC = 0.10       # [CONFIG] (0.1.34) パネルの項目でボタン�
 PANEL_TILT_EXECS = ('centre', 'threshold')
 PANEL_ITEM_HOLD = True       # [CONFIG] (0.1.41) True = 実行した操作 (トリガーの半押し / スティックを倒したまま) を続けている間、項目のボタンを押したままにする。
                              #   False = 0.1.40 まで (PANEL_PRESS_SEC だけ押して離す)。項目ごとに "hold": true / false でも決められる
-PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view')   # (0.1.34) パネルの項目に書ける命令 (0.1.42: 'brake' と 'cruise' は DriveAssist。0.1.43: 'config' = コンフィグモードへ。0.1.47: 'key' = キーボード、'view' = 頭の向きを RX / RY へ)
+PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view', 'engine_start')   # (0.1.34) パネルの項目に書ける命令 (0.1.42: 'brake' と 'cruise' は DriveAssist。0.1.43: 'config' = コンフィグモードへ。0.1.47: 'key' = キーボード、'view' = 頭の向きを RX / RY へ)
+# (0.1.62 2026-12-06) EngineStart。パネルの項目 "command": "engine_start" をダブルトリガー (ENGINE_DOUBLE_SEC 以内に 2 回実行) で
+# エンジンを かける / 止める。止めている間 (Joystick.engine_on = False):
+#   - HUD を隠す。パネルは ENGINE START の項目・それを含むフォルダ・CONFIG だけ見せる (ほかは空き、選べない)。
+#   - ゲームへの出力を止める: 操縦桿は中立、スロットルは 0 (自動で発艦しないように。かけたときも 0 から)、クルーズは切る。
+#     割り当ての命令はパネルの実行 (panel_execute) だけ通す。'engine.off_pad' = true なら、ボタンと十字キー (POV) もゲームへ出す
+#     (ゲームのメニューを操作するため)。
+#   - かけたとき: 'engine.reboot_on_start' = true なら HUD REBOOT (パネルも描き直す)、false なら HUD を出し直す。
+#   - 起動時: 'engine.start_off' = true なら止めた状態から始まる。プロファイルを読み込んだときも、その値に合わせる (0.1.62)。
+#   - 'engine.keep_window' = true (既定) なら、HUD の中身だけ消して、覗く窓のふち (HUD_DEBUG_EDGE_PX の縦線) は残す。
+ENGINE_DOUBLE_SEC = 0.6                    # [CONFIG] (0.1.62) ENGINE START の 2 回の実行をダブルとみなす間 [秒]
+ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの settings のキー → 既定
+    'engine.start_off': False,
+    'engine.reboot_on_start': False,
+    'engine.off_pad': False,
+    'engine.keep_window': True,            # (0.1.62) 止めている間も覗く窓のふち (縦線) は出す。窓は物理的にある物なので (本人 12-06)
+}
 PANEL_ITEM_HUD_MARKS = ('mnvr', 'brake')  # (0.1.42) 項目の "hud" に書ける印 (そのボタンを押している間 'sig:<印>' が入る)
 
 
@@ -7671,6 +7831,15 @@ class InputLayer(object):
         if cmd == 'config':
             self.owner._config_request = True       # 0.1.43: Joystick.update が次のフレームでコンフィグモードに入る
             return 'コンフィグモードへ (vJoy へは出さない)'
+        if cmd == 'engine_start':                   # 0.1.61: ダブルトリガーで かける / 止める
+            now = time.time()
+            last = getattr(self, '_engine_click', None)
+            if last is None or now - last > float(assist_cfg(self.owner, 'engine.double_sec', ENGINE_DOUBLE_SEC)):
+                self._engine_click = now
+                return 'ENGINE {}: もう一度で実行'.format('STOP' if self.owner.engine_on else 'START')
+            self._engine_click = None
+            self.owner.engine_set(not self.owner.engine_on, 'パネル')
+            return 'ENGINE {}'.format('START' if self.owner.engine_on else 'STOP')
         if cmd == 'cruise':
             action = str(args.get('action', 'toggle'))
             if action not in CRUISE_ACTIONS:
@@ -7818,12 +7987,21 @@ class InputLayer(object):
         self.n_events += 1
         if self.config_mode:
             return                           # 0.1.43: コンフィグ中は値だけ持つ (ConfigMode が読む)
+        if not getattr(self.owner, 'engine_on', True) and not self._engine_off_pad():
+            for cmd, args in self._bind.get(name, ()):
+                if cmd == 'panel_execute':   # 0.1.61: エンジンを止めている間はパネルの実行だけ
+                    getattr(self, '_cmd_' + cmd)(name, value, args)
+            return
         if name in ('left.a', 'right.a') and self._a_blocked(name, value):
             return                           # 0.1.35: パネルの項目の block_a
         if self.trigger_test and (name.endswith('.trigger_half') or name.endswith('.trigger_full')):
             print("[TRG] {} {}".format(name, '成り立った' if value else '外れた'))
         for cmd, args in self._bind.get(name, ()):
             getattr(self, '_cmd_' + cmd)(name, value, args)
+
+    def _engine_off_pad(self):
+        """(0.1.61) エンジンを止めている間も、ボタンと十字キーをゲームへ出すか ('engine.off_pad')。"""
+        return self.settings.get('engine.off_pad', ENGINE_SETTINGS['engine.off_pad']) is True
 
     # --- 命令 ---
     def _cmd_vjoy_button(self, name, value, args):
@@ -8163,6 +8341,12 @@ def apply_startup_live(key, value):
     return None
 
 
+def startup_settings_sig(settings):
+    """(0.1.62) HUD を作るときに使う起動時の設定 (STARTUP_LIVE_KEYS 以外) の値の組。HUD を作ったときと違えば HUD REBOOT が要る。"""
+    st = settings if isinstance(settings, dict) else {}
+    return tuple((k, repr(st.get(k))) for k, _n, _t, _lo, _hi in STARTUP_SETTINGS if k not in STARTUP_LIVE_KEYS)
+
+
 def apply_startup_settings(settings):
     """(0.1.61) STARTUP_SETTINGS を settings から [CONFIG] の変数に入れる。おかしい値は使わない。変えた名前のリストを返す。
     文字や段に関わる変数が変わったら、通知の段 (HUD_NOTICE_ROWS) を作り直す。HUD を作る前に呼ぶ。"""
@@ -8276,6 +8460,8 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('panel.stick_release', 'PANEL_STICK_RELEASE', 'float', 0.1, 0.9, None),
     ('config.exec', 'CONFIG_EXEC', 'choice', None, None, ('flick', 'hold')),
     ('config.flick_return_sec', 'CONFIG_FLICK_RETURN_SEC', 'float', 0.05, 1.0, None),
+    ('config.hold_exec_sec', 'CONFIG_HOLD_EXEC_SEC', 'float', 0.3, 5.0, None),       # 0.1.62
+    ('engine.double_sec', 'ENGINE_DOUBLE_SEC', 'float', 0.2, 2.0, None),            # 0.1.62
     ('panel.select_alpha', 'PANEL_SELECT_ALPHA', 'float', 0.0, 1.0, None),
 ]
 
@@ -8617,6 +8803,11 @@ CONFIG_FLICK_MIN = 0.80                    # [CONFIG] (0.1.45) 'flick': 倒し�
 CONFIG_FLICK_BACK = 0.75                   # [CONFIG] (0.1.53) 'flick': 倒しきった後、これ未満に戻したら実行 (0.1.52 までは PANEL_STICK_RELEASE 未満 = 中央まで)。'config.flick_back' (0.1.54)。
                                            #   戻しを小さくして、押し直すときに角度がずれて隣を選ぶのを防ぐ (#154/006)。実行したら、もう一度倒しきるまで実行しない
 CONFIG_FLICK_RETURN_SEC = 0.25             # [CONFIG] (0.1.45) 'flick': 倒しきった所から戻し (CONFIG_FLICK_BACK 未満) までをこの時間以内にしたら実行。'config.flick_return_sec' (0.1.55)
+CONFIG_FLICK_REARM_GAP = 0.15             # [CONFIG] (0.1.62) 'flick' で実行したあと、CONFIG_FLICK_BACK よりこれだけ内側まで戻すまでは、次の倒しきりを数えない
+CONFIG_FLICK_REPEAT_SEC = 0.35             # [CONFIG] (0.1.62) 'flick' の同じ手の実行の最短の間 [秒]。境目にスティックを保つと実行が続き、
+                                           #   保存と描き直しでパネルが固まった (#164、2026-12-06)。この 2 つで連続の実行を止める
+CONFIG_HOLD_EXEC_SEC = 1.5                 # [CONFIG] (0.1.62) 'hold_exec' の付いた項目 (POS RESET、右の DEFAULT など戻せない操作) は、
+                                           #   倒したままこの秒数で実行する (素早く戻す・トリガーでは実行しない)。誤って実行しないため (ユーザー 2026-12-06)
 CONFIG_HOLD_AXES = True                    # [CONFIG] (0.1.43) コンフィグ中、操縦桿とスロットルの軸を入ったときの値のままにする (False = 動かせる)
 RIGHT_PANEL_BLOCKED_BY_LEFT = True         # [CONFIG] (0.1.43) 左スティックを倒している間は右パネルを動かさない (01 の 3.4。出入りの操作と右パネルの 1 番がぶつからないように)
 
@@ -8634,6 +8825,11 @@ class ConfigGesture(object):
     def __init__(self):
         self.state = 'idle'
         self.t0 = 0.0
+        self._back = [False, False]     # 0.1.61: 'wait' の間に、左 / 右が一度でも中央に戻ったか
+
+    def wait(self):
+        """左右のスティックが中央に戻るまで、パネルを止める。"""
+        self.state, self._back = 'wait', [False, False]
 
     @property
     def frozen(self):
@@ -8653,25 +8849,35 @@ class ConfigGesture(object):
             return None
         if self.state == 'hold':
             if not both:
-                self.state = 'wait'
-                print("[Config] 出入りの操作を取り消しました (途中で離した)")
+                self.state, self._back = 'wait', [False, False]
+                print("[Config] 出入りの操作を取り消し。左右を一度中央に戻すとパネルが動く")
                 return None
             if now - self.t0 >= CONFIG_GESTURE_SEC:
-                self.state = 'wait'
+                self.state, self._back = 'wait', [False, False]
                 return 'toggle'
             return None
-        if math.hypot(lx, ly) < PANEL_STICK_RELEASE and math.hypot(rx, ry) < PANEL_STICK_RELEASE:
+        # 0.1.61 (ユーザー 2026-12-06: スティックに触れている間、右パネルが動かない): 0.1.60 までは両方が「同時に」中央に
+        # 戻るまで待ったので、親指を乗せて少し倒れたままだと、パネルが止まったままになった。左右それぞれ一度戻れば解く。
+        if math.hypot(lx, ly) < PANEL_STICK_RELEASE:
+            self._back[0] = True
+        if math.hypot(rx, ry) < PANEL_STICK_RELEASE:
+            self._back[1] = True
+        if self._back[0] and self._back[1]:
             self.state = 'idle'
         return None
 
 
 class ConfigPanelState(PanelState):
     """(0.1.43) コンフィグのパネル。8 項目固定 (01 の 3.2)。書いていない番号はエラーではなく、ただの空き (NONE)。"""
+    engine_filter = False               # 0.1.62: エンジンを止めていてもコンフィグの項目は全部見せる (止めている間にコンフィグが効かなかった。本人 12-07)
+    blank = False                       # 0.1.62: True = 背景だけ (右の補助で、左が値を持たない項目のとき。文字なし・選べない)
 
     def slot_count(self):
         return 8
 
     def slot_kind(self, slot):
+        if self.blank:
+            return 'hidden'
         if len(self.stack) > 1 and slot == PANEL_BACK_SLOT:
             return 'back'
         row = self.table().get(slot)
@@ -8866,7 +9072,7 @@ def config_menu_folders(profiles, has_prev):
         },
         'position': {
             '2': ({'label': 'RECENTER', 'act': 'cmd', 'cmd': 'hud_recenter'} if HUD_RECENTER_ENABLED
-                  else {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset'}),   # 0.1.61: RECENTER は既定で使わない
+                  else {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset', 'hold_exec': True}),   # 0.1.61: RECENTER は既定で使わない
             '3': {'label': 'HUD', 'folder': 'hudpos'},
             '4': {'label': 'PANEL', 'folder': 'panelpos'},                       # 0.1.52
             '5': {'label': 'VIEW REF', 'cfg': 'view.ref'},                       # 0.1.47
@@ -8885,7 +9091,7 @@ def config_menu_folders(profiles, has_prev):
             # 2026-12-06: HUD UP / DOWN / CENTER は外した (上下は HUD HEIGHT、中心は 'eye' が前提。キーの , / . / Y には残る)
             '2': {'label': 'HUD HEIGHT', 'cfg': 'hud.up_m'},                    # 0.1.61: 上下を右パネルで細かく (1 mm / 5 mm)
             '3': {'label': 'HUD REBOOT', 'act': 'cmd', 'cmd': 'hud_reboot'},     # 0.1.61: HUD だけ作り直す (起動時の設定を効かせる)
-            '5': {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset'},  # 0.1.47: 保存した HUD の位置を消す
+            '5': {'label': 'POS RESET', 'act': 'cmd', 'cmd': 'hud_position_reset', 'hold_exec': True},  # 0.1.47: 保存した HUD の位置を消す
             '6': {'label': 'WIN SIZE', 'cfg': 'hud.window_scale'},              # 0.1.60: 覗く窓の大きさ (全体)
             '7': {'label': 'WIN WIDTH', 'cfg': 'hud.window_width_scale'},       # 0.1.60: 覗く窓の横幅
         },
@@ -8955,6 +9161,7 @@ class ConfigMode(object):
         self._right_for = None        # 補助が何の項目のためか (スロットの道)
         self._undo = {}               # 項目を選んだときの値 (元に戻す用)
         self._tilt = {}               # 'left' / 'right' -> [スロット, 倒した時刻, 実行したか]
+        self._flick_rearm, self._flick_last = {}, {}   # 0.1.62 (#164): flick の連続の実行を止める
         self._trg = {'left': False, 'right': False}
         self.prev_profile = None      # 直前のプロファイルのファイル名 (PREV)
         self._message = ''
@@ -9022,7 +9229,9 @@ class ConfigMode(object):
         key = row.get('cfg') if row else None
         path = (tuple(self.left.stack), self.left.selected) if self.left else None
         if key is None:
-            self.right, self._right_for = None, None
+            # 0.1.62 (#164 のお願い 4): 右パネルを消さず、暗い背景だけ残す (位置がつかみやすい)
+            self.right, self._right_for = ConfigPanelState('config_right', {'root': '-', 'folders': {'-': {}}, 'latch': False}), None
+            self.right.blank = True
             return
         if path != self._right_for:
             self._undo[key] = self.get_value(key)
@@ -9042,7 +9251,7 @@ class ConfigMode(object):
                    (lambda d: '{:+.1f}CM'.format(d * 100)) if kind == 'cm' else (lambda d: '{:+.2f}'.format(d)))
             items = {'1': {'label': fmt(small), 'step': small}, '2': {'label': fmt(-small), 'step': -small},
                      '3': {'label': fmt(big), 'step': big}, '4': {'label': fmt(-big), 'step': -big},
-                     '5': {'label': 'DEFAULT', 'reset': True}, '6': {'label': 'UNDO', 'undo': True}}
+                     '5': {'label': 'DEFAULT', 'reset': True, 'hold_exec': True}, '6': {'label': 'UNDO', 'undo': True}}
         title = '{} {}'.format(CONFIG_LABELS.get(key, key), config_value_text(key, v))
         old_sel = self.right.selected if self.right is not None else None
         self.right = ConfigPanelState('config_right', {'root': title, 'folders': {title: items}, 'latch': False})
@@ -9104,7 +9313,7 @@ class ConfigMode(object):
             prof = js.inputs.profile_path if js.inputs is not None else None
             path = save_user_setting(key, v, prof, remove=reset) if prof else None
             if key == 'throttle.mode':
-                js.input_profile_load(os.path.basename(prof), keep_prev=True)   # 元の軸の割り当てを戻すため読み直す
+                js.input_profile_load(os.path.basename(prof), keep_prev=True, engine=False)   # 元の軸の割り当てを戻すため読み直す (エンジンはそのまま)
                 js.inputs.config_mode = True
             elif js.assist is not None:
                 js.assist.cfg[key] = v
@@ -9130,7 +9339,7 @@ class ConfigMode(object):
             if nv != v:
                 self.set_value(key, nv)
 
-    def _run_left(self):
+    def _run_left(self, held=False):
         js = self.owner
         ps = self.left
         slot = ps.selected
@@ -9141,6 +9350,9 @@ class ConfigMode(object):
         row = self._left_row()
         if row is None:
             return
+        if row.get('hold_exec') and not held:      # 0.1.61: 戻せない操作は、倒したまま CONFIG_HOLD_EXEC_SEC で
+            print("[Config] {}: 倒したまま {:.1f} 秒で実行".format(row.get('label'), float(assist_cfg(self.owner, 'config.hold_exec_sec', CONFIG_HOLD_EXEC_SEC))))
+            return
         key = row.get('cfg')
         act = row.get('act')
         if key in CONFIG_CHOICES:
@@ -9150,7 +9362,7 @@ class ConfigMode(object):
         elif key is not None:
             print("[Config] {}: 右スティックで値を変えます".format(row.get('label')))
         elif act == 'exit':
-            self.gesture.state = 'wait'
+            self.gesture.wait()
             self.exit()
         elif act == 'cmd':
             print("[Config] 実行 {} ({})".format(row.get('label'), row.get('cmd')))
@@ -9166,8 +9378,9 @@ class ConfigMode(object):
     def reset_tilt(self):
         """(0.1.45) 出入りの操作の間は、倒しの記録を捨てる (戻した動きを「素早く戻した」と取り違えないように)。"""
         self._tilt = {}
+        self._flick_rearm, self._flick_last = {}, {}
 
-    def _exec_slot(self, hand, ps, slot):
+    def _exec_slot(self, hand, ps, slot, held=False):
         """(0.1.45) スティックの操作でスロットを実行する。左 = フォルダ・戻る・項目 (トリガーと同じ)、右 = 値を変える。"""
         if ps.selected != slot:
             ps.select(slot)
@@ -9178,11 +9391,16 @@ class ConfigMode(object):
                 pass        # 0.1.60: 値を持つ項目 (右に補助のパネルが出る) は、倒しでは選ぶだけ。値は右スティックで変える。
                             #   0.1.59 までは倒しきって戻すと _run_left が値を 1 つ進めていた (HUD MODE が PLATE → FAKEFAR に戻る、ユーザーの報告 2026-12-03)。
                             #   左トリガーの半押しでは、今までどおり 1 つ進む。
+            elif held:
+                self._run_left(held=True)                # 0.1.61: 倒したまま CONFIG_HOLD_EXEC_SEC たった
             elif assist_cfg(self.owner, 'config.exec', CONFIG_EXEC) == 'flick':     # 0.1.55: 設定で変えられる
                 self._run_left()
             return
         row = ps.table().get(slot)
         key = self._left_row().get('cfg') if self._left_row() else None
+        if row is not None and row.get('hold_exec') and not held:   # 0.1.61: DEFAULT は倒したまま
+            print("[Config] {}: 倒したまま {:.1f} 秒で実行".format(row.get('label'), float(assist_cfg(self.owner, 'config.hold_exec_sec', CONFIG_HOLD_EXEC_SEC))))
+            return
         if row is not None and key is not None:
             self._apply_right(row, key)
 
@@ -9219,6 +9437,7 @@ class ConfigMode(object):
                         and now - t[3] <= f_sec):
                     self._exec_slot(hand, ps, t[0])     # 倒しきって素早く戻した
                 self._tilt[hand] = None
+                self._flick_rearm[hand] = False         # 0.1.62: 中央に戻した = 再装填済み (残すと次の 1 回目の倒しきりを数えず、2 回倒さないと実行されなかった)
                 if hand == 'right' and ps.selected is not None:
                     ps.selected = None                  # 補助は戻すと消える
                 continue
@@ -9228,17 +9447,30 @@ class ConfigMode(object):
                 continue
             mag = math.hypot(x, y)
             full = mag >= f_min
-            if t is None or t[0] != slot:
+            hrow = ps.table().get(slot) or {}
+            if hrow.get('hold_exec') and t is not None and t[0] == slot:   # 0.1.61: 戻せない操作は倒したまま待って 1 回だけ
+                if not t[2] and now - t[1] >= float(assist_cfg(js, 'config.hold_exec_sec', CONFIG_HOLD_EXEC_SEC)):
+                    t[2] = True
+                    self._exec_slot(hand, ps, slot, held=True)
+                continue
+            if t is None or t[0] != slot:                  # 0.1.62: 0346d7f で消してしまった行を戻す (コンフィグに入ると落ちた)
                 self._tilt[hand] = [slot, now, False, now if full else None]
+                self._flick_rearm[hand] = False         # 0.1.62: 新しく倒した (別の項目へ動いた) ら、連続の止めは解く
                 if ps.selected != slot:
                     ps.select(slot)
                     if hand == 'left':
                         self._sync_right()
                 continue
-            if full:
+            rearm = self._flick_rearm.get(hand)                 # 0.1.62 (#164): 実行のあと、十分戻すまで倒しきりを数えない
+            if rearm and mag < f_back - CONFIG_FLICK_REARM_GAP:
+                self._flick_rearm[hand] = rearm = False
+            if full and not rearm:
                 t[3] = now
             elif (mode == 'flick' and t[3] is not None and mag < f_back
-                    and now - t[3] <= f_sec):
+                    and now - t[3] <= f_sec
+                    and now - self._flick_last.get(hand, 0.0) >= CONFIG_FLICK_REPEAT_SEC):
+                self._flick_rearm[hand] = True
+                self._flick_last[hand] = now
                 moved = hand == 'left' and ps.slot_kind(slot) in ('folder', 'back')
                 self._exec_slot(hand, ps, slot)         # 0.1.53: 少し戻しただけで実行 (中央まで戻さなくてよい)
                 if moved:
@@ -9504,8 +9736,11 @@ def _panel_draw_arrow(img, c, length, angle_deg):
 
 
 def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_shape=None, select_alpha=None, text_scale=None,
-                     select_mark=None, arrow_scale=None, inner_ring=None, pings=None, aspect=None):
-    """(0.1.36) PanelState の今の階層を、ラジアルのパネルの絵 (PIL の RGBA) にする。
+                     select_mark=None, arrow_scale=None, inner_ring=None, pings=None, aspect=None, cruise_c=False, minimal=False):
+    """(0.1.62) minimal = True: 外と中心の円・区切りの斜線を描かない (エンジン停止中。項目の文字・選び・矢印・スティックの点は残す。本人 12-07)。
+    (0.1.61) cruise_c = True なら、CRUISE の項目 (command 'cruise') の文字の下に C を足す (次に入れるクルーズがセンター。
+    入れる前にわかるように。ユーザー 2026-12-06)。
+    (0.1.36) PanelState の今の階層を、ラジアルのパネルの絵 (PIL の RGBA) にする。
     (0.1.47) bg_shape = 'circle' / 'square' / 'none' (None = PANEL_BG_SHAPE)。
     (0.1.52) bg_alpha = 背景の濃さ 0〜1 (None = PANEL_BG の 4 つ目の値)。
     (0.1.54) select_shape = 選んでいる扇形の辺 'straight' / 'arc' (None = PANEL_SELECT_SHAPE)。
@@ -9578,12 +9813,14 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
                 print("[Panel] Warning: ping を描けません: {}".format(e))
     fg = Image.new('RGBA', (W, S), (0, 0, 0, 0))     # 0.1.61: 線と文字の層。最後に重ねる
     d = ImageDraw.Draw(fg)
-    if PANEL_RINGS:
+    if minimal:
+        pass                                  # 0.1.62: エンジン停止中は円と斜線なし
+    elif PANEL_RINGS:
         d.line(XA(_panel_ring(c, R, 0, 360, 96)), fill=PANEL_COLOR, width=lw)
         d.ellipse([cx - r_in, c - r_in, cx + r_in, c + r_in], outline=PANEL_COLOR, width=lw)
     elif PANEL_INNER_RING if inner_ring is None else inner_ring:
         d.ellipse([cx - r_in, c - r_in, cx + r_in, c + r_in], outline=PANEL_COLOR, width=lw)   # 0.1.61: 中心の円だけ (横に伸ばさない)
-    if n > 1:
+    if n > 1 and not minimal:
         trim = (R - r_in) * max(0.0, min(0.45, float(PANEL_DIVIDER_TRIM)))     # 0.1.47: 両端を削る
         r0, r1 = r_in + trim, R - trim
         for i in range(n):
@@ -9602,10 +9839,14 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
             text = 'BACK'
         elif kind == 'error_none':
             text, color = 'NONE', PANEL_COLOR_ERROR
+        elif kind == 'hidden':
+            text, color = '', PANEL_COLOR_DIM     # 0.1.61: エンジンを止めている間は文字も出さない
         elif kind in ('none', 'rest'):
             text, color = str(row.get('label', kind.upper())), PANEL_COLOR_DIM
         else:
             text = str(row.get('label', slot))
+            if cruise_c and row.get('command') == 'cruise':
+                text = text + '\n' + 'C'          # 0.1.61: センタークルーズになる (クルーズ中でも)
         text = text.upper().replace('\\N', '\n')     # 0.1.61: 改行。JSON の "\n" (本当の改行) か、文字の \n (バックスラッシュと n) で行を分ける
         lines = [t.strip() for t in text.split('\n')][:3] or ['']   #   3 行まで
         glyph = panel_label_glyph(ps, row) if kind not in ('back', 'error_none') else None   # 0.1.46: パッドの印
@@ -9739,6 +9980,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._hud_axes = (0.5, 0.5, 0.5)
         self.is_cece27_active = False
         self.is_pov_mode = False          # 十字キーモード中か (HUDの十字アイコン表示用)
+        self.engine_on = True             # 0.1.61: EngineStart (False = ゲームへの出力を止め、HUD を隠す)
+        self._engine_init = False         # 0.1.61: 'engine.start_off' を見たか
         self.throttle_pivot_offset = THROTTLE_PIVOT_OFFSET
         self._pivot_source = 'constant'
         self._pivot_cal = None
@@ -9753,6 +9996,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         try:                                       # 0.1.61: 起動するプロファイルの起動時の設定 (STARTUP_SETTINGS) を先に入れる
             prof0 = load_input_profile(startup_profile_file())
             apply_startup_settings((prof0 or {}).get('settings') or {})
+            self._hud_startup_sig = startup_settings_sig((prof0 or {}).get('settings') or {})   # 0.1.62
         except Exception as e:
             print("[Settings] Warning: 起動時の設定を読めません: {}: {}".format(type(e).__name__, e))
         self.hud = HudPlateOverlay(debug=False)
@@ -9837,9 +10081,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         nxt = names[(names.index(cur) + 1) % len(names)] if cur in names else names[0]
         self.input_profile_load(nxt)
 
-    def input_profile_load(self, name, keep_prev=False):
+    def input_profile_load(self, name, keep_prev=False, engine=True):
         """(0.1.43) プロファイル name (profiles/ の中のファイル名) を読んで切り替える (N キーとコンフィグメニューが使う)。
-        前のプロファイルを「直前の 1 件」として覚える (PREV。keep_prev = True なら覚え直さない = 同じものの読み直し)。"""
+        前のプロファイルを「直前の 1 件」として覚える (PREV。keep_prev = True なら覚え直さない = 同じものの読み直し)。
+        (0.1.62) engine = True: 読んだプロファイルの engine.start_off に合わせて、エンジンを止める / かける (本人 12-06)。
+        設定を変えたための内部の読み直し (throttle.mode) は engine = False で、エンジンはそのまま。"""
         if self.inputs is None:
             return False
         prof = load_input_profile(name)
@@ -9861,25 +10107,88 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._make_drive_assist()          # 0.1.42: ブレーキとクルーズも新しい settings で作り直す (クルーズは切れる)
         self._apply_profile_hud_mode('プロファイルの切り替え')   # 0.1.55
         self._apply_profile_hud_position('プロファイルの切り替え')   # 0.1.56
+        if engine:
+            self.engine_set(not self.engine_setting('engine.start_off'), 'プロファイルの読み込み')   # 0.1.62
+        # 0.1.62: 起動時の設定もプロファイルに合わせる (本人 12-07: 切り替えと HUD REBOOT を繰り返すと視差や段がずれた。
+        # 読み込みだけでは HUD を作るときの値が前のプロファイルのまま残り、いつ REBOOT したかで見え方が変わっていた)。
+        st = self.inputs.settings if self.inputs is not None else {}
+        for k in STARTUP_LIVE_KEYS:
+            apply_startup_live(k, st.get(k))          # その場で効く値 (無ければ [CONFIG] に戻す)
+        if self.hud is not None and getattr(self, '_hud_startup_sig', None) != startup_settings_sig(st):
+            print("[HUD] プロファイルの起動時の設定が今の HUD と違うので、HUD REBOOT します")
+            self.hud_reboot()
         return True
+
+    def engine_setting(self, key):
+        """(0.1.61) EngineStart の設定 (プロファイルの settings、無ければ ENGINE_SETTINGS の既定)。"""
+        st = self.inputs.settings if self.inputs is not None else {}
+        v = st.get(key, ENGINE_SETTINGS[key])
+        return v if isinstance(v, bool) else ENGINE_SETTINGS[key]
+
+    def engine_set(self, on, why):
+        """(0.1.61) エンジンを かける (on = True) / 止める。どちらでもスロットルは 0 から (自動で発艦しないように)。"""
+        if on == self.engine_on:
+            return
+        a = getattr(self, 'assist', None)
+        if a is not None and a.cruise_on:
+            print("[Cruise] " + a.cruise_off('ENGINE'))
+        if not on and self.inputs is not None:
+            self.inputs.release_all()             # 押しているボタンとキーを離してから止める
+            self.inputs.release_panel_buttons()
+        self._throttle_lever_to(0.0)
+        self.engine_on = bool(on)
+        PanelState.ENGINE_OFF = not self.engine_on
+        self._panel_sent = {}                     # パネルを描き直す (見せる項目が変わる)
+        if self.inputs is not None:
+            for ps in (self.inputs.panels or {}).values():
+                if ps.selected is not None and not ps.selectable(ps.selected):
+                    ps.select('0')
+        if on:
+            print("[Engine] ENGINE START ({})".format(why))
+            if self.engine_setting('engine.reboot_on_start'):
+                self.hud_reboot()                 # 新しい HUD は最初の描画で起動の表示 (splash) を出す
+            elif self.hud is not None:
+                self.hud.show()
+                if hasattr(self.hud, 'show_splash'):
+                    self.hud.show_splash()        # 0.1.62: かけるたびに起動の表示をもう一度 (本人 12-06)
+        else:
+            print("[Engine] ENGINE STOP ({}): ゲームへの出力を止める{}".format(
+                why, '' if not self.engine_setting('engine.off_pad') else '。ボタンと十字キーは出す'))
+            self._update_joystick_normal(0.5, 0.5, 0.5)   # 操縦桿は中立
+            if self.hud is not None:
+                self.hud.hide(keep_window=self.engine_setting('engine.keep_window'))
 
     def hud_reboot(self):
         """(0.1.61 2026-12-06) HUD だけを作り直す。今のプロファイルの起動時の設定 (STARTUP_SETTINGS) を入れてから作るので、
         HUD の段・文字・板の距離・描画の細かさが、プログラムを再起動せずに効く。操作・vJoy・パネルの状態は止めない。
         メインのループ (コマンド、コンフィグ、VC コンソール) から呼ぶ。描画のスレッドは close() で止まる。"""
         print("[HUD] HUD REBOOT: HUD を作り直します")
-        old, self.hud = self.hud, None
-        if old is not None:
-            try:
-                old.close()
-            except Exception as e:
-                print("[HUD] Warning: 前の HUD を閉じられません: {}: {}".format(type(e).__name__, e))
+        # 0.1.62: GL の環境 (glfw の見えないウィンドウ) は作り直さずに使い続ける。最後の release で glfw.terminate すると、
+        # SteamVR がこのプロセスで覚えている GL の受け渡し (テクスチャの共有) が古い環境を指したままになり、
+        # 新しい HUD の描画が GL エラー 1282 (glBindFramebuffer / glBindTexture) になった (本人 12-06 実機)。
+        # 作り直しの間だけ利用者を 1 つ足して、環境が片付けられないようにする。
+        pin = HudGLContext._shared
+        if pin is not None:
+            pin.users += 1
         try:
-            apply_startup_settings(self.inputs.settings if self.inputs is not None else {})
-        except Exception as e:
-            print("[Settings] Warning: 起動時の設定を入れられません: {}: {}".format(type(e).__name__, e))
-        hud = HudPlateOverlay(debug=False)
+            old, self.hud = self.hud, None
+            if old is not None:
+                try:
+                    old.close()
+                except Exception as e:
+                    print("[HUD] Warning: 前の HUD を閉じられません: {}: {}".format(type(e).__name__, e))
+            try:
+                apply_startup_settings(self.inputs.settings if self.inputs is not None else {})
+                self._hud_startup_sig = startup_settings_sig(self.inputs.settings if self.inputs is not None else {})   # 0.1.62
+            except Exception as e:
+                print("[Settings] Warning: 起動時の設定を入れられません: {}: {}".format(type(e).__name__, e))
+            hud = HudPlateOverlay(debug=False)
+        finally:
+            if pin is not None:
+                pin.release()
         self.hud = hud if hud.initialized else None
+        if self.hud is not None and not self.engine_on:
+            self.hud.hide(keep_window=self.engine_setting('engine.keep_window'))   # 0.1.61: エンジンを止めている間は隠したまま
         self._panel_sent = {}             # パネルの絵を新しい HUD に送り直す
         self._user_applied = False        # HUD MODE と位置を次のフレームで入れ直す
         print("[HUD] HUD REBOOT: {}".format("できました" if self.hud is not None else "HUD を作れませんでした (操作は続けられます)"))
@@ -10056,10 +10365,14 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             us = load_user_settings(None)
             self._apply_profile_hud_mode('起動時')          # 0.1.55: プロファイル → vc_user.json → 既定
             self._apply_profile_hud_position('起動時')      # 0.1.56: 位置も同じ順
+        if not self._engine_init:
+            self._engine_init = True
+            if self.engine_setting('engine.start_off'):
+                self.engine_set(False, '起動時 engine.start_off')
         g = self.cfgmode.gesture.frame(lx, ly, rx, ry, now, allowed=not self.is_pov_mode)
         if g == 'toggle' or (self._config_request and not self.cfgmode.active):
             if self._config_request:
-                self.cfgmode.gesture.state = 'wait'      # トリガーで入ったときも、スティックを戻すまで選ばない
+                self.cfgmode.gesture.wait()      # トリガーで入ったときも、スティックを戻すまで選ばない
             self._config_request = False
             self.cfgmode.toggle()
         self._config_request = False
@@ -10963,7 +11276,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         if not hasattr(self, '_panel_sent'):
             self._panel_sent = {}
-            self._panel_fonts = HudFonts()
+        if getattr(self, '_panel_fonts', None) is None:
+            self._panel_fonts = HudFonts()      # 0.1.62: engine_set が先に _panel_sent を作ると、フォントが作られずパネルが描けなかった (本人 12-07 のログ)
         panels = (self.inputs.panels if self.inputs is not None else None) or {}
         if self.cfgmode.active:
             panels = self.cfgmode.panels()                  # 0.1.43: コンフィグ中はコンフィグのパネル
@@ -10994,13 +11308,18 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 iring = bool(c.get('panel.inner_ring', PANEL_INNER_RING))
                 asp = max(1.0, min(2.0, float(c.get('panel.aspect', PANEL_ASPECT))))       # 0.1.61
                 pings = self._panel_pings(ps)                                               # 0.1.61
+                cruise_c = bool(getattr(getattr(self, 'assist', None), 'cruise_center', False))   # 0.1.61: CRUISE の下に C
+                bp = self.hud.boot_progress() if hasattr(self.hud, 'boot_progress') else None
+                minimal = bool(ps.engine_filter and (PanelState.ENGINE_OFF or (bp is not None and bp < float(HUD_BOOT_PANEL_AT))))   # 0.1.62
                 sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape, sel_alpha, width, tscale,
-                       smark, ascale, iring, tuple(sorted(pings.items())), asp)
+                       smark, ascale, iring, tuple(sorted(pings.items())), asp, PanelState.ENGINE_OFF, cruise_c, minimal)
                 if sig == self._panel_sent.get(side):
                     continue
                 self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha, select_shape=sel_shape,
                                                         select_alpha=sel_alpha, text_scale=tscale, select_mark=smark,
-                                                        arrow_scale=ascale, inner_ring=iring, pings=pings, aspect=asp), pos,
+                                                        arrow_scale=ascale, inner_ring=iring, pings=pings, aspect=asp,
+                                                        cruise_c=cruise_c,
+                                                        minimal=minimal), pos,
                                        width * asp, tilt, texel_aspect=asp)
                 self._panel_sent[side] = sig
             except Exception as e:
@@ -11028,7 +11347,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             axisY = 0.5
             axisZ = 0.5
 
-        hold_axes = self.cfgmode.active and CONFIG_HOLD_AXES           # 0.1.43: コンフィグ中は軸を入ったときの値のまま
+        hold_axes = (self.cfgmode.active and CONFIG_HOLD_AXES) or not self.engine_on   # 0.1.43 / 0.1.61: コンフィグ中とエンジンを止めている間は軸を動かさない
         if hold_axes:
             pass
         elif self.config.joystick_updates_only_when_grabbed:

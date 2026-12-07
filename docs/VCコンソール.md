@@ -50,6 +50,16 @@ wxPython 4.0 と Python 3.5 の書き方だけを使っています。
 0.1.3 で、本体 v0.1.45 向けの設定を足しました。`stick.anti_deadzone_x / y / z` と `throttle.anti_deadzone` (アンチデッドゾーン: 0 から動き始めた瞬間に、出力をこの値から始める。0.20 ≒ Steam の 6500)、`stick.adz_buffer` (これより小さい入力は 0 のまま)、`dpad.buttons` (null = 十字キーは POV だけ。`1, 2, 3, 4` のように [上, 下, 左, 右] のボタン番号を書くとボタンでも出す。空欄 = null)、`debug.keys` (false = コンソールのキーを使わない)。
 パネルの項目の input には `left.x` / `left.y` / `right.a` / `right.b` も書けます (この窓は input 名を検べないので、そのまま通ります)。
 
+### EngineStart と POS RESET (0.1.17 / 0.1.18、本体 v0.1.62)
+- パネルの命令に `engine_start` を足しました。その項目をダブルトリガー (0.6 秒以内に 2 回実行) すると、エンジンを かける / 止める。
+- 止めている間は HUD を隠し、パネルには ENGINE START・それを含むフォルダ・CONFIG・VIEW だけを出します。操縦桿は中立、スロットルは 0 (かけたときも 0 から)、クルーズは切れ、ゲームへの出力は止まります。
+- 見出し「エンジン (EngineStart)」: `engine.start_off` (止めた状態で起動)、`engine.reboot_on_start` (かけたら HUD REBOOT)、`engine.off_pad` (止めている間もボタンと十字キーをゲームへ。HUD は止まっているので十字の印は出ない)。
+- エンジンを止めている間も、パネルの選びとスティックの点は動きます (見せる項目は ENGINE START・CONFIG・VIEW とそれを含むフォルダだけ)。
+- プロファイルを読み込む / 読み直すと、そのプロファイルの `engine.start_off` に合わせてエンジンを止める / かけます。
+- エンジンをかけるたびに、起動の表示 (splash) をもう一度出します。
+- `engine.keep_window` (既定 true): 止めている間も、HUD の覗く窓のふち (縦線) は残し、中身だけ消します。false なら HUD ごと隠します。
+- 「HUD の上下」の横の POS RESET: プロファイルの `hud.position` を消し、コクピットの保存も消して既定の位置に戻します (保存で確定)。
+
 ### 起動時の設定と HUD の上下 (0.1.16)
 - 「HUD」の見出しに、板の距離 (`hud.board_dist_m`)、MNVR / BRAKE の表示名 (`hud.mnvr_text` / `hud.brake_text`)、遠さ、FAKEFAR の置き場所、部品の密度と大きさ、時計・版・ログを出すか、バンク角の目盛り などを足しました。
 - 新しい見出し「実験・デバッグ」に `exp.*` (旧い計算 JOY_LEGACY_SCALING、つかんだ向きにそろえる、HUD の不透明度・やわらかさ・細かさ・光、フォント確認の段、リミッター、クルーズ、パネルの押す時間、コンフィグに入る長さ など)。

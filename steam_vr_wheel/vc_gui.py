@@ -37,6 +37,9 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ 0.1.17 の足したもの (ユーザー 2026-12-06: 本当に再起動が要るか)
   - 起動時の設定は再起動しなくてよくなった。毎フレーム読む値 (操作・押し時間・残す秒数など) はその場で効く。
     HUD を作るときに使う値 (文字・段・板の距離・描画) は名前に (HUD REBOOT) を付け、「HUD REBOOT」のボタンで効かせる。
+  - 0.1.19: 0.1.18 で足した 2 つの数の設定 (config.hold_exec_sec / engine.double_sec) に刻み (step) が無く、
+    設定のタブを作るところで落ちて窓が出なかった (pythonw なのでエラーも見えない)。刻みを足し、起動で落ちたら media/vc_gui_crash.txt に書く。
+  - EngineStart: パネルの命令 engine_start と、見出し「エンジン」(engine.start_off / reboot_on_start / off_pad / keep_window)。
   - プロファイルのタブの「HUD の上下」の横に「HUD REBOOT」のボタン (コクピットの HUD だけを作り直す。操作は止めない)。
 
 ■ 0.1.15 の足したもの (_joystick.py v0.1.61 の形に合わせた)
@@ -142,7 +145,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.17'
+VC_GUI_VERSION = '0.1.19'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -173,7 +176,8 @@ _NO_DOUBLE = object()
 _NO_VALUE = object()              # 0.1.11: settings にキーが無い印             # 0.1.7: 項目に double が書かれていない印
 ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud', 'double']   # 0.1.6: double (VIEW のダブルクリック)
 TOP_KEY_ORDER = ['format', 'format_version', 'profile', 'settings', 'input', 'panels']
-PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view']   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
+PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view', 'engine_start']   # 0.1.17: 'engine_start' = ダブルトリガーでエンジンを かける / 止める
+#   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
 # 0.1.5: 命令 'key' に書けるキーの名前 (_joystick.py の KEY_SCANCODES と同じ。'sc:0x1E' の形も書ける)
 KEY_NAMES = ['ESC', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'MINUS', 'EQUALS', 'BACKSPACE', 'TAB',
              'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', 'LBRACKET', 'RBRACKET', 'ENTER', 'LCTRL',
@@ -542,6 +546,7 @@ SETTING_SPECS = [
           choices=['flick', 'hold']),
     _spec('config.flick_return_sec', 'コンフィグ: flick の戻しの時間 (秒)', 'float', 0.25,
           '倒しきってから、この秒数 (0.05〜1) 以内に戻すと実行する。', lo=0.05, hi=1.0, step=0.01),
+    _spec('config.hold_exec_sec', 'コンフィグ: 戻せない操作の長押し (秒)', 'float', 1.5, 'POS RESET と右の DEFAULT は、倒したままこの秒数で実行する (誤って実行しないため)。', lo=0.3, hi=5.0, step=0.1),
     _spec('panel.select_shape', 'パネル: 選んだ扇形の辺', 'choice', 'straight',
           'straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。', choices=['straight', 'arc']),
     _spec('panel.select_mark', 'パネル: 選んだ項目の印', 'choice', 'both',
@@ -597,6 +602,12 @@ SETTING_SPECS = [
     _spec('hud.log', 'HUD: デバッグログを出す (HUD REBOOT)', 'bool', True, 'HUD の左上のログ。'),
     _spec('hud.ind_sec', 'HUD: 通知の段を残す秒数', 'float', 2.0, '通知の段 (pulse) を、ボタンを離してから残す秒数の既定 (段ごとの秒数が優先)。', lo=0.0, hi=60.0, step=0.5),
     _spec('hud.bank_scale', 'HUD: バンク角の目盛り (HUD REBOOT)', 'bool', True, 'クロスヘアの下の弧の目盛り (SACC と同じ。指す印は出さない)。'),
+    # 0.1.17: EngineStart (パネルの項目 engine_start をダブルトリガー)
+    _spec('engine.double_sec', 'エンジン: ダブルトリガーの間 (秒)', 'float', 0.6, 'ENGINE START の 2 回の実行をダブルとみなす間。', lo=0.2, hi=2.0, step=0.05),
+    _spec('engine.start_off', 'エンジン: 止めた状態で起動', 'bool', False, 'true = 起動したらエンジンを止めた状態 (HUD なし、ゲームへの出力なし)。パネルの ENGINE START をダブルトリガーでかける。'),
+    _spec('engine.reboot_on_start', 'エンジン: かけたら HUD REBOOT', 'bool', False, 'true = エンジンをかけたとき HUD をパネルごと作り直す。false = 隠した HUD を出し直すだけ。'),
+    _spec('engine.off_pad', 'エンジン: 止めている間もボタンと十字キー', 'bool', False, 'true = エンジンを止めている間も、ボタンと十字キー (POV) をゲームへ出す (ゲームのメニュー用)。HUD は止まっているので十字の印は出ない。'),
+    _spec('engine.keep_window', 'エンジン: 止めている間も窓のふち', 'bool', True, 'true = エンジンを止めている間も、HUD の覗く窓のふち (縦線) は出す (中身だけ消す)。false = HUD ごと隠す。'),
     _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く (右の通知の段や左のインジゲータに少しかかる)。'),
     _spec('hud.bank_center', 'HUD: バンク角の真ん中の 3 本線 (HUD REBOOT)', 'bool', False, '真下に短い線を 3 本 (視界の邪魔になりうる)。'),
     _spec('hud.debug_crosshair', 'HUD: 基準の十字線', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
@@ -632,6 +643,7 @@ SETTING_GROUPS = [
     ('十字キーとパネル', ['dpad.', 'panel.', 'config.']),
     ('HUD', ['hud.']),
     ('デバッグ', ['debug.']),
+    ('エンジン (EngineStart)', ['engine.']),     # 0.1.17
     ('実験・デバッグ', ['exp.']),     # 0.1.16
 ]
 
@@ -1935,7 +1947,7 @@ class ParamRow(wx.Panel):
             return wx.CheckBox(self, label='true')
         if kind == 'int':
             return wx.SpinCtrl(self, min=int(spec['lo']), max=int(spec['hi']), initial=int(spec['default']), size=(120, -1))
-        c = wx.SpinCtrlDouble(self, min=spec['lo'], max=spec['hi'], initial=0.0, inc=spec['step'], size=(130, -1))
+        c = wx.SpinCtrlDouble(self, min=spec['lo'], max=spec['hi'], initial=0.0, inc=spec['step'] or 0.1, size=(130, -1))   # 0.1.19: step の無い設定で落ちて窓が出なかった
         c.SetDigits(3)
         return c
 
@@ -2409,6 +2421,9 @@ class SettingsTab(wx.Panel):
         ph.Add(self.pos_up, 0, wx.RIGHT, 12)
         self.pos_reset = wx.Button(sc, label='リセット (0 に戻す)')
         ph.Add(self.pos_reset, 0, wx.RIGHT, 12)
+        self.pos_clear = wx.Button(sc, label='POS RESET')      # 0.1.18 (#164 のお願い 3): コクピットのコンフィグの POS RESET と同じ
+        self.pos_clear.SetToolTip('保存した HUD の位置 (中心・上下) を消して [CONFIG] の値に戻します。プロファイルの hud.position も消します (保存で確定)')
+        ph.Add(self.pos_clear, 0, wx.RIGHT, 12)
         self.hud_reboot = wx.Button(sc, label='HUD REBOOT')     # 0.1.17: HUD だけ作り直す ((HUD REBOOT) の設定を効かせる)
         self.hud_reboot.SetToolTip('コクピットの HUD だけを作り直します。名前に (HUD REBOOT) の付いた設定が効きます。操作は止まりません')
         ph.Add(self.hud_reboot, 0)
@@ -2417,6 +2432,7 @@ class SettingsTab(wx.Panel):
         self.pos_center.Bind(wx.EVT_CHOICE, lambda e: self.on_pos(False))
         self.pos_up.Bind(wx.EVT_SPINCTRLDOUBLE, lambda e: self.on_pos(False))
         self.pos_reset.Bind(wx.EVT_BUTTON, lambda e: self.on_pos(True))
+        self.pos_clear.Bind(wx.EVT_BUTTON, lambda e: self.on_pos_clear())
         self.hud_reboot.Bind(wx.EVT_BUTTON, lambda e: self.frame.send_cmd({'cmd': 'debug', 'name': 'hud_reboot'}))
         # 0.1.15: HUD の通知の段 (hud.indicators)
         v.Add(_bold(wx.StaticText(sc, label='■ HUD の通知の段 (hud.indicators)')), 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
@@ -2513,6 +2529,15 @@ class SettingsTab(wx.Panel):
                 self.pos_up.SetValue(0.0)
         finally:
             self.pos_loading = False
+
+    def on_pos_clear(self):
+        """0.1.18: POS RESET。プロファイルの hud.position を消し、コクピットへ None を送る (コクピットは users/ の保存も消して既定に戻す)。"""
+        settings = self.model.settings(create=False)
+        if settings is not None and 'hud.position' in settings:
+            settings.pop('hud.position')
+            self.frame.mark_dirty()
+        self._pos_fill()
+        self.frame.send_setting_live('hud.position', None, False)   # remove=False: users/ の値に戻さず、コクピットで reset_position
 
     def on_pos(self, reset):
         """0.1.16: HUD の上下を settings の hud.position に書き、コクピットへその場で送る。リセット = 今の中心の上下を 0 に。"""
@@ -3276,7 +3301,7 @@ class ButtonTab(wx.Panel):
                         cells = (str(row.get('input', '')), str(row.get('command', '')),
                                  json.dumps(args, ensure_ascii=False) if args is not None else '')
                     else:
-                        cells = ('?', '', '{ } の形ではない行: {}'.format(json.dumps(row, ensure_ascii=False)))
+                        cells = ('?', '', '{{ }} の形ではない行: {}'.format(json.dumps(row, ensure_ascii=False)))
                     self.lst_other.InsertItem(n, cells[0])
                     self.lst_other.SetItem(n, 1, cells[1])
                     self.lst_other.SetItem(n, 2, cells[2])
@@ -4717,7 +4742,29 @@ def parse_args(argv):
     return ns
 
 
+def _write_crash(path):
+    """0.1.19: 起動中に落ちたら、その内容をファイルに残す (pythonw.exe で開くと、エラーがどこにも出ないので)。"""
+    import traceback
+    try:
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(time.strftime('%Y-%m-%d %H:%M:%S') + ' VC コンソール ' + VC_GUI_VERSION + '\n')
+            f.write(traceback.format_exc())
+    except Exception:
+        pass
+
+
+CRASH_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_gui_crash.txt')   # 0.1.19: 起動で落ちたときの記録
+
+
 def run(argv=None):
+    try:
+        _run(argv)
+    except Exception:
+        _write_crash(CRASH_PATH)
+        raise
+
+
+def _run(argv=None):
     argv = sys.argv if argv is None else argv
     args = parse_args(argv)
     app = wx.App(False)
