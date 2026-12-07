@@ -663,6 +663,19 @@ SETTING_GROUPS = [
 
 
 
+# 0.1.22 (本人 12-07): プロファイルのタブの「よく使うものだけ」(簡易表示) で出すキー。足し引きはここだけ
+SIMPLE_SETTING_KEYS = set([
+    'throttle.mode', 'throttle.sensitivity',
+    'stick.deadzone_x', 'stick.deadzone_y', 'stick.deadzone_z',
+    'stick.anti_deadzone_x', 'stick.anti_deadzone_y', 'stick.anti_deadzone_z',
+    'stick.max_angle_x', 'stick.max_angle_y', 'stick.max_angle_z',
+    'brake.method', 'brake.max', 'cruise.adjust', 'view.ref',
+    'panel.width_m', 'panel.text_scale', 'panel.bg_alpha', 'config.exec',
+    'hud.mode', 'hud.window_scale', 'hud.scale', 'hud.board_dist_m', 'hud.row_bg_alpha', 'hud.mnvr_buttons',
+    'hud.boot_sequence', 'engine.start_off',
+])
+
+
 def _localize_specs():
     """0.1.22: 設定の名前と説明を言語ファイルから引く (id は setting.<キー>.title / .help)。
     言語ファイルに無ければコードの日本語のまま。見出しは setting.group.<最初の頭> (例: setting.group.throttle)。"""
@@ -2450,13 +2463,22 @@ class SettingsTab(wx.Panel):
         v.Add(self.head_box, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         v.Add(_gray(wx.StaticText(sc, label='「プロファイルに書く」を外したキーはファイルに書かず、コードの既定 (下の既定値) で動きます。')), 0, wx.LEFT | wx.BOTTOM, 8)
         # 0.1.5: 見出しごとにまとめて並べ、上の「移動」で見出しへ飛ぶ (項目が増えて長くなったため)
+        # 0.1.22 (本人 12-07): 「移動」はスクロールの外 (タブの一番上) に固定し、いつでも飛べるようにする。
+        #   「よく使うものだけ」で SIMPLE_SETTING_KEYS の項目だけにする (簡易表示)。
+        bar = wx.Panel(self)
         jump = wx.BoxSizer(wx.HORIZONTAL)
-        jump.Add(wx.StaticText(sc, label='移動:'), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
-        self.ch_jump = wx.Choice(sc, choices=[g[0] for g in SETTING_GROUPS] + [SETTING_GROUP_OTHER])
-        jump.Add(self.ch_jump, 0)
-        v.Add(jump, 0, wx.LEFT | wx.BOTTOM, 8)
+        jump.Add(wx.StaticText(bar, label=T('gui.profile.jump')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        self.ch_jump = wx.Choice(bar, choices=[])
+        jump.Add(self.ch_jump, 0, wx.RIGHT, 16)
+        self.chk_simple = wx.CheckBox(bar, label=T('gui.profile.simple'))
+        self.chk_simple.SetToolTip(T('gui.profile.simple.tip'))
+        jump.Add(self.chk_simple, 0, wx.ALIGN_CENTER_VERTICAL)
+        bar.SetSizer(jump)
         self.ch_jump.Bind(wx.EVT_CHOICE, self.on_jump)
+        self.chk_simple.Bind(wx.EVT_CHECKBOX, lambda e: self.apply_simple())
         self.group_heads = {}
+        self.jump_targets = []      # [(見出しの文字, 見出しの部品)]。「移動」の並び
+        self.row_lines = {}         # ParamRow → その下の区切り線 (簡易表示で一緒に隠す)
         specs = sorted(SETTING_SPECS, key=lambda s: setting_group_index(s['key']))   # sorted は安定 (同じ見出しの中は元の順)
         last_group = None
         for spec in specs:
@@ -2466,13 +2488,18 @@ class SettingsTab(wx.Panel):
                 title = SETTING_GROUPS[gi][0] if gi < len(SETTING_GROUPS) else SETTING_GROUP_OTHER
                 head = _bold(wx.StaticText(sc, label='■ ' + title))
                 self.group_heads[gi] = head
+                self.jump_targets.append((title, head))
                 v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
             row = ParamRow(sc, spec, self.on_row_change)
             self.rows.append(row)
             v.Add(row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
-            v.Add(wx.StaticLine(sc), 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 8)
+            line = wx.StaticLine(sc)
+            self.row_lines[row] = line
+            v.Add(line, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 8)
         # 0.1.16: HUD の上下 (hud.position の adjust)。基本は 窓の中心 → 板の中心 の軸。軸を上下に動かす (RECENTER は使わない)
-        v.Add(_bold(wx.StaticText(sc, label='■ HUD の上下 (hud.position)')), 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
+        head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.position')))
+        self.jump_targets.append((T('gui.profile.section.position'), head))
+        v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
         v.Add(_gray(wx.StaticText(sc, label='HUD の軸 (基準の目 → 窓の中心 → 板の中心) を上下に動かします。+ で上。コクピットの POSITION ▸ HUD ▸ HUD UP / DOWN と同じ値です。\n'
                                             '頭に合わせる RECENTER は使いません (手で合わせる)。変えるとコクピットへその場で送ります (保存は保存ボタン)。')), 0, wx.LEFT | wx.BOTTOM, 8)
         ph = wx.BoxSizer(wx.HORIZONTAL)
@@ -2499,7 +2526,9 @@ class SettingsTab(wx.Panel):
         self.pos_clear.Bind(wx.EVT_BUTTON, lambda e: self.on_pos_clear())
         self.hud_reboot.Bind(wx.EVT_BUTTON, lambda e: self.frame.send_cmd({'cmd': 'debug', 'name': 'hud_reboot'}))
         # 0.1.15: HUD の通知の段 (hud.indicators)
-        v.Add(_bold(wx.StaticText(sc, label='■ HUD の通知の段 (hud.indicators)')), 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
+        head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.indicators')))
+        self.jump_targets.append((T('gui.profile.section.indicators'), head))
+        v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
         v.Add(_gray(wx.StaticText(sc, label='右の列の CRUISE の下に、上から並べた順に出します (緑の枠つき。{} 個まで。デバッグの段はその下)。\n'
                                             '見張る vJoy のボタンが出たら光ります (パネルでもパッドでも)。パネルの項目の「HUD の印」に名前を選んでも光ります。\n'
                                             'ゲームの状態は読めないので、操作をしたという印です。'.format(IND_SLOTS))), 0, wx.LEFT | wx.BOTTOM, 8)
@@ -2516,18 +2545,46 @@ class SettingsTab(wx.Panel):
             self.ind_btns[key] = b
         v.Add(ih, 0, wx.ALL, 8)
         self.ind_lst.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda e: self.on_ind('edit'))
-        v.Add(_bold(wx.StaticText(sc, label='その他の設定 (読むだけ。そのまま保存されます)')), 0, wx.ALL, 8)
+        head = _bold(wx.StaticText(sc, label=T('gui.profile.section.extra')))
+        self.jump_targets.append((T('gui.profile.section.extra'), head))
+        v.Add(head, 0, wx.ALL, 8)
         self.extra = wx.TextCtrl(sc, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 120))
         v.Add(self.extra, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         sc.SetSizer(v)
         outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(bar, 0, wx.EXPAND | wx.ALL, 6)
+        outer.Add(wx.StaticLine(self), 0, wx.EXPAND)
         outer.Add(sc, 1, wx.EXPAND)
         self.SetSizer(outer)
         self.sc = sc
+        self.vsizer = v
+        self._fill_jump()
+
+    def _fill_jump(self):
+        """0.1.22: 「移動」の選択肢を、いま見えている見出しだけで作り直す。"""
+        self.jump_shown = [(t, h) for t, h in self.jump_targets if h.IsShown()]
+        self.ch_jump.Set([t for t, _ in self.jump_shown])
+
+    def apply_simple(self):
+        """0.1.22: 「よく使うものだけ」の入り切り。SIMPLE_SETTING_KEYS に無い項目と、中身が空になった見出しを隠す。"""
+        simple = self.chk_simple.GetValue()
+        seen = set()
+        for row in self.rows:
+            on = (not simple) or row.spec['key'] in SIMPLE_SETTING_KEYS
+            row.Show(on)
+            self.row_lines[row].Show(on)
+            if on:
+                seen.add(setting_group_index(row.spec['key']))
+        for gi, head in self.group_heads.items():
+            head.Show(gi in seen)
+        self.vsizer.Layout()
+        self.sc.FitInside()
+        self._fill_jump()
 
     def on_jump(self, event):
         """0.1.5: 選んだ見出しまで巻き戻す。"""
-        head = self.group_heads.get(self.ch_jump.GetSelection())
+        i = self.ch_jump.GetSelection()
+        head = self.jump_shown[i][1] if 0 <= i < len(self.jump_shown) else None
         if head is None:
             return
         try:

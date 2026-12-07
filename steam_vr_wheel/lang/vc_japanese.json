@@ -272,6 +272,12 @@
     "setting.exp.panel_hide_right_in_pov.title": "パネル: 十字キーモードで右パネルを隠す",
     "setting.exp.panel_hide_right_in_pov.help": "true = 十字キーモードの間、右パネルを隠す。",
     "setting.debug.keys.title": "コンソールのキー",
-    "setting.debug.keys.help": "コンソールのキー (ショートカット) を使う。false = キーを押しても何もしない (誤爆を防ぐ)。"
+    "setting.debug.keys.help": "コンソールのキー (ショートカット) を使う。false = キーを押しても何もしない (誤爆を防ぐ)。",
+    "gui.profile.jump": "移動:",
+    "gui.profile.simple": "よく使うものだけ",
+    "gui.profile.simple.tip": "よく使う設定だけを出します。隠した設定もプロファイルにはそのまま残ります",
+    "gui.profile.section.position": "HUD の上下 (hud.position)",
+    "gui.profile.section.indicators": "HUD の通知の段 (hud.indicators)",
+    "gui.profile.section.extra": "その他の設定 (読むだけ。そのまま保存されます)"
   }
 }

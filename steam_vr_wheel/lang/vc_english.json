@@ -272,6 +272,12 @@
     "setting.exp.panel_hide_right_in_pov.title": "Panel: hide right panel in D-pad mode",
     "setting.exp.panel_hide_right_in_pov.help": "true = hide the right panel while in D-pad mode.",
     "setting.debug.keys.title": "Console keys",
-    "setting.debug.keys.help": "Use the console keys (shortcuts). false = keys do nothing (prevents accidents)."
+    "setting.debug.keys.help": "Use the console keys (shortcuts). false = keys do nothing (prevents accidents).",
+    "gui.profile.jump": "Jump to:",
+    "gui.profile.simple": "Common settings only",
+    "gui.profile.simple.tip": "Show only the commonly used settings. Hidden settings stay in the profile as they are",
+    "gui.profile.section.position": "HUD height (hud.position)",
+    "gui.profile.section.indicators": "HUD indicator rows (hud.indicators)",
+    "gui.profile.section.extra": "Other settings (read only, saved as they are)"
   }
 }
