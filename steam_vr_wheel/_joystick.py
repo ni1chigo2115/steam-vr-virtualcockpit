@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.62'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.63'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -9993,6 +9993,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self.hud_swap_yaw_roll = HUD_SWAP_YAW_ROLL
 
         # --- HUD 初期化 --- (位置・大きさは [CONFIG] HUD_PLATE_POS ほか。失敗しても操作は続けられる)
+        prof0 = None
         try:                                       # 0.1.61: 起動するプロファイルの起動時の設定 (STARTUP_SETTINGS) を先に入れる
             prof0 = load_input_profile(startup_profile_file())
             apply_startup_settings((prof0 or {}).get('settings') or {})
@@ -10002,6 +10003,12 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self.hud = HudPlateOverlay(debug=False)
         if not self.hud.initialized:
             self.hud = None
+        try:                                       # 0.1.63: 止めて起動するプロファイルなら、最初の描画の前に中身を隠す
+            st0 = (prof0 or {}).get('settings') or {}   # (最初のフレームで止めるまでの一瞬、HUD が映った。本人 12-07)
+            if self.hud is not None and st0.get('engine.start_off') is True:
+                self.hud.hide(keep_window=st0.get('engine.keep_window', ENGINE_SETTINGS['engine.keep_window']) is not False)
+        except Exception as e:
+            print("[Engine] Warning: 起動時に HUD を隠せません: {}: {}".format(type(e).__name__, e))
 
     def _hook_vjoy_buttons(self):
         """vJoy へ出すボタンの状態を見張り、HUD の通知 ('vbtn:番号') に使えるようにする。
@@ -11397,6 +11404,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                                      HUD_MNVR_HOLD_SEC, now)
             if self.inputs is not None:
                 mnvr_on = self.inputs.hud_mark('mnvr', now) or mnvr_on
+                mb = self.inputs.settings.get('hud.mnvr_buttons')    # 0.1.63: 見張る vJoy のボタン (割り当てとパネルの両方。本人 12-07)
+                if isinstance(mb, list) and mb:
+                    vb = self._vbtn_state or {}
+                    mnvr_on = self._hud_hold('mnvr_buttons', any(vb.get(b) for b in mb if isinstance(b, int)),
+                                             HUD_MNVR_HOLD_SEC, now) or mnvr_on
             brake_on = self._hud_hold('brake', self.assist.brake_out > 0.01,
                                       HUD_BRAKE_HOLD_SEC, now) or (self.inputs is not None and self.inputs.hud_mark('brake', now))
             ind_labels, ind_shown = self._hud_indicators_frame(now)          # 0.1.61: 自分で決める通知の段

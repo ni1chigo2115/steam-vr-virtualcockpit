@@ -37,6 +37,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ 0.1.17 の足したもの (ユーザー 2026-12-06: 本当に再起動が要るか)
   - 起動時の設定は再起動しなくてよくなった。毎フレーム読む値 (操作・押し時間・残す秒数など) はその場で効く。
     HUD を作るときに使う値 (文字・段・板の距離・描画) は名前に (HUD REBOOT) を付け、「HUD REBOOT」のボタンで効かせる。
+  - 0.1.20: hud.mnvr_buttons (MNVR を光らせる vJoy のボタン。数の個数は自由な 'intlist_or_null')。
   - 0.1.19: 0.1.18 で足した 2 つの数の設定 (config.hold_exec_sec / engine.double_sec) に刻み (step) が無く、
     設定のタブを作るところで落ちて窓が出なかった (pythonw なのでエラーも見えない)。刻みを足し、起動で落ちたら media/vc_gui_crash.txt に書く。
   - EngineStart: パネルの命令 engine_start と、見出し「エンジン」(engine.start_off / reboot_on_start / off_pad / keep_window)。
@@ -145,7 +146,7 @@ import time
 
 import wx
 
-VC_GUI_VERSION = '0.1.19'
+VC_GUI_VERSION = '0.1.20'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -608,6 +609,9 @@ SETTING_SPECS = [
     _spec('engine.reboot_on_start', 'エンジン: かけたら HUD REBOOT', 'bool', False, 'true = エンジンをかけたとき HUD をパネルごと作り直す。false = 隠した HUD を出し直すだけ。'),
     _spec('engine.off_pad', 'エンジン: 止めている間もボタンと十字キー', 'bool', False, 'true = エンジンを止めている間も、ボタンと十字キー (POV) をゲームへ出す (ゲームのメニュー用)。HUD は止まっているので十字の印は出ない。'),
     _spec('engine.keep_window', 'エンジン: 止めている間も窓のふち', 'bool', True, 'true = エンジンを止めている間も、HUD の覗く窓のふち (縦線) は出す (中身だけ消す)。false = HUD ごと隠す。'),
+    _spec('hud.mnvr_buttons', 'HUD: MNVR を光らせる vJoy のボタン', 'intlist_or_null', None,
+          'ここに書いた vJoy のボタン (1〜128、カンマで区切る) が押されている間、HUD の MNVR を光らせる。ボタンの割り当てでもパネルでも、'
+          'どちらから出したボタンでも光る。空 = パネルの項目の "hud": "mnvr" だけ。'),
     _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く (右の通知の段や左のインジゲータに少しかかる)。'),
     _spec('hud.bank_center', 'HUD: バンク角の真ん中の 3 本線 (HUD REBOOT)', 'bool', False, '真下に短い線を 3 本 (視界の邪魔になりうる)。'),
     _spec('hud.debug_crosshair', 'HUD: 基準の十字線', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
@@ -1819,7 +1823,7 @@ def parse_intlistn(text, n):
     if not raw:
         return None
     nums = [int(x) for x in raw]
-    if len(nums) != n or any(x < 1 or x > 128 for x in nums):
+    if (n is not None and len(nums) != n) or any(x < 1 or x > 128 for x in nums):   # 0.1.19: n = None は何個でも
         raise ValueError(text)
     return nums
 
@@ -1925,7 +1929,7 @@ class ParamRow(wx.Panel):
         elif kind == 'int':
             self.ctrl.Bind(wx.EVT_SPINCTRL, self._on_event)
             self.ctrl.Bind(wx.EVT_TEXT, self._on_event)
-        elif kind in ('intlist4_or_null', 'glyphmap', 'text'):
+        elif kind in ('intlist4_or_null', 'intlist_or_null', 'glyphmap', 'text'):
             self.ctrl.Bind(wx.EVT_TEXT, self._on_event)
         else:
             self.ctrl.Bind(wx.EVT_SPINCTRLDOUBLE, self._on_event)
@@ -1933,7 +1937,7 @@ class ParamRow(wx.Panel):
 
     def _make_ctrl(self, spec):
         kind = spec['kind']
-        if kind == 'intlist4_or_null':
+        if kind in ('intlist4_or_null', 'intlist_or_null'):
             self.last_list = None
             return wx.TextCtrl(self, size=(160, -1))
         if kind == 'glyphmap':
@@ -1963,9 +1967,9 @@ class ParamRow(wx.Panel):
             return v if v and all(c in LABEL_OK_CHARS for c in v) else self.spec['default']
         if kind == 'int':
             return int(self.ctrl.GetValue())
-        if kind == 'intlist4_or_null':
+        if kind in ('intlist4_or_null', 'intlist_or_null'):
             try:
-                self.last_list = parse_intlist4(self.ctrl.GetValue())
+                self.last_list = parse_intlistn(self.ctrl.GetValue(), 4 if kind == 'intlist4_or_null' else None)
             except Exception:
                 pass                # 形が悪い間は、最後に正しかった値のまま
             return self.last_list
@@ -1998,11 +2002,12 @@ class ParamRow(wx.Panel):
             if not _is_int(v):
                 raise ValueError(v)
             self.ctrl.SetValue(v)
-        elif kind == 'intlist4_or_null':
+        elif kind in ('intlist4_or_null', 'intlist_or_null'):
             if v is None:
                 self.ctrl.ChangeValue('')
             else:
-                if not isinstance(v, list) or len(v) != 4 or not all(_is_int(n) and 1 <= n <= 128 for n in v):
+                if (not isinstance(v, list) or (kind == 'intlist4_or_null' and len(v) != 4)
+                        or not all(_is_int(n) and 1 <= n <= 128 for n in v)):
                     raise ValueError(v)
                 self.ctrl.ChangeValue(', '.join(str(n) for n in v))
             self.last_list = v
@@ -2046,11 +2051,12 @@ class ParamRow(wx.Panel):
             if self.spec['kind'] == 'floatnull':
                 self.ctrl.Enable(on and self.nullchk.GetValue())
         d = _fmt_default(self.spec['default'])
-        if self.spec['kind'] == 'intlist4_or_null':
+        if self.spec['kind'] in ('intlist4_or_null', 'intlist_or_null'):
+            n4 = self.spec['kind'] == 'intlist4_or_null'
             try:
-                parse_intlist4(self.ctrl.GetValue())
+                parse_intlistn(self.ctrl.GetValue(), 4 if n4 else None)
             except Exception:
-                d = '{}   入力が正しくありません (1〜128 の整数を 4 つ)'.format(d)
+                d = '{}   入力が正しくありません (1〜128 の整数を{})'.format(d, ' 4 つ' if n4 else '、カンマで区切って')
         if self.spec['kind'] == 'glyphmap':
             try:
                 parse_glyph_map(self.ctrl.GetValue())
