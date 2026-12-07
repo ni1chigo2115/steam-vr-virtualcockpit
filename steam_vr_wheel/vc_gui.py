@@ -1059,25 +1059,25 @@ def describe_binding(cmd, args):
     args = args if isinstance(args, dict) else {}
     if cmd == 'vjoy_button':
         if _is_int(args.get('button')):
-            return 'ボタン {}'.format(args['button'])
+            return T('gui.bind.button').format(args['button'])
         if isinstance(args.get('buttons'), list):
-            return 'ボタン {}'.format('+'.join(str(b) for b in args['buttons']))
+            return T('gui.bind.button').format('+'.join(str(b) for b in args['buttons']))
     elif cmd == 'vjoy_axis' and isinstance(args.get('axis'), str):
-        return '軸 {}'.format(args['axis'].replace('HID_USAGE_', ''))
+        return T('gui.bind.axis').format(args['axis'].replace('HID_USAGE_', ''))
     elif cmd == 'panel_execute':
-        return 'パネル実行 {}'.format(args.get('panel'))
+        return T('gui.bind.panel').format(args.get('panel'))
     elif cmd == 'vjoy_dpad':
-        return '十字キー'
+        return T('gui.bind.dpad')
     elif cmd == 'key' and key_args_names(args):
-        return 'キー {}'.format('+'.join(key_args_names(args)))
+        return T('gui.bind.key').format('+'.join(key_args_names(args)))
     elif cmd == 'view':
-        return 'VIEW (頭の向き → RX/RY)'
+        return T('gui.bind.view')
     elif cmd == 'vjoy_zone_button':
         b = args.get('buttons')
         if isinstance(b, list) and len(b) == 5:
-            return '区画ボタン {}'.format(','.join(str(x) for x in b))
+            return T('gui.bind.zone').format(','.join(str(x) for x in b))
         lo, hi = ZONE_DEFAULT_RANGE.get(args.get('hand'), (0, 0))
-        return '区画ボタン {}〜{}'.format(lo, hi)
+        return T('gui.bind.zone_range').format(lo, hi)
     return '{} {}'.format(cmd, json.dumps(args, ensure_ascii=False))
 
 
@@ -1097,7 +1097,7 @@ def read_binding_state(data, key):
         text = ' + '.join(describe_binding(r.get('command'), r.get('args')) for r in rows)
         keeps_default = default is not None and name not in unbind
         if keeps_default:
-            text += ' (+ 既定の {})'.format(describe_binding(default[0], default[1]))
+            text += T('gui.bind.plus_default').format(describe_binding(default[0], default[1]))
         st['text'] = text
         st['mode'] = 'custom'
         if len(rows) == 1 and not keeps_default:
@@ -1118,13 +1118,13 @@ def read_binding_state(data, key):
     elif name in unbind:
         st['changed'] = True
         st['mode'] = 'none'
-        st['text'] = 'なし'
+        st['text'] = T('gui.bind.nothing')
     elif default is not None:
-        st['text'] = '{} (既定)'.format(describe_binding(default[0], default[1]))
+        st['text'] = T('gui.bind.is_default').format(describe_binding(default[0], default[1]))
     else:
-        st['text'] = 'なし'
+        st['text'] = T('gui.bind.nothing')
         if _input_base(data) == 'none':
-            st['text'] = 'なし (base が none)'
+            st['text'] = T('gui.bind.nothing_base')
     return st
 
 
@@ -1151,16 +1151,16 @@ def apply_binding_choice(data, key, choice):
     inp = data.get('input')
     if not isinstance(inp, dict):
         if inp is not None:
-            raise ValueError('input が { } の形ではありません')
+            raise ValueError(T('gui.bind.input_bad'))
         if mode == 'default':
             return
         inp = collections.OrderedDict()
         inp['base'] = 'default'
         data['input'] = inp
     if inp.get('unbind') is not None and not isinstance(inp.get('unbind'), list):
-        raise ValueError('input.unbind が [ ] の形ではありません')
+        raise ValueError(T('gui.bind.unbind_bad'))
     if inp.get('bindings') is not None and not isinstance(inp.get('bindings'), list):
-        raise ValueError('input.bindings が [ ] の形ではありません')
+        raise ValueError(T('gui.bind.bindings_bad'))
     unbind = [n for n in _list_of(inp, 'unbind') if normalize_input_name(n) != name]
     rows = [r for r in _list_of(inp, 'bindings')
             if not (isinstance(r, dict) and normalize_input_name(r.get('input', '')) == name)]
@@ -1234,7 +1234,7 @@ def store_other_binding(data, index, row):
     inp = data.get('input')
     if not isinstance(inp, dict):
         if inp is not None:
-            raise ValueError('input が { } の形ではありません')
+            raise ValueError(T('gui.bind.input_bad'))
         inp = collections.OrderedDict()
         inp['base'] = 'default'
         data['input'] = inp
@@ -1243,7 +1243,7 @@ def store_other_binding(data, index, row):
         rows = []
         inp['bindings'] = rows
     if not isinstance(rows, list):
-        raise ValueError('input.bindings が [ ] の形ではありません')
+        raise ValueError(T('gui.bind.bindings_bad'))
     if index is None:
         rows.append(row)
     else:
@@ -1264,11 +1264,11 @@ def validate_binding_row(input_name, command, args_text):
     errors, warnings, args = [], [], None
     name = str(input_name).strip()
     if not name:
-        errors.append('入力の名前が空です')
+        errors.append(T('gui.bind.v.no_input'))
     elif not is_known_input(name):
-        warnings.append("知らない入力名です: '{}' (left.a / right.grip のような名前、または left.b12 のような生のボタン番号)".format(name))
+        warnings.append(T('gui.bind.v.unknown_input').format(name))
     if command not in BIND_COMMANDS:
-        errors.append("知らない命令です: {!r} ({} のどれか)".format(command, ', '.join(BIND_COMMANDS)))
+        errors.append(T('gui.bind.v.unknown_command').format(command, ', '.join(BIND_COMMANDS)))
     t = str(args_text).strip()
     if not t:
         args = collections.OrderedDict()
@@ -1276,27 +1276,27 @@ def validate_binding_row(input_name, command, args_text):
         try:
             args = json.loads(t, object_pairs_hook=collections.OrderedDict)
         except ValueError as e:
-            errors.append('args が JSON ではありません: {}'.format(e))
+            errors.append(T('gui.bind.v.args_not_json').format(e))
             args = None
         else:
             if not isinstance(args, dict):
-                errors.append('args は { } の形で書いてください')
+                errors.append(T('gui.bind.v.args_not_object'))
                 args = None
     if args is not None and not errors:
         if command == 'vjoy_button' and not (_is_int(args.get('button')) and 1 <= args['button'] <= 128) \
                 and not isinstance(args.get('buttons'), list):
-            warnings.append('vjoy_button には button (1〜128) が要ります')
+            warnings.append(T('gui.bind.v.need_button'))
         if command == 'vjoy_axis' and args.get('axis') not in VJOY_AXES:
-            warnings.append('vjoy_axis の axis は {} のどれかです'.format(', '.join(VJOY_AXES)))
+            warnings.append(T('gui.bind.v.bad_axis').format(', '.join(VJOY_AXES)))
         if command == 'panel_execute' and args.get('panel') not in ('left_game', 'right_game'):
-            warnings.append("panel_execute の panel は 'left_game' か 'right_game' です")
+            warnings.append(T('gui.bind.v.bad_panel'))
         if command == 'key':
             names = key_args_names(args)
             if not names:
-                warnings.append('key には key (例 "1") か keys (例 ["LSHIFT", "1"]) が要ります')
+                warnings.append(T('gui.bind.v.need_key'))
             for k in names:
                 if not is_key_name(k):
-                    warnings.append('知らないキーの名前です: {!r}'.format(k))
+                    warnings.append(T('gui.bind.v.unknown_key').format(k))
     return errors, warnings, args
 
 
@@ -1944,7 +1944,7 @@ class ParamRow(wx.Panel):
     """設定 1 つぶんの行: [書く] キー名 / 部品 / 既定値 / 1 行の説明。
     書くのチェックを外すと、部品は灰色で既定値を見せるだけ (= ファイルにキーを書かない)。"""
 
-    def __init__(self, parent, spec, on_change, write_label='プロファイルに書く', strip_prefix=''):
+    def __init__(self, parent, spec, on_change, write_label=T('gui.row.write'), strip_prefix=''):
         wx.Panel.__init__(self, parent)
         self.spec = spec
         self.on_change = on_change
@@ -1955,7 +1955,7 @@ class ParamRow(wx.Panel):
         self.ctrl = self._make_ctrl(spec)
         self.nullchk = None
         if spec['kind'] == 'floatnull':
-            self.nullchk = wx.CheckBox(self, label='数値を使う (外すと null)')
+            self.nullchk = wx.CheckBox(self, label=T('gui.row.use_number'))
         self.state = _gray(wx.StaticText(self, label=''))
         help_st = _gray(wx.StaticText(self, label=spec['help']))
         top = wx.BoxSizer(wx.HORIZONTAL)
@@ -2110,16 +2110,16 @@ class ParamRow(wx.Panel):
             try:
                 parse_intlistn(self.ctrl.GetValue(), 4 if n4 else None)
             except Exception:
-                d = '{}   入力が正しくありません (1〜128 の整数を{})'.format(d, ' 4 つ' if n4 else '、カンマで区切って')
+                d = T('gui.row.bad_intlist').format(d, T('gui.row.bad_intlist.four') if n4 else T('gui.row.bad_intlist.list'))
         if self.spec['kind'] == 'glyphmap':
             try:
                 parse_glyph_map(self.ctrl.GetValue())
             except Exception:
-                d = '{}   入力が正しくありません ({{"5": "LB"}} の形。番号 1〜128、印は {})'.format(d, ' '.join(GLYPH_NAMES))
+                d = T('gui.row.bad_glyphmap').format(d, ' '.join(GLYPH_NAMES))
         if self.chk.GetValue():
-            self.state.SetLabel('既定値: {}'.format(d))
+            self.state.SetLabel(T('gui.row.default').format(d))
         else:
-            self.state.SetLabel('(既定)  既定値: {}'.format(d))
+            self.state.SetLabel(T('gui.row.default_unset').format(d))
         self.Layout()
 
     def set_active(self, flag):
@@ -2452,9 +2452,9 @@ class SettingsTab(wx.Panel):
         self.head_ctrls = {}
         self.head_box = wx.Panel(sc)
         gs = wx.FlexGridSizer(3, 2, 4, 8)
-        for key, title, style, size in (('id', 'id (ファイルを区別する名前)', 0, (700, -1)),
-                                         ('name', '名前 (name。一覧と HUD に出る)', 0, (700, -1)),
-                                         ('note', 'メモ (note)', wx.TE_MULTILINE, (700, 70))):
+        for key, title, style, size in (('id', T('gui.profile.head.id'), 0, (700, -1)),
+                                         ('name', T('gui.profile.head.name'), 0, (700, -1)),
+                                         ('note', T('gui.profile.head.note'), wx.TE_MULTILINE, (700, 70))):
             gs.Add(wx.StaticText(self.head_box, label=title), 0, wx.ALIGN_TOP | wx.TOP, 4)
             c = wx.TextCtrl(self.head_box, style=style, size=size)
             gs.Add(c, 0)
@@ -2462,7 +2462,7 @@ class SettingsTab(wx.Panel):
             self.head_ctrls[key] = c
         self.head_box.SetSizer(gs)
         v.Add(self.head_box, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label='「プロファイルに書く」を外したキーはファイルに書かず、コードの既定 (下の既定値) で動きます。')), 0, wx.LEFT | wx.BOTTOM, 8)
+        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.write.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
         # 0.1.5: 見出しごとにまとめて並べ、上の「移動」で見出しへ飛ぶ (項目が増えて長くなったため)
         # 0.1.22 (本人 12-07): 「移動」はスクロールの外 (タブの一番上) に固定し、いつでも飛べるようにする。
         #   「よく使うものだけ」で SIMPLE_SETTING_KEYS の項目だけにする (簡易表示)。
@@ -2504,23 +2504,22 @@ class SettingsTab(wx.Panel):
         head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.position')))
         self.jump_targets.append((T('gui.profile.section.position'), head))
         v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label='HUD の軸 (基準の目 → 窓の中心 → 板の中心) を上下に動かします。+ で上。コクピットの POSITION ▸ HUD ▸ HUD UP / DOWN と同じ値です。\n'
-                                            '頭に合わせる RECENTER は使いません (手で合わせる)。変えるとコクピットへその場で送ります (保存は保存ボタン)。')), 0, wx.LEFT | wx.BOTTOM, 8)
+        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.position.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
         ph = wx.BoxSizer(wx.HORIZONTAL)
-        ph.Add(wx.StaticText(sc, label='中心:'), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
-        self.pos_center = wx.Choice(sc, choices=['eye (目の高さ)', 'low (下げる)'])
+        ph.Add(wx.StaticText(sc, label=T('gui.profile.position.center')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        self.pos_center = wx.Choice(sc, choices=[T('gui.profile.position.eye'), T('gui.profile.position.low')])
         ph.Add(self.pos_center, 0, wx.RIGHT, 12)
-        ph.Add(wx.StaticText(sc, label='上下 [m]:'), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        ph.Add(wx.StaticText(sc, label=T('gui.profile.position.up')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
         self.pos_up = wx.SpinCtrlDouble(sc, min=-0.3, max=0.3, initial=0.0, inc=0.001, size=(120, -1))
         self.pos_up.SetDigits(3)
         ph.Add(self.pos_up, 0, wx.RIGHT, 12)
-        self.pos_reset = wx.Button(sc, label='リセット (0 に戻す)')
+        self.pos_reset = wx.Button(sc, label=T('gui.profile.position.reset'))
         ph.Add(self.pos_reset, 0, wx.RIGHT, 12)
         self.pos_clear = wx.Button(sc, label='POS RESET')      # 0.1.18 (#164 のお願い 3): コクピットのコンフィグの POS RESET と同じ
-        self.pos_clear.SetToolTip('保存した HUD の位置 (中心・上下) を消して [CONFIG] の値に戻します。プロファイルの hud.position も消します (保存で確定)')
+        self.pos_clear.SetToolTip(T('gui.profile.position.clear.tip'))
         ph.Add(self.pos_clear, 0, wx.RIGHT, 12)
         self.hud_reboot = wx.Button(sc, label='HUD REBOOT')     # 0.1.17: HUD だけ作り直す ((HUD REBOOT) の設定を効かせる)
-        self.hud_reboot.SetToolTip('コクピットの HUD だけを作り直します。名前に (HUD REBOOT) の付いた設定が効きます。操作は止まりません')
+        self.hud_reboot.SetToolTip(T('gui.profile.hud_reboot.tip'))
         ph.Add(self.hud_reboot, 0)
         v.Add(ph, 0, wx.LEFT | wx.BOTTOM, 8)
         self.pos_loading = False
@@ -2533,16 +2532,14 @@ class SettingsTab(wx.Panel):
         head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.indicators')))
         self.jump_targets.append((T('gui.profile.section.indicators'), head))
         v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label='右の列の CRUISE の下に、上から並べた順に出します (緑の枠つき。{} 個まで。デバッグの段はその下)。\n'
-                                            '見張る vJoy のボタンが出たら光ります (パネルでもパッドでも)。パネルの項目の「HUD の印」に名前を選んでも光ります。\n'
-                                            'ゲームの状態は読めないので、操作をしたという印です。'.format(IND_SLOTS))), 0, wx.LEFT | wx.BOTTOM, 8)
+        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.indicators.help').format(IND_SLOTS))), 0, wx.LEFT | wx.BOTTOM, 8)
         self.ind_lst = wx.ListCtrl(sc, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(-1, 150))
-        for i, (t, w) in enumerate((('段', 50), ('名前 (label)', 200), ('vJoy ボタン', 140), ('出し方', 90), ('残す秒数', 90), ('id', 120))):
+        for i, (t, w) in enumerate(((T('gui.profile.indicators.col.row'), 50), (T('gui.profile.indicators.col.label'), 200), (T('gui.profile.indicators.col.buttons'), 140), (T('gui.profile.indicators.col.mode'), 90), (T('gui.profile.indicators.col.sec'), 90), ('id', 120))):
             self.ind_lst.InsertColumn(i, t, width=w)
         v.Add(self.ind_lst, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
         ih = wx.BoxSizer(wx.HORIZONTAL)
         self.ind_btns = {}
-        for key, label in (('add', '足す…'), ('edit', '直す…'), ('del', '消す'), ('up', '上へ'), ('down', '下へ')):
+        for key, label in (('add', T('gui.add')), ('edit', T('gui.edit')), ('del', T('gui.delete')), ('up', T('gui.up')), ('down', T('gui.down'))):
             b = wx.Button(sc, label=label)
             b.Bind(wx.EVT_BUTTON, lambda e, k=key: self.on_ind(k))
             ih.Add(b, 0, wx.RIGHT, 6)
@@ -2595,13 +2592,13 @@ class SettingsTab(wx.Panel):
             y = self.sc.CalcUnscrolledPosition(head.GetPosition())[1]
             self.sc.Scroll(0, max(0, y // 12))
         except Exception as e:
-            self.frame.set_status('見出しへ移動できません: {}'.format(e))
+            self.frame.set_status(T('gui.profile.jump_failed').format(e))
 
     def on_model_loaded(self):
         settings = self.model.settings()
         prof = self.model.data.get('profile')
         name = prof.get('name') if isinstance(prof, dict) else None
-        self.name_st.SetLabel('プロファイル: {}'.format(name or os.path.basename(self.model.path or '')))
+        self.name_st.SetLabel(T('gui.profile.title').format(name or os.path.basename(self.model.path or '')))
         self.loading_head = True
         try:
             head_ok = prof is None or isinstance(prof, dict)
@@ -2625,8 +2622,8 @@ class SettingsTab(wx.Panel):
                 if k not in SETTING_KEYS and k not in (IND_KEY, 'hud.position'):   # 0.1.15 / 0.1.16: 上の一覧と HUD の上下で
                     extra_lines.append('{} = {}'.format(k, json.dumps(settings[k], ensure_ascii=False)))
         if not usable:
-            extra_lines.append('settings が { } の形ではないので、ここでは編集できません')
-        self.extra.SetValue('\n'.join(extra_lines) if extra_lines else '(なし)')
+            extra_lines.append(T('gui.profile.settings_bad'))
+        self.extra.SetValue('\n'.join(extra_lines) if extra_lines else T('gui.none'))
         self._ind_fill()
         self._pos_fill()
         for b in self.ind_btns.values():
@@ -2696,7 +2693,7 @@ class SettingsTab(wx.Panel):
         self.ind_lst.DeleteAllItems()
         for i, d in enumerate(indicator_list(self.model.data)):
             btn, mode, sec = indicator_text(d)
-            n = self.ind_lst.InsertItem(i, str(i + 1) if i < IND_SLOTS else '(出ない)')
+            n = self.ind_lst.InsertItem(i, str(i + 1) if i < IND_SLOTS else T('gui.profile.indicators.hidden'))
             for col, val in ((1, str(d.get('label', ''))), (2, btn), (3, mode), (4, sec), (5, str(d.get('id', '')))):
                 self.ind_lst.SetItem(n, col, val)
         if select is not None and 0 <= select < self.ind_lst.GetItemCount():
@@ -2713,7 +2710,7 @@ class SettingsTab(wx.Panel):
         i = self.ind_lst.GetFirstSelected()
         sel = None
         if what in ('edit', 'del', 'up', 'down') and not (0 <= i < len(lst)):
-            self.frame.set_status('一覧の行を選んでください')
+            self.frame.set_status(T('gui.pick_row'))
             return
         if what in ('add', 'edit'):
             dlg = IndicatorDialog(self, lst[i] if what == 'edit' and isinstance(lst[i], dict) else None)
@@ -2767,7 +2764,7 @@ class SettingsTab(wx.Panel):
         else:
             prof[key] = text
         if key == 'name':
-            self.name_st.SetLabel('プロファイル: {}'.format(text or os.path.basename(self.model.path or '')))
+            self.name_st.SetLabel(T('gui.profile.title').format(text or os.path.basename(self.model.path or '')))
         self.frame.mark_dirty()
 
     def on_row_change(self, row):
@@ -3200,7 +3197,7 @@ class IndicatorDialog(wx.Dialog):
     """0.1.15: 通知の段 1 つ (hud.indicators の 1 行) の編集。"""
 
     def __init__(self, parent, d):
-        wx.Dialog.__init__(self, parent, title='HUD の通知の段')
+        wx.Dialog.__init__(self, parent, title=T('gui.ind.title'))
         d = d or {}
         self.orig = d
         v = wx.BoxSizer(wx.VERTICAL)
@@ -3215,15 +3212,15 @@ class IndicatorDialog(wx.Dialog):
         self.spin_sec = wx.SpinCtrlDouble(self, min=0.0, max=60.0, inc=0.5, initial=float(d.get('sec', IND_SEC_DEFAULT)) if _is_num(d.get('sec', IND_SEC_DEFAULT)) else IND_SEC_DEFAULT, size=(100, -1))
         self.spin_sec.SetDigits(1)
         self.txt_id = wx.TextCtrl(self, size=(220, -1), value=str(d.get('id', '')))
-        for title, ctrl in (('名前 (HUD に出す文字。英大文字・数字)', self.txt_label),
-                            ('見張る vJoy ボタン (カンマ区切り。空でもよい)', self.txt_btns),
-                            ('出し方', self.ch_mode),
-                            ('残す秒数 (pulse のとき)', self.spin_sec),
-                            ('id (空なら名前。パネルの hud で使う)', self.txt_id)):
+        for title, ctrl in ((T('gui.ind.label'), self.txt_label),
+                            (T('gui.ind.buttons'), self.txt_btns),
+                            (T('gui.ind.mode'), self.ch_mode),
+                            (T('gui.ind.sec'), self.spin_sec),
+                            (T('gui.ind.id'), self.txt_id)):
             grid.Add(wx.StaticText(self, label=title), 0, wx.ALIGN_CENTER_VERTICAL)
             grid.Add(ctrl, 0)
         v.Add(grid, 0, wx.ALL, 8)
-        v.Add(_gray(wx.StaticText(self, label='例: GEAR = ボタン 9、pulse 2 秒 / FLARE = 22、pulse 1 秒 / AUTO PILOT = 21、toggle')), 0, wx.LEFT | wx.RIGHT, 8)
+        v.Add(_gray(wx.StaticText(self, label=T('gui.ind.example'))), 0, wx.LEFT | wx.RIGHT, 8)
         v.Add(self.CreateStdDialogButtonSizer(wx.OK | wx.CANCEL), 0, wx.ALL | wx.ALIGN_RIGHT, 8)
         self.SetSizerAndFit(v)
         self.ch_mode.Bind(wx.EVT_CHOICE, lambda e: self.spin_sec.Enable(self.ch_mode.GetSelection() == 0))
@@ -3234,10 +3231,10 @@ class IndicatorDialog(wx.Dialog):
         """形を調べて dict を返す (元の行の知らないキーは残す)。悪ければ ValueError。"""
         label = self.txt_label.GetValue().strip().upper()
         if not label:
-            raise ValueError('名前を書いてください')
+            raise ValueError(T('gui.ind.need_label'))
         bad = sorted(set(c for c in label if c not in LABEL_OK_CHARS))
         if bad:
-            raise ValueError('名前に HUD の文字で出せない字があります: {} (A-Z 0-9 空白 / . - + だけ)'.format(' '.join(bad)))
+            raise ValueError(T('gui.ind.bad_chars').format(' '.join(bad)))
         text = self.txt_btns.GetValue().replace('、', ',').strip()
         btns = []
         if text:
@@ -3246,7 +3243,7 @@ class IndicatorDialog(wx.Dialog):
                 if not t:
                     continue
                 if not t.isdigit() or not (1 <= int(t) <= 128):
-                    raise ValueError('ボタンは 1〜128 の整数をカンマで区切ってください ({})'.format(t))
+                    raise ValueError(T('gui.ind.bad_buttons').format(t))
                 btns.append(int(t))
         d = collections.OrderedDict()
         d['label'] = label
@@ -3268,7 +3265,7 @@ class IndicatorDialog(wx.Dialog):
         try:
             self.get_value()
         except ValueError as e:
-            wx.MessageBox(str(e), '入力を直してください', wx.OK | wx.ICON_WARNING)
+            wx.MessageBox(str(e), T('gui.fix_input'), wx.OK | wx.ICON_WARNING)
             return
         event.Skip()
 
@@ -3277,13 +3274,13 @@ class BindingDialog(wx.Dialog):
     """表の入力 1 つの出力を選ぶ。OK を押したときに形を調べ、get_choice() で選びを返す。"""
 
     def __init__(self, parent, label, key, state):
-        wx.Dialog.__init__(self, parent, title='割り当てを変える: {}'.format(label.split('  (')[0]))
+        wx.Dialog.__init__(self, parent, title=T('gui.bdlg.title').format(label.split('  (')[0]))
         self.key = key
         self.modes = list(BIND_MODES) + ([BIND_MODE_ZONE] if key.endswith('.stick_click') else [])
         v = wx.BoxSizer(wx.VERTICAL)
-        v.Add(_gray(wx.StaticText(self, label='今の出力: {}'.format(state['text']))), 0, wx.ALL, 8)
+        v.Add(_gray(wx.StaticText(self, label=T('gui.bdlg.current').format(state['text']))), 0, wx.ALL, 8)
         if state['mode'] == 'custom':
-            v.Add(wx.StaticText(self, label='今は複数か特殊な割り当てです。ここで選ぶと、この入力の割り当てを置き換えます。\n(細かい指定は下の「そのほかの割り当て」でも書けます)'), 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+            v.Add(wx.StaticText(self, label=T('gui.bdlg.custom')), 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         self.ch_mode = wx.Choice(self, choices=[t for _, t in self.modes])
         v.Add(self.ch_mode, 0, wx.LEFT | wx.RIGHT, 8)
         self.spin = wx.SpinCtrl(self, min=1, max=128, initial=1, size=(100, -1))
@@ -3295,16 +3292,16 @@ class BindingDialog(wx.Dialog):
         self.hud_names = [None] + list(state.get('hud_choices') or [])     # 0.1.21: 押している間に光らせる HUD の段
         if state.get('hud') and state['hud'].upper() not in [str(n).upper() for n in self.hud_names[1:]]:
             self.hud_names.append(state['hud'])
-        self.ch_hud = wx.Choice(self, choices=['(光らせない)'] + [str(n) for n in self.hud_names[1:]])
+        self.ch_hud = wx.Choice(self, choices=[T('gui.bdlg.hud_none')] + [str(n) for n in self.hud_names[1:]])
         up = [str(n).upper() if n else None for n in self.hud_names]
         self.ch_hud.SetSelection(up.index(state['hud'].upper()) if state.get('hud') and state['hud'].upper() in up else 0)
         grid = wx.FlexGridSizer(4, 2, 6, 8)
-        for title, ctrl in (('ボタン番号 (1〜128)', self.spin), ('軸', self.ch_axis), ('区画の 5 つの番号 (上, 右, 下, 左, 中央の順)', self.txt_zone),
-                            ('押している間に光らせる HUD の段', self.ch_hud)):
+        for title, ctrl in ((T('gui.bdlg.button'), self.spin), (T('gui.bdlg.axis'), self.ch_axis), (T('gui.bdlg.zone'), self.txt_zone),
+                            (T('gui.bdlg.hud'), self.ch_hud)):
             grid.Add(wx.StaticText(self, label=title), 0, wx.ALIGN_CENTER_VERTICAL)
             grid.Add(ctrl, 0)
         v.Add(grid, 0, wx.ALL, 8)
-        v.Add(_gray(wx.StaticText(self, label='「出さない」「ボタン」「軸」などは、既定の割り当てを外して (unbind) 置き換えます。')), 0, wx.LEFT | wx.RIGHT, 8)
+        v.Add(_gray(wx.StaticText(self, label=T('gui.bdlg.help'))), 0, wx.LEFT | wx.RIGHT, 8)
         v.Add(self.CreateStdDialogButtonSizer(wx.OK | wx.CANCEL), 0, wx.ALL | wx.ALIGN_RIGHT, 8)
         self.SetSizerAndFit(v)
         mode = state['mode']
@@ -3350,7 +3347,7 @@ class BindingDialog(wx.Dialog):
         try:
             self.get_choice()
         except Exception:
-            wx.MessageBox('区画の番号は 1〜128 の整数を 5 つ、カンマで区切ってください', '入力を直してください', wx.OK | wx.ICON_WARNING)
+            wx.MessageBox(T('gui.bdlg.bad_zone'), T('gui.fix_input'), wx.OK | wx.ICON_WARNING)
             return
         event.Skip()
 
@@ -3359,7 +3356,7 @@ class RawBindingDialog(wx.Dialog):
     """そのほかの割り当て 1 行 (input / command / args) の編集。OK で調べる: 知らない入力名は聞く、知らない命令と壊れた JSON は止める。"""
 
     def __init__(self, parent, row=None):
-        wx.Dialog.__init__(self, parent, title='割り当ての行')
+        wx.Dialog.__init__(self, parent, title=T('gui.rawdlg.title'))
         row = row if isinstance(row, dict) else {}
         self.result = None
         cmd = str(row.get('command', BIND_COMMANDS[0]))
@@ -3371,12 +3368,12 @@ class RawBindingDialog(wx.Dialog):
         self.txt_args = wx.TextCtrl(self, style=wx.TE_MULTILINE, size=(380, 110),
                                     value=json.dumps(args, ensure_ascii=False) if isinstance(args, dict) and args else '')
         grid = wx.FlexGridSizer(3, 2, 6, 8)
-        for title, ctrl in (('入力 (input)', self.cb_input), ('命令 (command)', self.ch_cmd), ('args (JSON の { })', self.txt_args)):
+        for title, ctrl in ((T('gui.rawdlg.input'), self.cb_input), (T('gui.rawdlg.command'), self.ch_cmd), (T('gui.rawdlg.args'), self.txt_args)):
             grid.Add(wx.StaticText(self, label=title), 0, wx.ALIGN_TOP | wx.TOP, 4)
             grid.Add(ctrl, 0)
         v = wx.BoxSizer(wx.VERTICAL)
         v.Add(grid, 0, wx.ALL, 8)
-        v.Add(_gray(wx.StaticText(self, label='例: {"button": 5} / {"axis": "HID_USAGE_SL1"} / {"panel": "left_game"}')), 0, wx.LEFT | wx.RIGHT, 8)
+        v.Add(_gray(wx.StaticText(self, label=T('gui.rawdlg.example'))), 0, wx.LEFT | wx.RIGHT, 8)
         v.Add(self.CreateStdDialogButtonSizer(wx.OK | wx.CANCEL), 0, wx.ALL | wx.ALIGN_RIGHT, 8)
         self.SetSizerAndFit(v)
         self.Bind(wx.EVT_BUTTON, self.on_ok, id=wx.ID_OK)
@@ -3386,9 +3383,9 @@ class RawBindingDialog(wx.Dialog):
         command = self.ch_cmd.GetString(self.ch_cmd.GetSelection())
         errors, warnings, args = validate_binding_row(name, command, self.txt_args.GetValue())
         if errors:
-            wx.MessageBox('\n'.join(errors), '入力を直してください', wx.OK | wx.ICON_WARNING)
+            wx.MessageBox('\n'.join(errors), T('gui.fix_input'), wx.OK | wx.ICON_WARNING)
             return
-        if warnings and wx.MessageBox('\n'.join(warnings) + '\n\nこのまま使いますか?', '確認', wx.YES_NO | wx.ICON_QUESTION) != wx.YES:
+        if warnings and wx.MessageBox('\n'.join(warnings) + T('gui.rawdlg.use_anyway'), T('gui.confirm'), wx.YES_NO | wx.ICON_QUESTION) != wx.YES:
             return
         row = collections.OrderedDict()
         row['input'] = name
@@ -3411,34 +3408,33 @@ class ButtonTab(wx.Panel):
         sc = wx.ScrolledWindow(self)
         sc.SetScrollRate(0, 12)
         v = wx.BoxSizer(wx.VERTICAL)
-        v.Add(_bold(wx.StaticText(sc, label='ボタンの割り当て (profile の input)')), 0, wx.ALL, 8)
-        v.Add(_gray(wx.StaticText(sc, label='B / Y の番号はコントローラーで違うことがあります。コンフィグの LOG ▸ BTN LOG で確かめてください。')), 0, wx.LEFT | wx.BOTTOM, 8)
-        self.ch_base = wx.Choice(sc, choices=['default  (コードの既定の割り当てから始める)', 'none  (何も割り当てない状態から始める)'])
+        v.Add(_bold(wx.StaticText(sc, label=T('gui.buttons.head'))), 0, wx.ALL, 8)
+        v.Add(_gray(wx.StaticText(sc, label=T('gui.buttons.note'))), 0, wx.LEFT | wx.BOTTOM, 8)
+        self.ch_base = wx.Choice(sc, choices=[T('gui.buttons.base.default'), T('gui.buttons.base.none')])
         bh = wx.BoxSizer(wx.HORIZONTAL)
-        bh.Add(wx.StaticText(sc, label='土台 (input.base):'), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        bh.Add(wx.StaticText(sc, label=T('gui.buttons.base')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
         bh.Add(self.ch_base, 0, wx.RIGHT, 10)
         self.base_st = _gray(wx.StaticText(sc, label=''))
         bh.Add(self.base_st, 0, wx.ALIGN_CENTER_VERTICAL)
         v.Add(bh, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         self.lst = wx.ListCtrl(sc, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(-1, 390))
-        self.lst.InsertColumn(0, '入力', width=330)
-        self.lst.InsertColumn(1, '今の出力', width=460)
-        self.lst.InsertColumn(2, '変更', width=90)
+        self.lst.InsertColumn(0, T('gui.buttons.col.input'), width=330)
+        self.lst.InsertColumn(1, T('gui.buttons.col.output'), width=460)
+        self.lst.InsertColumn(2, T('gui.buttons.col.changed'), width=90)
         v.Add(self.lst, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
-        self.btn_edit = wx.Button(sc, label='選んだ入力を変える…')
+        self.btn_edit = wx.Button(sc, label=T('gui.buttons.change'))
         v.Add(self.btn_edit, 0, wx.ALL, 8)
-        v.Add(_gray(wx.StaticText(sc, label='「出さない」「ボタン」などで置き換えると、既定の割り当てを外して (input.unbind) 自分の割り当て (input.bindings) を足します。\n'
-                                            '「既定のまま」に戻すと、その入力の unbind と bindings を消します。')), 0, wx.LEFT | wx.BOTTOM, 8)
-        v.Add(_bold(wx.StaticText(sc, label='そのほかの割り当て (表にない入力や、表で決められない行)')), 0, wx.ALL, 8)
+        v.Add(_gray(wx.StaticText(sc, label=T('gui.buttons.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
+        v.Add(_bold(wx.StaticText(sc, label=T('gui.buttons.other'))), 0, wx.ALL, 8)
         self.lst_other = wx.ListCtrl(sc, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(-1, 160))
-        self.lst_other.InsertColumn(0, '入力', width=200)
-        self.lst_other.InsertColumn(1, '命令', width=150)
+        self.lst_other.InsertColumn(0, T('gui.buttons.col.input'), width=200)
+        self.lst_other.InsertColumn(1, T('gui.buttons.col.command'), width=150)
         self.lst_other.InsertColumn(2, 'args', width=500)
         v.Add(self.lst_other, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
         oh = wx.BoxSizer(wx.HORIZONTAL)
-        self.btn_add = wx.Button(sc, label='足す…')
-        self.btn_oedit = wx.Button(sc, label='直す…')
-        self.btn_odel = wx.Button(sc, label='消す')
+        self.btn_add = wx.Button(sc, label=T('gui.add'))
+        self.btn_oedit = wx.Button(sc, label=T('gui.edit'))
+        self.btn_odel = wx.Button(sc, label=T('gui.delete'))
         for b in (self.btn_add, self.btn_oedit, self.btn_odel):
             oh.Add(b, 0, wx.RIGHT, 6)
         v.Add(oh, 0, wx.ALL, 8)
@@ -3472,9 +3468,9 @@ class ButtonTab(wx.Panel):
         try:
             self.ch_base.SetSelection(1 if _input_base(data) == 'none' else 0)
             raw_base = inp.get('base') if isinstance(inp, dict) else None
-            self.base_st.SetLabel("base = {!r} は知らない値です (default として動きます)".format(raw_base)
+            self.base_st.SetLabel(T('gui.buttons.base_unknown').format(raw_base)
                                   if raw_base is not None and raw_base not in INPUT_BASES else
-                                  ('トリガーのボタンの出し方: {}'.format(_button_from(data))))
+                                  (T('gui.buttons.trigger_from').format(_button_from(data))))
             self.ch_base.Enable(usable)
             self.btn_edit.Enable(usable)
             self.btn_add.Enable(usable)
@@ -3482,10 +3478,10 @@ class ButtonTab(wx.Panel):
             try:
                 self.lst.DeleteAllItems()
                 for i, (key, label) in enumerate(BIND_TABLE_ROWS):
-                    st = read_binding_state(data, key) if usable else {'text': '(input が { } の形ではありません)', 'changed': False}
+                    st = read_binding_state(data, key) if usable else {'text': T('gui.buttons.input_bad'), 'changed': False}
                     self.lst.InsertItem(i, label)
                     self.lst.SetItem(i, 1, st['text'])
-                    self.lst.SetItem(i, 2, '変更あり' if st['changed'] else '既定')
+                    self.lst.SetItem(i, 2, T('gui.buttons.changed') if st['changed'] else T('gui.buttons.default'))
             finally:
                 self.lst.Thaw()
             if 0 <= sel < len(BIND_TABLE_ROWS):
@@ -3501,7 +3497,7 @@ class ButtonTab(wx.Panel):
                         cells = (str(row.get('input', '')), str(row.get('command', '')),
                                  json.dumps(args, ensure_ascii=False) if args is not None else '')
                     else:
-                        cells = ('?', '', '{{ }} の形ではない行: {}'.format(json.dumps(row, ensure_ascii=False)))
+                        cells = ('?', '', T('gui.buttons.bad_row').format(json.dumps(row, ensure_ascii=False)))
                     self.lst_other.InsertItem(n, cells[0])
                     self.lst_other.SetItem(n, 1, cells[1])
                     self.lst_other.SetItem(n, 2, cells[2])
@@ -3509,7 +3505,7 @@ class ButtonTab(wx.Panel):
                 self.lst_other.Thaw()
             if 0 <= sel_o < len(self.other_index):
                 self.lst_other.Select(sel_o)
-            self.warn_st.SetLabel('' if usable else 'input が { } の形ではないので、ここでは編集できません')
+            self.warn_st.SetLabel('' if usable else T('gui.buttons.cannot_edit'))
         finally:
             self.loading = False
         self.sc.Layout()
@@ -3528,14 +3524,14 @@ class ButtonTab(wx.Panel):
         try:
             set_input_base(self.model.data, base)
         except ValueError as e:
-            self.frame.set_status('土台を書けません: {}'.format(e))
+            self.frame.set_status(T('gui.buttons.base_write_failed').format(e))
             return
         self._changed()
 
     def on_edit_row(self, event):
         i = self.lst.GetFirstSelected()
         if i < 0 or i >= len(BIND_TABLE_ROWS):
-            self.frame.set_status('先に表の行を選んでください')
+            self.frame.set_status(T('gui.buttons.pick_table_row'))
             return
         key, label = BIND_TABLE_ROWS[i]
         state = read_binding_state(self.model.data, key)
@@ -3549,9 +3545,9 @@ class ButtonTab(wx.Panel):
         try:
             apply_binding_choice(self.model.data, key, choice)
         except Exception as e:
-            self.frame.set_status('割り当てを書けません: {}'.format(e))
+            self.frame.set_status(T('gui.buttons.write_failed').format(e))
             return
-        self._changed('{} を変えました (保存は上の「保存」で)'.format(label.split('  (')[0]))
+        self._changed(T('gui.buttons.changed_msg').format(label.split('  (')[0]))
 
     def on_other_edit(self, is_new):
         pos = -1 if is_new else self.lst_other.GetFirstSelected()
@@ -3559,7 +3555,7 @@ class ButtonTab(wx.Panel):
         row = None
         if not is_new:
             if pos < 0 or pos >= len(self.other_index):
-                self.frame.set_status('先に下の一覧の行を選んでください')
+                self.frame.set_status(T('gui.buttons.pick_list_row'))
                 return
             index = self.other_index[pos]
             row = _list_of(self.model.data.get('input'), 'bindings')[index]
@@ -3573,17 +3569,17 @@ class ButtonTab(wx.Panel):
         try:
             store_other_binding(self.model.data, index, result)
         except Exception as e:
-            self.frame.set_status('割り当てを書けません: {}'.format(e))
+            self.frame.set_status(T('gui.buttons.write_failed').format(e))
             return
-        self._changed('割り当ての行を{}しました'.format('足' if is_new else '直'))
+        self._changed(T('gui.buttons.row_done').format(T('gui.buttons.row_done.added') if is_new else T('gui.buttons.row_done.edited')))
 
     def on_other_delete(self, event):
         pos = self.lst_other.GetFirstSelected()
         if pos < 0 or pos >= len(self.other_index):
-            self.frame.set_status('先に下の一覧の行を選んでください')
+            self.frame.set_status(T('gui.buttons.pick_list_row'))
             return
         delete_other_binding(self.model.data, self.other_index[pos])
-        self._changed('割り当ての行を消しました')
+        self._changed(T('gui.buttons.row_deleted'))
 
 
 # ------------------------------------------------------------------------------
