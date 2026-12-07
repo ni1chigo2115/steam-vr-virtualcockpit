@@ -277,6 +277,18 @@ HUD_SPLASH_COLOR = (130, 255, 180, 255)     # [CONFIG] (AC風テスト。元は 
 HUD_SPLASH_OPACITY = 1.0                   # [CONFIG] 文字の不透明度 (HUD_OPACITY の代わり。見やすさ優先で 1.0)
 HUD_SPLASH_PANEL_ALPHA = 0.75              # [CONFIG] 裏の板の濃さ。後ろの HUD の部品や明るい景色を隠して読みやすくする。0 = 板なし
 HUD_SPLASH_HIDE_LOG = True                 # [CONFIG] 出している間はデバッグログを隠す (重なるため。ログの行は残っていて、消えた後に出る)
+# (0.1.62 2026-12-07 本人の依頼) 起動の流れ (HUD_BOOT_SEQUENCE = True のとき。上の起動時の表示の代わり):
+#   ログを流したまま、真ん中に進み具合の横のバーを出す → 途中でロゴ (システム名とバージョン) が出る →
+#   バーが満タンになったら、ロゴとバーが消えながら、いつもの HUD (ゲージ・段・十字線) が出る。全体の長さは HUD_SPLASH_SEC。
+#   パネルの円と斜線は HUD_BOOT_PANEL_AT から出す (それまでは項目の文字とスティックの点だけ)。エンジンをかけるたびにもう一度。
+#   時刻は全体を 0〜1 にした割合で書く。
+HUD_BOOT_SEQUENCE = True                   # [CONFIG] False = 0.1.61 までの起動時の表示 (ロゴだけ、ほかの部品と同時に出る)
+HUD_BOOT_BAR_FULL = 0.80                   # [CONFIG] バーが満タンになる割合 (ここから、いつもの HUD が出て、ロゴとバーが消えはじめる)
+HUD_BOOT_LOGO_IN = (0.25, 0.40)            # [CONFIG] ロゴが出はじめる割合と、濃くなりきる割合
+HUD_BOOT_PANEL_AT = 0.50                   # [CONFIG] パネルの円と斜線を出す割合
+HUD_BOOT_BAR_W_PX = 520                    # [CONFIG] バーの幅 [px] (ロゴより狭ければロゴの幅)
+HUD_BOOT_BAR_H_PX = 14                     # [CONFIG] バーの高さ [px]
+HUD_BOOT_BAR_STEPS = 50                    # [CONFIG] バーの伸びの段階 (描き直しの回数)
 
 # --- システム通知インジゲータ (一番上の段 = Bマーク。下へ段が増える) ------------------------
 HUD_NOTICE_OFFSET = (0.13, 0.035)          # [CONFIG] 1段目(いちばん上)の中心の位置 (基準点から 右, 上) [m]
@@ -2021,6 +2033,7 @@ class HudLayout(object):
         self._build_version()
         self._build_log()
         self.splash = None
+        self.bootbar = None
         self._build_window()          # 起動時の表示の位置 (自動) は、ほかの部品で決まる窓から決める
         self._build_splash()
         self._build_window()
@@ -2396,6 +2409,11 @@ class HudLayout(object):
             if self.table:
                 cx, cy = 0.0, 0.0             # 0.1.60: 窓の真ん中 (十字線の上。起動の数秒だけ)
         self.splash = _Bag(img=img, size=img.size, topleft=(int(round(cx - w / 2.0)), int(round(cy - h / 2.0))))
+        self.bootbar = None
+        if HUD_BOOT_SEQUENCE:                 # 0.1.62: 起動の流れのバー (ロゴのすぐ下。絵は HudPlateOverlay._render_bootbar)
+            bw = int(round(max(float(HUD_BOOT_BAR_W_PX) * mult, w)))
+            bh = max(4, int(round(float(HUD_BOOT_BAR_H_PX) * mult)))
+            self.bootbar = _Bag(size=(bw, bh), topleft=(int(round(cx - bw / 2.0)), int(round(cy + h / 2.0 + gap))))
 
     # ---- デバッグログ (操作インジゲータの上、左揃え) ----
     def _build_log(self):
@@ -2474,7 +2492,7 @@ class HudLayout(object):
 
     # ---- 板(窓) ----
     def _geos(self):
-        extra = [x for x in [self.version] + list(self.logs) + [self.splash] if x is not None]
+        extra = [x for x in [self.version] + list(self.logs) + [self.splash, getattr(self, 'bootbar', None)] if x is not None]
         return [self.ind] + self.texts + self.row_geo + extra
 
     def _build_window(self):
@@ -3881,6 +3899,8 @@ class HudPlateOverlay(object):
             layers.append(_HudLayer('log', lg.size, lg.base, index=i))
         if lay.splash is not None:
             layers.append(_HudLayer('splash', lay.splash.size, lay.splash.base, static_img=lay.splash.img))
+        if getattr(lay, 'bootbar', None) is not None:
+            layers.append(_HudLayer('bootbar', lay.bootbar.size, lay.bootbar.base))   # 0.1.62
         return layers
 
     # ---------------------------------------------------------------- OpenGL / OpenVR の準備
@@ -4489,7 +4509,7 @@ class HudPlateOverlay(object):
                     gfx.draw_textured(self._tex, qx0, qy0, qx1, qy1, clip=(x0, y0, x1, y1))
                     if not HUD_LOG_CLIP:
                         self._draw_log_unclipped(qx0, qy0, qx1, qy1)
-                    if HUD_DEBUG_CROSSHAIR:
+                    if HUD_DEBUG_CROSSHAIR and not getattr(self, '_boot_hide', False):   # 0.1.62: 起動の流れの途中は出さない
                         self._draw_crosshair(qx0, qy0, qx1, qy1)
                 continue
             if mp is not None:
@@ -5275,12 +5295,69 @@ class HudPlateOverlay(object):
         """起動時の表示 (システム名とバージョン) をもう一度出す。"""
         self._splash_t0 = time.time()
 
+    def boot_progress(self, now=None):
+        """(0.1.62) 起動の流れの進み具合 0〜1 (1 未満の間だけ)。流れが済んだ・使わないときは None。主スレッドからも読む。"""
+        if not HUD_BOOT_SEQUENCE or self.layout.splash is None or not HUD_SPLASH_SEC or float(HUD_SPLASH_SEC) <= 0:
+            return None
+        t0 = self._splash_t0
+        if t0 is None:
+            return 0.0
+        p = ((now or time.time()) - t0) / float(HUD_SPLASH_SEC)
+        return p if p < 1.0 else None
+
+    def _boot_logo_alpha(self, p):
+        """(0.1.62) 起動の流れのロゴの濃さ 0〜1。"""
+        a0, a1 = float(HUD_BOOT_LOGO_IN[0]), max(float(HUD_BOOT_LOGO_IN[0]) + 1e-3, float(HUD_BOOT_LOGO_IN[1]))
+        full = min(0.999, float(HUD_BOOT_BAR_FULL))
+        if p < a0:
+            return 0.0
+        if p < a1:
+            return (p - a0) / (a1 - a0)
+        if p < full:
+            return 1.0
+        return max(0.0, (1.0 - p) / (1.0 - full))
+
+    def _bootbar_key(self, p):
+        """(0.1.62) バーの (伸びの段階, 濃さの段階)。None = 出さない。"""
+        if p is None or self.layout.bootbar is None:
+            return None
+        full = min(0.999, max(0.01, float(HUD_BOOT_BAR_FULL)))
+        n = max(2, int(HUD_BOOT_BAR_STEPS))
+        fill = int(min(n, math.floor(p / full * n)))
+        a = 1.0 if p < full else max(0.0, (1.0 - p) / (1.0 - full))
+        step = int(math.ceil(a * 20))
+        return (fill, step) if step > 0 else None
+
+    def _render_bootbar(self, key):
+        """(0.1.62) 起動の流れのバー: 枠と、進んだ分の塗り。"""
+        fill, step = key
+        w, h = self.layout.bootbar.size
+        img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        c = tuple(HUD_SPLASH_COLOR[:3])
+        pa = int(round(255 * _hud_clamp(HUD_SPLASH_PANEL_ALPHA, 0.0, 1.0)))
+        if pa > 0:
+            d.rectangle([0, 0, w - 1, h - 1], fill=tuple(HUD_PANEL_COLOR[:3]) + (pa,))
+        lw = max(1, h // 6)
+        d.rectangle([0, 0, w - 1, h - 1], outline=c + (255,), width=lw)
+        n = max(2, int(HUD_BOOT_BAR_STEPS))
+        x1 = int(round((w - 2 * lw - 2) * fill / float(n)))
+        if x1 > 0:
+            d.rectangle([lw + 1, lw + 1, lw + x1, h - lw - 2], fill=c + (255,))
+        return img if step >= 20 else hud_fade_by(img, step / 20.0)
+
     def _splash_key(self, now):
         """起動時の表示の濃さ (0～20 の段階)。None = 出さない。"""
         if self.layout.splash is None:
             return None
         if self._splash_t0 is None:
             self._splash_t0 = now
+        p = self.boot_progress(now)
+        if HUD_BOOT_SEQUENCE:                 # 0.1.62: 起動の流れ (途中で出て、バーが満タンのあと消える)
+            if p is None:
+                return None
+            step = int(math.ceil(self._boot_logo_alpha(p) * 20))
+            return step if step > 0 else 0    # 0 = まだ出さない (流れの途中)
         left = float(HUD_SPLASH_SEC) - (now - self._splash_t0)
         if left <= 0.0:
             return None
@@ -5338,22 +5415,25 @@ class HudPlateOverlay(object):
                 int(round(g.box_cy - pitch * g.travel_y - g.cross.height / 2.0)),
                 bool(pov), bool(yellow))
 
-    def _refresh_layers(self, ind_key, board_key, log_key=None, splash_key=None):
+    def _refresh_layers(self, ind_key, board_key, log_key=None, splash_key=None, bar_key=None):
         """変わった層だけ作り直し、書き換える範囲(四角)を返す。"""
         rects = []
+        hide = getattr(self, '_boot_hide', False)       # 0.1.62: 起動の流れの途中はゲージ・段・文字を出さない
         for L in self._layers:
             if L.kind == 'indicator':
-                vis, key = True, ind_key
+                vis, key = not hide, ind_key
             elif L.kind == 'row':
                 key = board_key[L.index]
-                vis = key[0]
+                vis = key[0] and not hide
+            elif L.kind == 'bootbar':
+                vis, key = bar_key is not None, bar_key
             elif L.kind == 'log':
                 key = log_key[L.index] if log_key else None
                 vis = key is not None
             elif L.kind == 'splash':
                 vis, key = splash_key is not None, splash_key
             else:
-                vis, key = True, None
+                vis, key = not hide, None
             state = (vis, key)
             if state == L.state:
                 continue
@@ -5367,6 +5447,8 @@ class HudPlateOverlay(object):
                 L.img = self._render_log(key, L.index)
             elif L.kind == 'splash':
                 L.img = L.static_img if key >= 20 else hud_fade_by(L.static_img, key / 20.0)
+            elif L.kind == 'bootbar':
+                L.img = self._render_bootbar(key)
             else:
                 L.img = L.static_img
             if L.rect is not None:
@@ -5779,11 +5861,15 @@ class HudPlateOverlay(object):
             ind_key = self._indicator_key(throttle_val, pitch_val, roll_val, yaw_val, pov_mode,
                                           self.board.is_any(HUD_BAR_YELLOW_WHEN))
             splash_key = self._splash_key(now)
-            if splash_key is not None and HUD_SPLASH_HIDE_LOG:
+            bp = self.boot_progress(now)                    # 0.1.62: 起動の流れ
+            self._boot_hide = bp is not None and bp < float(HUD_BOOT_BAR_FULL)   # バーが満タンになるまで、いつもの部品は出さない
+            if splash_key is not None and HUD_SPLASH_HIDE_LOG and bp is None:
                 log_key = None
             else:
                 log_key = [self._log_key(now, i) for i in range(len(self.layout.logs))]
-            rects = self._refresh_layers(ind_key, board_key, log_key, splash_key)
+            if splash_key == 0:
+                splash_key = None
+            rects = self._refresh_layers(ind_key, board_key, log_key, splash_key, self._bootbar_key(bp))
             content_changed = bool(rects) and self._recomposite(rects)
             if content_changed:
                 self._src_dirty = True
@@ -11223,15 +11309,17 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 asp = max(1.0, min(2.0, float(c.get('panel.aspect', PANEL_ASPECT))))       # 0.1.61
                 pings = self._panel_pings(ps)                                               # 0.1.61
                 cruise_c = bool(getattr(getattr(self, 'assist', None), 'cruise_center', False))   # 0.1.61: CRUISE の下に C
+                bp = self.hud.boot_progress() if hasattr(self.hud, 'boot_progress') else None
+                minimal = bool(ps.engine_filter and (PanelState.ENGINE_OFF or (bp is not None and bp < float(HUD_BOOT_PANEL_AT))))   # 0.1.62
                 sig = (id(ps), tuple(ps.stack), ps.selected, pos, ps.root, shape, alpha, tilt, sel_shape, sel_alpha, width, tscale,
-                       smark, ascale, iring, tuple(sorted(pings.items())), asp, PanelState.ENGINE_OFF, cruise_c)
+                       smark, ascale, iring, tuple(sorted(pings.items())), asp, PanelState.ENGINE_OFF, cruise_c, minimal)
                 if sig == self._panel_sent.get(side):
                     continue
                 self.hud.panel_request(side, draw_panel_image(ps, self._panel_fonts, bg_shape=shape, bg_alpha=alpha, select_shape=sel_shape,
                                                         select_alpha=sel_alpha, text_scale=tscale, select_mark=smark,
                                                         arrow_scale=ascale, inner_ring=iring, pings=pings, aspect=asp,
                                                         cruise_c=cruise_c,
-                                                        minimal=PanelState.ENGINE_OFF and ps.engine_filter), pos,
+                                                        minimal=minimal), pos,
                                        width * asp, tilt, texel_aspect=asp)
                 self._panel_sent[side] = sig
             except Exception as e:
