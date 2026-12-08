@@ -151,22 +151,19 @@ HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心
 }
 HUD_BANK_SCALE = True                      # [CONFIG] (0.1.61) クロスヘアの下にバンク角の目盛り (十字線を中心にした弧の上の短い線) を出す。
                                            #   ユーザー 2026-12-05: SACC の目盛り。機体の角度をつかみやすくする目安。指す印 (△) は動かせないので出さない
-HUD_BANK_TICKS_DEG = (15, 30)              # [CONFIG] (0.1.61) 目盛りのバンク角 [度] (左右に同じ角度で出す)。0.1.64: 本数が多いので 20° を外す (ユーザー 2026-12-08)。
-                                           #   0.1.64: SACC の目盛り (実機の写真 12-08、紫) は ±5・±15・±30・±45° なので 10° → 15° (±10° は真ん中に寄りすぎて見えた)
-                                           #   2026-12-06: 45° を足すと右の通知の段 (FLARE と AUTO PILOT の間) と左のインジゲータにかかる。
-                                           #   広げるなら弧を下げる (HUD_PART_POS_DEG['bank']) が、覗く窓を小さくしている (hud.window_scale 0.7) と窓の外に出る
-HUD_BANK_WIDE = False                      # [CONFIG] (0.1.61) True = HUD_BANK_WIDE_DEG も足して広く (SACC のように、右の通知の段や左のインジゲータにかかってもよい)。
-                                           #   ユーザー 2026-12-06: 設定で切り替え。プロファイルの 'hud.bank_wide' (HUD REBOOT で効く)
-HUD_BANK_WIDE_DEG = (45,)                  # [CONFIG] (0.1.61) 広くするときに足す角度 [度]
-HUD_BANK_LONG_DEG = (30, 45)               # [CONFIG] (0.1.61) 長い線にする角度。0.1.64: 45° も長く (30° と同じ形にそろえる)
-HUD_BANK_TICK_M = (0.008, 0.014)           # [CONFIG] (0.1.61) 線の長さ (短い, 長い) [m、0.55 m 先の実寸]
+HUD_BANK_MARKS = [                         # [CONFIG] (0.1.64) 目盛りの表 (角度 [度、左右対称], 長さ 'short'/'mid'/'long', 出す条件 None=常時 / 'wide'=hud.bank_wide のとき)。
+    (0, 'long', None),                     #   正本は Muse #172/002 (2026-12-08): 実機の写真の SACC (紫) を測って ±5・±15・±30・±45° の 9 本。
+    (5, 'short', None),                    #   線は弧 (半径 = HUD_PART_POS_DEG['bank']) から外向き、弧に垂直。指す印 (▽) は出さない。
+    (15, 'mid', None),                     #   0.1.64 までの (10, 20, 30) / (10, 30) / ±10° の 3 本線は SACC と合わなかった (本人 12-08 の実機 3 回)
+    (30, 'mid', None),
+    (45, 'mid', 'wide'),                   #   45° は右の通知の段と左のインジゲータにかかる → hud.bank_wide のときだけ、操作インジゲータを左下へ
+]
+HUD_BANK_WIDE = False                      # [CONFIG] (0.1.61) True = 条件 'wide' の目盛り (45°) も出す。プロファイルの 'hud.bank_wide' (HUD REBOOT で効く)
+HUD_BANK_TICK_M = {'short': 0.008, 'mid': 0.011, 'long': 0.014}   # [CONFIG] (0.1.61) 線の長さ [m、0.55 m 先の実寸]。0.1.64: 中 0.011 は写真からの推定 (Muse #172)
 HUD_BANK_LINE_PX = 4                       # [CONFIG] (0.1.61) 線の太さ [px] (2026-12-06: 景色に埋もれるので 3 → 4)
 HUD_BANK_OUTLINE_PX = 2                    # [CONFIG] (0.1.61) 線の裏の暗い縁の太さ [px] (片側)。0 = 縁なし。明るい景色でも線が見えるように
 HUD_BANK_OUTLINE_ALPHA = 0.7               # [CONFIG] (0.1.61) 暗い縁の濃さ (0〜1)
-HUD_BANK_CENTER = False                    # [CONFIG] (0.1.61) 真ん中 (真下) に短い線を 3 本並べる。視界の邪魔になりうるので既定は出さない
-HUD_BANK_CENTER_DEG = (-5, 0, 5)           # [CONFIG] (0.1.61) 真ん中の線の角度 [度] (HUD_BANK_CENTER が True のとき)。0° は長い線、両隣は短い線の半分。
-                                           #   ユーザー 2026-12-08: 短い線 (±5°) の位置は変えない (±10° に重ねたら本数が減って違った)
-HUD_BANK_SIDE_SCALE = 0.5                  # [CONFIG] (0.1.64) 真ん中の 3 本の両隣の長さ (短い線に対する倍率)。ユーザー 2026-12-08: 両隣は短く
+HUD_BANK_CENTER = True                     # [CONFIG] (0.1.61) 'hud.bank_center'。0.1.64: 真ん中 (0・±5°) も SACC の常時の目盛りになったので既定 True。False で真ん中の 3 本を消す
 HUD_DEBUG_ROW_PLACE = [                    # [CONFIG] (0.1.61) 'table' でデバッグ用の段を積む場所 (id の頭, HUD_PART_POS_DEG のキー)。上から順に最初に合ったもの。
     ('dbg_trg', 'dbg_low'),                #   通知の列の下に積むと、通知の段 (HUD_IND_SLOTS) を足したぶん板からはみ出した (ユーザー 2026-12-05)ので、
     ('dbg_pnl', 'dbg_low'),                #   空いている十字線の上と下に分けて積む。段の真ん中を積み始めの水平角にそろえる
@@ -2221,24 +2218,24 @@ class HudLayout(object):
 
     def _build_bank(self):
         """(0.1.61) バンク角の目盛り。十字線 (基準点 = px の原点) を中心に、半径 = HUD_PART_POS_DEG['bank'] の下向きの距離の弧に、
-        HUD_BANK_TICKS_DEG の角度で外向きの短い線を引く (左右対称)。真下 (0°) と指す印は出さない。"""
+        HUD_BANK_MARKS の角度で外向きの線を引く (左右対称)。指す印は出さない。"""
         R = abs(self._deg2px(HUD_PART_POS_DEG['bank'])[1])
-        short_l = float(HUD_BANK_TICK_M[0]) / self.mpp_real
-        long_l = float(HUD_BANK_TICK_M[1]) / self.mpp_real
+        lens = dict((k, float(v) / self.mpp_real) for k, v in HUD_BANK_TICK_M.items())
         lw = max(1, int(round(float(HUD_BANK_LINE_PX) * self.ss)))
-        pad = int(long_l + lw * 2 + 4)
+        pad = int(max(lens.values()) + lw * 2 + 4)
         segs = []
-        ticks = tuple(HUD_BANK_TICKS_DEG) + (tuple(HUD_BANK_WIDE_DEG) if HUD_BANK_WIDE else ())   # 2026-12-06: 広くするかは設定で
-        angs = [(float(a) * sgn, a in HUD_BANK_LONG_DEG) for a in ticks for sgn in (-1, 1)]
-        angs = [(a, long_l if is_long else short_l) for a, is_long in angs]
-        if HUD_BANK_CENTER:
-            # 0.1.64: 真ん中 (0°) は長い線、両隣はその内側の短い線 (ユーザー 2026-12-08)。どれも同じ弧 R から外向き
-            angs += [(float(a), long_l if float(a) == 0.0 else short_l * float(HUD_BANK_SIDE_SCALE))
-                     for a in HUD_BANK_CENTER_DEG]
-        for a, L in angs:
-            t = math.radians(a)
-            ux, uy = math.sin(t), math.cos(t)                  # 中心から真下を 0° として外向き (y は下 +)
-            segs.append(((R * ux, R * uy), ((R + L) * ux, (R + L) * uy)))
+        for deg, size, cond in HUD_BANK_MARKS:              # 0.1.64: 表 HUD_BANK_MARKS (Muse #172)
+            if cond == 'wide' and not HUD_BANK_WIDE:
+                continue
+            if abs(float(deg)) <= 5.0 and not HUD_BANK_CENTER:
+                continue                                    # 真ん中の 3 本 (0・±5°) を消す設定
+            L = lens.get(size, lens['short'])
+            for a in ((0.0,) if float(deg) == 0.0 else (-float(deg), float(deg))):
+                t = math.radians(a)
+                ux, uy = math.sin(t), math.cos(t)          # 中心から真下を 0° として外向き (y は下 +)
+                segs.append(((R * ux, R * uy), ((R + L) * ux, (R + L) * uy)))
+        if not segs:
+            raise ValueError('目盛りが 0 本')
         ol = max(0, int(round(float(HUD_BANK_OUTLINE_PX) * self.ss)))
         pad += ol
         xs = [p[0] for sg in segs for p in sg]
