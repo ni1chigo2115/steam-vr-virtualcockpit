@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.62'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.63'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -3712,7 +3712,15 @@ class HudGfxOpenGL(HudGfx):
         return codes
 
     def submit(self, fn_texture, handle, texture_struct):
-        return fn_texture(handle, self.ctx.ct.byref(texture_struct))
+        err = fn_texture(handle, self.ctx.ct.byref(texture_struct))
+        # 0.1.63 (本人 12-08 実機): SteamVR はテクスチャを受け取るとき、こちらの GL の環境で GL エラー (1281 など) を残すことがある。
+        # 残ったままだと、次のこちらの GL 呼び出し (glBindTexture / glBindFramebuffer) の失敗に見えて、描画の 1 回分や
+        # 見せ方の切り替え (fakefar → far) が途中で止まり、左右の視差がずれた。パネルの受け渡しのあとは取っていなかった。
+        # ここで必ず取り除き、番号は self.submit_errors に貯める (表示は _clear_gl_errors で 1 回だけ)。
+        codes = self.drain_errors()
+        if codes:
+            self.submit_errors = (getattr(self, 'submit_errors', None) or []) + codes
+        return err
 
 
 def _hud_make_gfx():
@@ -4038,11 +4046,12 @@ class HudPlateOverlay(object):
         mode, self._mode_req = self._mode_req, False
         if not mode or mode == self.mode:
             return
+        if mode != 'plate' and self._h_far is None:
+            self._gfx.drain_errors()   # 0.1.63: 残った GL エラーで _init_far が途中で止まらないように
+            self._init_far()           # 0.1.63: 先に用意してから見せ方を変える (途中で失敗したら前の見せ方のまま。視差のずれの元)
         self.mode = mode
         self.far = mode != 'plate'
         if self.far:
-            if self._h_far is None:
-                self._init_far()
             self._place()              # 'far' と 'fakefar' で置く距離が違う
         self._h_main = self._h_far if self.far else self._h_frame
         self._show_for_mode()
@@ -5194,7 +5203,8 @@ class HudPlateOverlay(object):
         SteamVR はテクスチャを受け取るとき、こちらの GL の環境で処理をする。そこで出た GL エラーが残っていると、
         次のこちらの GL 呼び出しのエラーに見えてしまうので、ここで取り除く (最初の1回だけ表示)。
         """
-        codes = self._gfx.drain_errors()
+        codes = (getattr(self._gfx, 'submit_errors', None) or []) + self._gfx.drain_errors()
+        self._gfx.submit_errors = []
         if codes and not self._gl_err_reported:
             self._gl_err_reported = True
             print("[HUD Warning] SteamVR が{}のテクスチャを受け取るときに GL エラー {} (表示は続けます)".format(what, codes))
@@ -5793,8 +5803,20 @@ class HudPlateOverlay(object):
                 if not p['shown']:
                     self.vroverlay.showOverlay(p['h'])
                     p['shown'] = True
+                getattr(self, '_panel_retry', {}).pop(side, None)
             except Exception as e:
                 print("[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e))
+                # 0.1.63 (本人 12-08 実機: プロファイルを切り替えると右パネルが出ないことがあった): 失敗した絵は捨てずに
+                # 次の描画でもう一度上げる (新しい絵が届いていればそちら)。同じ側は続けて 10 回まで。
+                if not hasattr(self, '_panel_retry'):
+                    self._panel_retry = {}
+                n = self._panel_retry.get(side, 0) + 1
+                self._panel_retry[side] = n
+                if n <= 10:
+                    with self._lock:
+                        req.setdefault(side, (img, pos, width_m, tilt_deg, texel_aspect))
+                    if p is not None:
+                        p['place'] = None
 
     def _panel_close(self):
         for p in (getattr(self, '_panels', None) or {}).values():
@@ -5821,6 +5843,10 @@ class HudPlateOverlay(object):
 
     def _apply(self, args, force=False):
         """1回分の描画 (どちらのスレッドからでも同じ)。"""
+        try:
+            self._gfx.drain_errors()           # 0.1.63: 前の 1 回で残った GL エラーを、今回の呼び出しの失敗に見せない
+        except Exception:
+            pass
         self._panel_flush()                    # 0.1.37: パネルの絵が届いていれば上げる
         (throttle_val, pitch_val, roll_val, yaw_val, bmark_pressed, cece27_toggle, pov_mode,
          signals, buttons, values) = args
@@ -7133,6 +7159,8 @@ PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view'
 #     割り当ての命令はパネルの実行 (panel_execute) だけ通す。'engine.off_pad' = true なら、ボタンと十字キー (POV) もゲームへ出す
 #     (ゲームのメニューを操作するため)。
 #   - かけたとき: 'engine.reboot_on_start' = true なら HUD REBOOT (パネルも描き直す)、false なら HUD を出し直す。
+#   - (0.1.63) 項目に "single": {"command": "vjoy_button" / "key", "args": {...}} を書くと、1 回目の実行でそのボタン / キーも出す
+#     (ゲーム側のエンジン始動などを同じ項目に載せる)。2 回目 (ダブル) はエンジンの切り替えだけ。
 #   - 起動時: 'engine.start_off' = true なら止めた状態から始まる。プロファイルを読み込んだときも、その値に合わせる (0.1.62)。
 #   - 'engine.keep_window' = true (既定) なら、HUD の中身だけ消して、覗く窓のふち (HUD_DEBUG_EDGE_PX の縦線) は残す。
 ENGINE_DOUBLE_SEC = 0.6                    # [CONFIG] (0.1.62) ENGINE START の 2 回の実行をダブルとみなす間 [秒]
@@ -7684,6 +7712,35 @@ class InputLayer(object):
                 return side, row
         return None, None
 
+    def _hud_mark_key(self, mark, where):
+        """(0.1.63) 項目・割り当ての "hud" を印のキーにする: 'mnvr' / 'brake' / 'ind:<通知の段の名前>'。使えなければ None (1 行の警告)。"""
+        if mark is None:
+            return None
+        if str(mark).strip().lower() in PANEL_ITEM_HUD_MARKS:
+            return str(mark).strip().lower()                                      # 0.1.61: 'MNVR' と書いても同じ (VC コンソールは大文字で書く)
+        ikeys = [d['key'] for d in hud_indicator_defs(self.settings)[0]]         # 0.1.61: 自分で決めた通知の段の名前
+        if str(mark).strip().upper() in ikeys:
+            return 'ind:' + str(mark).strip().upper()
+        print("[Panel] Warning: hud は {} か通知の段の名前 ({}: {!r})。光らせません".format(' / '.join(PANEL_ITEM_HUD_MARKS), where, mark))
+        return None
+
+    def _bind_hud_mark(self, name, value, args):
+        """(0.1.63) 割り当ての args に "hud" があれば、押している間その HUD の段を光らせる (離してから段の秒数だけ残す。本人 12-07)。"""
+        mark = self._hud_mark_key(args.get('hud'), '割り当て {}'.format(name))
+        if not mark:
+            return
+        if not hasattr(self, '_hud_mark_held'):
+            self._hud_mark_held = {}
+            self._hud_mark_until = {}
+        held = self._hud_mark_held.setdefault(mark, set())
+        if value:
+            held.add(('bind', name))
+        else:
+            held.discard(('bind', name))
+            if not held:
+                self._hud_mark_until[mark] = time.time() + (HUD_BRAKE_HOLD_SEC if mark == 'brake' else
+                                                            0.0 if mark.startswith('ind:') else HUD_MNVR_HOLD_SEC)
+
     def hud_mark(self, mark, now=None):
         """(0.1.42) "hud": mark の項目のボタンを押しているか (離してから HUD_MNVR_HOLD_SEC / HUD_BRAKE_HOLD_SEC の間も True)。"""
         if getattr(self, '_hud_mark_held', {}).get(mark):
@@ -7836,7 +7893,15 @@ class InputLayer(object):
             last = getattr(self, '_engine_click', None)
             if last is None or now - last > float(assist_cfg(self.owner, 'engine.double_sec', ENGINE_DOUBLE_SEC)):
                 self._engine_click = now
-                return 'ENGINE {}: もう一度で実行'.format('STOP' if self.owner.engine_on else 'START')
+                text = 'ENGINE {}: もう一度で実行'.format('STOP' if self.owner.engine_on else 'START')
+                one = row.get('single')             # 0.1.63: 1 回の実行で出すボタン / キー (ゲームのエンジン始動など。パネルの枠の節約。本人 12-07)
+                if isinstance(one, dict) and one.get('command') in ('vjoy_button', 'key'):
+                    sub = dict(one)
+                    sub.setdefault('hud', row.get('hud'))
+                    text += '。1 回目: ' + str(self._panel_item_press(side, slot, sub, how))
+                elif one is not None:
+                    print("[Panel] Warning: ENGINE START の single は {{\"command\": \"vjoy_button\" か \"key\", \"args\": ...}} の形で書いてください ({} の {})".format(side, slot))
+                return text
             self._engine_click = None
             self.owner.engine_set(not self.owner.engine_on, 'パネル')
             return 'ENGINE {}'.format('START' if self.owner.engine_on else 'STOP')
@@ -7861,17 +7926,7 @@ class InputLayer(object):
             text = self._view_double_click(side, slot, row, name, how)   # 0.1.48: 2 回目ならボタン
             if text is not None:
                 return text
-        mark = row.get('hud')
-        if mark is not None and str(mark).strip().lower() in PANEL_ITEM_HUD_MARKS:
-            mark = str(mark).strip().lower()                                      # 0.1.61: 'MNVR' と書いても同じ (VC コンソールは大文字で書く)
-        if mark is not None and mark not in PANEL_ITEM_HUD_MARKS:
-            ikeys = [d['key'] for d in hud_indicator_defs(self.settings)[0]]     # 0.1.61: 自分で決めた通知の段の名前
-            if str(mark).strip().upper() in ikeys:
-                mark = 'ind:' + str(mark).strip().upper()
-        if mark is not None and mark not in PANEL_ITEM_HUD_MARKS and not str(mark).startswith('ind:'):
-            print("[Panel] Warning: 項目の hud は {} のどれか ({} の {}: {!r})。印は出しません".format(
-                ' / '.join(PANEL_ITEM_HUD_MARKS), side, slot, mark))
-            mark = None
+        mark = self._hud_mark_key(row.get('hud'), '{} の {}'.format(side, slot))
         hold_on = bool(row.get('hold', PANEL_ITEM_HOLD))
         pressed = []
         for a in many:
@@ -7998,6 +8053,8 @@ class InputLayer(object):
             print("[TRG] {} {}".format(name, '成り立った' if value else '外れた'))
         for cmd, args in self._bind.get(name, ()):
             getattr(self, '_cmd_' + cmd)(name, value, args)
+            if 'hud' in args:
+                self._bind_hud_mark(name, value, args)     # 0.1.63: 割り当てから HUD の段を光らせる
 
     def _engine_off_pad(self):
         """(0.1.61) エンジンを止めている間も、ボタンと十字キーをゲームへ出すか ('engine.off_pad')。"""
@@ -8307,6 +8364,7 @@ STARTUP_SETTINGS = [
     ('exp.throttle_limiter', 'THROTTLE_ACCELERATOR_LIMITTER', 'bool', None, None),
     ('exp.throttle_limit_ratio', 'THROTTLE_ACCEL_LIMIT_RATIO', 'float', 0.1, 1.0),
     ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', None, None),
+    ('hud.boot_sequence', 'HUD_BOOT_SEQUENCE', 'bool', None, None),     # 0.1.63: 起動の流れ (バーとロゴ) を使うか (HUD REBOOT)
 ]
 HUD_TEXT_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # (0.1.61) HUD の文字 (Hornet) で安全に描ける字
 # (0.1.61 2026-12-06) その場で効く起動時の設定 (毎フレーム読む値)。ほかは HUD を作るときに使うので、HUD REBOOT
@@ -9993,6 +10051,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self.hud_swap_yaw_roll = HUD_SWAP_YAW_ROLL
 
         # --- HUD 初期化 --- (位置・大きさは [CONFIG] HUD_PLATE_POS ほか。失敗しても操作は続けられる)
+        prof0 = None
         try:                                       # 0.1.61: 起動するプロファイルの起動時の設定 (STARTUP_SETTINGS) を先に入れる
             prof0 = load_input_profile(startup_profile_file())
             apply_startup_settings((prof0 or {}).get('settings') or {})
@@ -10002,6 +10061,12 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self.hud = HudPlateOverlay(debug=False)
         if not self.hud.initialized:
             self.hud = None
+        try:                                       # 0.1.63: 止めて起動するプロファイルなら、最初の描画の前に中身を隠す
+            st0 = (prof0 or {}).get('settings') or {}   # (最初のフレームで止めるまでの一瞬、HUD が映った。本人 12-07)
+            if self.hud is not None and st0.get('engine.start_off') is True:
+                self.hud.hide(keep_window=st0.get('engine.keep_window', ENGINE_SETTINGS['engine.keep_window']) is not False)
+        except Exception as e:
+            print("[Engine] Warning: 起動時に HUD を隠せません: {}: {}".format(type(e).__name__, e))
 
     def _hook_vjoy_buttons(self):
         """vJoy へ出すボタンの状態を見張り、HUD の通知 ('vbtn:番号') に使えるようにする。
@@ -11397,6 +11462,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                                      HUD_MNVR_HOLD_SEC, now)
             if self.inputs is not None:
                 mnvr_on = self.inputs.hud_mark('mnvr', now) or mnvr_on
+                mb = self.inputs.settings.get('hud.mnvr_buttons')    # 0.1.63: 見張る vJoy のボタン (割り当てとパネルの両方。本人 12-07)
+                if isinstance(mb, list) and mb:
+                    vb = self._vbtn_state or {}
+                    mnvr_on = self._hud_hold('mnvr_buttons', any(vb.get(b) for b in mb if isinstance(b, int)),
+                                             HUD_MNVR_HOLD_SEC, now) or mnvr_on
             brake_on = self._hud_hold('brake', self.assist.brake_out > 0.01,
                                       HUD_BRAKE_HOLD_SEC, now) or (self.inputs is not None and self.inputs.hud_mark('brake', now))
             ind_labels, ind_shown = self._hud_indicators_frame(now)          # 0.1.61: 自分で決める通知の段
