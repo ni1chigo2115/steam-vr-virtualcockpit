@@ -154,7 +154,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.23'
+VC_GUI_VERSION = '0.1.24'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -622,8 +622,8 @@ SETTING_SPECS = [
     _spec('hud.mnvr_buttons', 'HUD: MNVR を光らせる vJoy のボタン', 'intlist_or_null', None,
           'ここに書いた vJoy のボタン (1〜128、カンマで区切る) が押されている間、HUD の MNVR を光らせる。ボタンの割り当てでもパネルでも、'
           'どちらから出したボタンでも光る。空 = パネルの項目の "hud": "mnvr" だけ。'),
-    _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く (右の通知の段や左の操作インジケーターに少しかかる)。'),
-    _spec('hud.bank_center', 'HUD: バンク角の真ん中の 3 本線 (HUD REBOOT)', 'bool', False, '真下に短い線を 3 本 (視界の邪魔になりうる)。'),
+    _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く。45° の線をよけるため、操作インジケーターは左下へ動く。'),
+    _spec('hud.bank_center', 'HUD: バンク角の真ん中の 3 本線 (HUD REBOOT)', 'bool', False, '真下に線を 3 本。真ん中は長く、両隣は短い (視界の邪魔になりうる)。'),
     _spec('hud.debug_crosshair', 'HUD: 基準の十字線', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
     _spec('exp.cruise', 'クルーズを使う (CRUISE_MODE_ENABLED)', 'bool', True, 'false = パネルの CRUISE の項目を実行しても何もしない。'),
     _spec('exp.panel_press_sec', 'パネル: ボタンを押している時間 (PANEL_PRESS_SEC)', 'float', 0.10, 'パネルの項目でボタンを出すときの押す時間 [秒]。', lo=0.02, hi=1.0, step=0.01),
@@ -673,7 +673,12 @@ SIMPLE_SETTING_KEYS = set([
     'panel.width_m', 'panel.text_scale', 'panel.bg_alpha', 'config.exec',
     'hud.mode', 'hud.window_scale', 'hud.scale', 'hud.board_dist_m', 'hud.row_bg_alpha', 'hud.mnvr_buttons',
     'hud.boot_sequence', 'engine.start_off',
+    'exp.hud_opacity', 'exp.hud_glow_strength',
 ])
+
+# 0.1.24 (本人 12-08): 文字の見え方の設定は HUD の見本 (HudStylePreview) のすぐ下にまとめる (上下にスクロールしなくて済むように)。
+#   exp.* のキーでも HUD の見出しに入れ、HUD の見出しの中ではこの順で先頭に並べる。HudStylePreview.KEYS もこれを使う
+HUD_STYLE_KEYS = ('hud.row_bg_alpha', 'exp.hud_opacity', 'exp.hud_glow_strength')
 
 
 def _localize_specs():
@@ -690,6 +695,8 @@ _localize_specs()
 SETTING_GROUP_OTHER = T('setting.group.other')
 
 def setting_group_index(key):
+    if key in HUD_STYLE_KEYS:                       # 0.1.24: 見本の下へ (HUD の見出し)
+        key = 'hud.' + key
     for i, (_, heads) in enumerate(SETTING_GROUPS):
         if any(key.startswith(h) for h in heads):
             return i
@@ -2487,7 +2494,9 @@ class SettingsTab(wx.Panel):
         self.group_heads = {}
         self.jump_targets = []      # [(見出しの文字, 見出しの部品)]。「移動」の並び
         self.row_lines = {}         # ParamRow → その下の区切り線 (簡易表示で一緒に隠す)
-        specs = sorted(SETTING_SPECS, key=lambda s: setting_group_index(s['key']))   # sorted は安定 (同じ見出しの中は元の順)
+        # sorted は安定 (同じ見出しの中は元の順)。0.1.24: HUD の見出しでは見本に効く HUD_STYLE_KEYS を先頭に (見本のすぐ下)
+        specs = sorted(SETTING_SPECS, key=lambda s: (setting_group_index(s['key']),
+                                                     HUD_STYLE_KEYS.index(s['key']) if s['key'] in HUD_STYLE_KEYS else len(HUD_STYLE_KEYS)))
         last_group = None
         for spec in specs:
             gi = setting_group_index(spec['key'])
@@ -2809,7 +2818,7 @@ class HudStylePreview(wx.Panel):
     値はプロファイルのタブの行 (書かない行は既定値) から読む。これらの設定は HUD を作るときに絵に焼くので、VR へは HUD REBOOT で効く。
     0.1.23 (本人 12-08 実機: うまく出ない): 丸いメニューの見本 (PreviewPanel) と同じく、ビットマップに描いてから貼る形にした
     (AutoBufferedPaintDC とグラデーションをやめた)。描けないときは理由を字で出す。"""
-    KEYS = ('hud.row_bg_alpha', 'exp.hud_opacity', 'exp.hud_glow_strength')
+    KEYS = HUD_STYLE_KEYS
     GREEN = (130, 255, 180)                    # _joystick.py の HUD_COLOR_GREEN と同じ
     SKIES = ((165, 200, 235), (230, 150, 90), (25, 32, 48), (232, 232, 232))
     W, H = 640, 96

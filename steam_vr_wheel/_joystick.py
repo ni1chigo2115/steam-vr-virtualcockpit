@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.63'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.64'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -142,6 +142,8 @@ HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心
     'cfg': (0.0, -8.6),                    #   コンフィグの段。0.1.60: クロスヘアの真下へ (ユーザー 2026-12-03 の案。HUD_PART_ANGLE_SCALE 0.7 を
                                            #   掛けて約 -6°)。配置表の位置は (15.25, 20.88)。動かすときはこの 1 行だけ書き換える
     'version': (15.68, 18.07),             #   版の表記 (表は 16.39)
+    'indicator_wide': (-15.0, -16.0),      #   0.1.64: HUD_BANK_WIDE (45°) のときの操作インジゲータ。45° の線と重なるので左下へ逃がす
+                                           #   (ユーザー 2026-12-08: 45° モードのときは一時的に左下へ動かしてよい)
     'bank': (0.0, -15.0),                  #   0.1.61: バンク角の目盛り (弧) のいちばん下の点。十字線を中心にした弧 (SACC のクロスヘアの下)
     'dbg_top': (0.0, 27.0),                #   0.1.61: デバッグ用の段 (十字キーの数値) の積み始め (いちばん上の段の上端の真ん中)。十字線の上の空き
     'dbg_low': (-5.5, -17.5),              #   0.1.61: デバッグ用の段 (トリガーの区間・パネルの階層・フォントの確かめ) の積み始め。コンフィグの段の下
@@ -149,19 +151,20 @@ HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心
 }
 HUD_BANK_SCALE = True                      # [CONFIG] (0.1.61) クロスヘアの下にバンク角の目盛り (十字線を中心にした弧の上の短い線) を出す。
                                            #   ユーザー 2026-12-05: SACC の目盛り。機体の角度をつかみやすくする目安。指す印 (△) は動かせないので出さない
-HUD_BANK_TICKS_DEG = (10, 20, 30)          # [CONFIG] (0.1.61) 目盛りのバンク角 [度] (左右に同じ角度で出す)。
+HUD_BANK_TICKS_DEG = (10, 30)              # [CONFIG] (0.1.61) 目盛りのバンク角 [度] (左右に同じ角度で出す)。0.1.64: 本数が多いので 20° を外す (ユーザー 2026-12-08)
                                            #   2026-12-06: 45° を足すと右の通知の段 (FLARE と AUTO PILOT の間) と左のインジゲータにかかる。
                                            #   広げるなら弧を下げる (HUD_PART_POS_DEG['bank']) が、覗く窓を小さくしている (hud.window_scale 0.7) と窓の外に出る
 HUD_BANK_WIDE = False                      # [CONFIG] (0.1.61) True = HUD_BANK_WIDE_DEG も足して広く (SACC のように、右の通知の段や左のインジゲータにかかってもよい)。
                                            #   ユーザー 2026-12-06: 設定で切り替え。プロファイルの 'hud.bank_wide' (HUD REBOOT で効く)
 HUD_BANK_WIDE_DEG = (45,)                  # [CONFIG] (0.1.61) 広くするときに足す角度 [度]
-HUD_BANK_LONG_DEG = (30,)                  # [CONFIG] (0.1.61) 長い線にする角度
+HUD_BANK_LONG_DEG = (30, 45)               # [CONFIG] (0.1.61) 長い線にする角度。0.1.64: 45° も長く (30° と同じ形にそろえる)
 HUD_BANK_TICK_M = (0.008, 0.014)           # [CONFIG] (0.1.61) 線の長さ (短い, 長い) [m、0.55 m 先の実寸]
 HUD_BANK_LINE_PX = 4                       # [CONFIG] (0.1.61) 線の太さ [px] (2026-12-06: 景色に埋もれるので 3 → 4)
 HUD_BANK_OUTLINE_PX = 2                    # [CONFIG] (0.1.61) 線の裏の暗い縁の太さ [px] (片側)。0 = 縁なし。明るい景色でも線が見えるように
 HUD_BANK_OUTLINE_ALPHA = 0.7               # [CONFIG] (0.1.61) 暗い縁の濃さ (0〜1)
 HUD_BANK_CENTER = False                    # [CONFIG] (0.1.61) 真ん中 (真下) に短い線を 3 本並べる。視界の邪魔になりうるので既定は出さない
-HUD_BANK_CENTER_DEG = (-4, 0, 4)           # [CONFIG] (0.1.61) 真ん中の線の角度 [度] (HUD_BANK_CENTER が True のとき)
+HUD_BANK_CENTER_DEG = (-5, 0, 5)           # [CONFIG] (0.1.61) 真ん中の線の角度 [度] (HUD_BANK_CENTER が True のとき)。0° は長い線、両隣は短い線の半分
+HUD_BANK_SIDE_SCALE = 0.5                  # [CONFIG] (0.1.64) 真ん中の 3 本の両隣の長さ (短い線に対する倍率)。ユーザー 2026-12-08: 両隣は短く
 HUD_DEBUG_ROW_PLACE = [                    # [CONFIG] (0.1.61) 'table' でデバッグ用の段を積む場所 (id の頭, HUD_PART_POS_DEG のキー)。上から順に最初に合ったもの。
     ('dbg_trg', 'dbg_low'),                #   通知の列の下に積むと、通知の段 (HUD_IND_SLOTS) を足したぶん板からはみ出した (ユーザー 2026-12-05)ので、
     ('dbg_pnl', 'dbg_low'),                #   空いている十字線の上と下に分けて積む。段の真ん中を積み始めの水平角にそろえる
@@ -2178,7 +2181,10 @@ class HudLayout(object):
         g.travel_y = max(0.0, (bb - bt) / 2.0 - inset)
         g.center = (HUD_INDICATOR_OFFSET[0] / self.mpp, -HUD_INDICATOR_OFFSET[1] / self.mpp)
         if self.table and 'indicator' in HUD_PART_POS_DEG:
-            g.center = self._deg2px(HUD_PART_POS_DEG['indicator'])       # 0.1.60
+            key = 'indicator'
+            if HUD_BANK_SCALE and HUD_BANK_WIDE and 'indicator_wide' in HUD_PART_POS_DEG:
+                key = 'indicator_wide'                                    # 0.1.64: 45° の線をよける
+            g.center = self._deg2px(HUD_PART_POS_DEG[key])               # 0.1.60
         g.topleft = (int(round(g.center[0] - g.size[0] / 2.0)), int(round(g.center[1] - g.size[1] / 2.0)))
         self.ind = g
 
@@ -2222,10 +2228,12 @@ class HudLayout(object):
         segs = []
         ticks = tuple(HUD_BANK_TICKS_DEG) + (tuple(HUD_BANK_WIDE_DEG) if HUD_BANK_WIDE else ())   # 2026-12-06: 広くするかは設定で
         angs = [(float(a) * sgn, a in HUD_BANK_LONG_DEG) for a in ticks for sgn in (-1, 1)]
+        angs = [(a, long_l if is_long else short_l) for a, is_long in angs]
         if HUD_BANK_CENTER:                                    # 2026-12-06: 真ん中の 3 本 (既定は出さない)
-            angs += [(float(a), False) for a in HUD_BANK_CENTER_DEG]
-        for a, is_long in angs:
-            L = long_l if is_long else short_l
+            # 0.1.64: 真ん中 (0°) は長い線、両隣はその内側の短い線 (ユーザー 2026-12-08)。どれも同じ弧 R から外向き
+            angs += [(float(a), long_l if float(a) == 0.0 else short_l * float(HUD_BANK_SIDE_SCALE))
+                     for a in HUD_BANK_CENTER_DEG]
+        for a, L in angs:
             t = math.radians(a)
             ux, uy = math.sin(t), math.cos(t)                  # 中心から真下を 0° として外向き (y は下 +)
             segs.append(((R * ux, R * uy), ((R + L) * ux, (R + L) * uy)))
