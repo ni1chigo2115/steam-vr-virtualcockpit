@@ -676,6 +676,7 @@ SIMPLE_SETTING_KEYS = set([
     'hud.mode', 'hud.window_scale', 'hud.scale', 'hud.board_dist_m', 'hud.row_bg_alpha', 'hud.mnvr_buttons',
     'hud.boot_sequence', 'engine.start_off',
     'exp.hud_opacity', 'exp.hud_glow_strength',
+    'panel.bg_hide_engine_off',      # 0.1.25: 簡易表示でも出す (本人 12-08: GUI で見つからなかった)
 ])
 
 # 0.1.24 (本人 12-08): 文字の見え方の設定は HUD の見本 (HudStylePreview) のすぐ下にまとめる (上下にスクロールしなくて済むように)。
