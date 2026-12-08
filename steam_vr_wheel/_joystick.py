@@ -163,9 +163,8 @@ HUD_BANK_LINE_PX = 4                       # [CONFIG] (0.1.61) 線の太さ [px]
 HUD_BANK_OUTLINE_PX = 2                    # [CONFIG] (0.1.61) 線の裏の暗い縁の太さ [px] (片側)。0 = 縁なし。明るい景色でも線が見えるように
 HUD_BANK_OUTLINE_ALPHA = 0.7               # [CONFIG] (0.1.61) 暗い縁の濃さ (0〜1)
 HUD_BANK_CENTER = False                    # [CONFIG] (0.1.61) 真ん中 (真下) に短い線を 3 本並べる。視界の邪魔になりうるので既定は出さない
-HUD_BANK_CENTER_DEG = (-10, 0, 10)         # [CONFIG] (0.1.61) 真ん中の線の角度 [度] (HUD_BANK_CENTER が True のとき)。0° は長い線、両隣は短い線の半分。
-                                           #   0.1.64: ±5° だと ±10° の線と並んで真ん中に寄って見えた (ユーザー 2026-12-08 の実機) ので、両隣を ±10° に重ね、
-                                           #   同じ角度の HUD_BANK_TICKS_DEG の線は出さない (間隔 10・20・15 の 3 段にそろう)
+HUD_BANK_CENTER_DEG = (-5, 0, 5)           # [CONFIG] (0.1.61) 真ん中の線の角度 [度] (HUD_BANK_CENTER が True のとき)。0° は長い線、両隣は短い線の半分。
+                                           #   ユーザー 2026-12-08: 短い線 (±5°) の位置は変えない (±10° に重ねたら本数が減って違った)
 HUD_BANK_SIDE_SCALE = 0.5                  # [CONFIG] (0.1.64) 真ん中の 3 本の両隣の長さ (短い線に対する倍率)。ユーザー 2026-12-08: 両隣は短く
 HUD_DEBUG_ROW_PLACE = [                    # [CONFIG] (0.1.61) 'table' でデバッグ用の段を積む場所 (id の頭, HUD_PART_POS_DEG のキー)。上から順に最初に合ったもの。
     ('dbg_trg', 'dbg_low'),                #   通知の列の下に積むと、通知の段 (HUD_IND_SLOTS) を足したぶん板からはみ出した (ユーザー 2026-12-05)ので、
@@ -2232,8 +2231,6 @@ class HudLayout(object):
         angs = [(float(a) * sgn, a in HUD_BANK_LONG_DEG) for a in ticks for sgn in (-1, 1)]
         angs = [(a, long_l if is_long else short_l) for a, is_long in angs]
         if HUD_BANK_CENTER:
-            cset = set(float(a) for a in HUD_BANK_CENTER_DEG)
-            angs = [(a, L) for a, L in angs if a not in cset]   # 0.1.64: 真ん中の 3 本と同じ角度の目盛りは重ねない                                    # 2026-12-06: 真ん中の 3 本 (既定は出さない)
             # 0.1.64: 真ん中 (0°) は長い線、両隣はその内側の短い線 (ユーザー 2026-12-08)。どれも同じ弧 R から外向き
             angs += [(float(a), long_l if float(a) == 0.0 else short_l * float(HUD_BANK_SIDE_SCALE))
                      for a in HUD_BANK_CENTER_DEG]
