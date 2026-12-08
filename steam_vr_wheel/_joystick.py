@@ -163,7 +163,9 @@ HUD_BANK_LINE_PX = 4                       # [CONFIG] (0.1.61) 線の太さ [px]
 HUD_BANK_OUTLINE_PX = 2                    # [CONFIG] (0.1.61) 線の裏の暗い縁の太さ [px] (片側)。0 = 縁なし。明るい景色でも線が見えるように
 HUD_BANK_OUTLINE_ALPHA = 0.7               # [CONFIG] (0.1.61) 暗い縁の濃さ (0〜1)
 HUD_BANK_CENTER = False                    # [CONFIG] (0.1.61) 真ん中 (真下) に短い線を 3 本並べる。視界の邪魔になりうるので既定は出さない
-HUD_BANK_CENTER_DEG = (-5, 0, 5)           # [CONFIG] (0.1.61) 真ん中の線の角度 [度] (HUD_BANK_CENTER が True のとき)。0° は長い線、両隣は短い線の半分
+HUD_BANK_CENTER_DEG = (-10, 0, 10)         # [CONFIG] (0.1.61) 真ん中の線の角度 [度] (HUD_BANK_CENTER が True のとき)。0° は長い線、両隣は短い線の半分。
+                                           #   0.1.64: ±5° だと ±10° の線と並んで真ん中に寄って見えた (ユーザー 2026-12-08 の実機) ので、両隣を ±10° に重ね、
+                                           #   同じ角度の HUD_BANK_TICKS_DEG の線は出さない (間隔 10・20・15 の 3 段にそろう)
 HUD_BANK_SIDE_SCALE = 0.5                  # [CONFIG] (0.1.64) 真ん中の 3 本の両隣の長さ (短い線に対する倍率)。ユーザー 2026-12-08: 両隣は短く
 HUD_DEBUG_ROW_PLACE = [                    # [CONFIG] (0.1.61) 'table' でデバッグ用の段を積む場所 (id の頭, HUD_PART_POS_DEG のキー)。上から順に最初に合ったもの。
     ('dbg_trg', 'dbg_low'),                #   通知の列の下に積むと、通知の段 (HUD_IND_SLOTS) を足したぶん板からはみ出した (ユーザー 2026-12-05)ので、
@@ -2229,7 +2231,9 @@ class HudLayout(object):
         ticks = tuple(HUD_BANK_TICKS_DEG) + (tuple(HUD_BANK_WIDE_DEG) if HUD_BANK_WIDE else ())   # 2026-12-06: 広くするかは設定で
         angs = [(float(a) * sgn, a in HUD_BANK_LONG_DEG) for a in ticks for sgn in (-1, 1)]
         angs = [(a, long_l if is_long else short_l) for a, is_long in angs]
-        if HUD_BANK_CENTER:                                    # 2026-12-06: 真ん中の 3 本 (既定は出さない)
+        if HUD_BANK_CENTER:
+            cset = set(float(a) for a in HUD_BANK_CENTER_DEG)
+            angs = [(a, L) for a, L in angs if a not in cset]   # 0.1.64: 真ん中の 3 本と同じ角度の目盛りは重ねない                                    # 2026-12-06: 真ん中の 3 本 (既定は出さない)
             # 0.1.64: 真ん中 (0°) は長い線、両隣はその内側の短い線 (ユーザー 2026-12-08)。どれも同じ弧 R から外向き
             angs += [(float(a), long_l if float(a) == 0.0 else short_l * float(HUD_BANK_SIDE_SCALE))
                      for a in HUD_BANK_CENTER_DEG]
@@ -7072,14 +7076,13 @@ class PanelState(object):
         if row is None:
             return 'error_none'
         t = str(row.get('type', '')).upper()
+        if PanelState.ENGINE_OFF and self.engine_filter and not self._engine_visible(row):
+            return 'hidden'                 # 0.1.61: エンジンを止めている間は見せない (0.1.64: REST・NONE の段も。実機で REST が残った)
         if t == 'NONE':
             return 'none'
         if t == 'REST':
             return 'rest'
-        kind = 'folder' if row.get('folder') is not None else 'item'
-        if PanelState.ENGINE_OFF and self.engine_filter and not self._engine_visible(row):
-            return 'hidden'                 # 0.1.61: エンジンを止めている間は見せない
-        return kind
+        return 'folder' if row.get('folder') is not None else 'item'
 
     def _engine_visible(self, row, seen=None):
         """(0.1.61) エンジンを止めている間に見せる項目か: ENGINE START、CONFIG、ENGINE START を (深くても) 含むフォルダ。"""
@@ -8322,6 +8325,8 @@ VIEW_DOUBLES = ('button', 'key', 'off')
 THROTTLE_SENSITIVITY = 1.4                 # [CONFIG] (0.1.52) スロットルの感度 (手の動き × これ)。大きいほど短い距離で 0〜100%。'throttle.sensitivity'
 CRUISE_TRAVEL_CUT = 0.0                    # [CONFIG] (0.1.52) クルーズ中につかんだとき、稼働距離を何 % 短くするか (0〜90)。'cruise.travel_cut'
 CRUISE_TRAVEL_CUT_CENTER = 0.0             # [CONFIG] (0.1.52) C クルーズ (センター) のときの同じもの。'cruise.travel_cut_center'
+PANEL_BG_HIDE_ENGINE_OFF = False           # [CONFIG] (0.1.64) True = エンジンを止めている間だけ、左右のパネルの背景を消す (文字・選び・◎ は残す)。
+                                           #   ユーザー 2026-12-08: 停止中のパネルの背景がゲームの字幕にかぶさる。'panel.bg_hide_engine_off'
 PANEL_BG_ALPHA = 0.43                      # [CONFIG] (0.1.52) パネルの背景の濃さ 0 (透明)〜1 (透けない)。0.43 ≒ 0.1.51 までの 110 / 255。'panel.bg_alpha'
 PANEL_TEXT_SCALE = 1.0                     # [CONFIG] (0.1.61) パネルの文字 (項目と階層) の大きさの倍率 (0.5〜2.0)。扇形に入らないときは今までどおり縮める。'panel.text_scale'
 PANEL_TILT_DEG = 0.0                       # [CONFIG] (0.1.52) パネルの傾き [度]。プラスで上の端が奥へ倒れる (斜面を見上げる形)。'panel.tilt_deg'
@@ -8500,6 +8505,7 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
     ('cruise.travel_cut', 'CRUISE_TRAVEL_CUT', 'float', 0.0, 90.0, None),
     ('cruise.travel_cut_center', 'CRUISE_TRAVEL_CUT_CENTER', 'float', 0.0, 90.0, None),
     ('panel.bg_alpha', 'PANEL_BG_ALPHA', 'float', 0.0, 1.0, None),
+    ('panel.bg_hide_engine_off', 'PANEL_BG_HIDE_ENGINE_OFF', 'bool', None, None, None),  # 0.1.64: 停止中だけ背景を消す
     ('panel.bg_shape', 'PANEL_BG_SHAPE', 'choice', None, None, ('circle', 'square', 'none')),
     ('panel.tilt_deg', 'PANEL_TILT_DEG', 'float', -30.0, 80.0, None),
     ('panel.side_offset_m', 'PANEL_SIDE_OFFSET_M', 'float', 0.0, 0.5, None),
@@ -8965,6 +8971,7 @@ CONFIG_CHOICES = {
     'panel.select_shape': ['straight', 'arc'],
     'panel.select_mark': ['sector', 'arrow', 'both'],  # 0.1.61
     'panel.inner_ring': [False, True],
+    'panel.bg_hide_engine_off': [False, True],                   # 0.1.64
     'panel.stick_dot': [False, True],
     'config.exec': ['flick', 'hold'],                 # 0.1.55
 }
@@ -9915,7 +9922,7 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
                 text = text + '\n' + 'C'          # 0.1.61: センタークルーズになる (クルーズ中でも)
         text = text.upper().replace('\\N', '\n')     # 0.1.61: 改行。JSON の "\n" (本当の改行) か、文字の \n (バックスラッシュと n) で行を分ける
         lines = [t.strip() for t in text.split('\n')][:3] or ['']   #   3 行まで
-        glyph = panel_label_glyph(ps, row) if kind not in ('back', 'error_none') else None   # 0.1.46: パッドの印
+        glyph = panel_label_glyph(ps, row) if kind not in ('back', 'error_none', 'hidden') else None   # 0.1.46: パッドの印 (0.1.64: 隠す項目は印も出さない)
         if glyph:
             tok = '{btn:' + glyph + '}'
             if getattr(ps, 'glyph_side', 'left') == 'right':
@@ -11371,6 +11378,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 c = self.assist.cfg if getattr(self, 'assist', None) is not None else {}   # 0.1.52: コンフィグでも変わるので assist.cfg から
                 shape = panel_bg_shape(c)                                                   # 0.1.47
                 alpha = float(c.get('panel.bg_alpha', PANEL_BG_ALPHA))
+                if ps.engine_filter and PanelState.ENGINE_OFF and bool(c.get('panel.bg_hide_engine_off', PANEL_BG_HIDE_ENGINE_OFF)):
+                    alpha = 0.0                                                             # 0.1.64: 停止中だけ背景を消す (字幕にかぶさる)
                 tilt = float(c.get('panel.tilt_deg', PANEL_TILT_DEG))
                 sel_shape = c.get('panel.select_shape', PANEL_SELECT_SHAPE)                 # 0.1.54
                 sel_alpha = float(c.get('panel.select_alpha', PANEL_SELECT_ALPHA))          # 0.1.55

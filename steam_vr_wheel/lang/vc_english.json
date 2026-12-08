@@ -165,6 +165,8 @@
     "setting.panel.select_shape.help": "straight = straight inner and outer edges (default). arc = arcs (up to 0.1.52).",
     "setting.panel.select_mark.title": "Panel: selection mark",
     "setting.panel.select_mark.help": "sector = sector fill only (up to 0.1.60). arrow = only an arrow from the centre to the item. both = both (default).",
+    "setting.panel.bg_hide_engine_off.title": "Panel: hide background while engine off",
+    "setting.panel.bg_hide_engine_off.help": "true = hide the left and right panel backgrounds only while the engine is off (when they cover game subtitles).",
     "setting.panel.inner_ring.title": "Panel: centre circle",
     "setting.panel.inner_ring.help": "Draw the centre circle line (default true).",
     "setting.panel.stick_dot.title": "Panel: stick position dot",

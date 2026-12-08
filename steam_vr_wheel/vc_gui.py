@@ -154,7 +154,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.24'
+VC_GUI_VERSION = '0.1.25'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -560,6 +560,8 @@ SETTING_SPECS = [
           'straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。', choices=['straight', 'arc']),
     _spec('panel.select_mark', 'パネル: 選んだ項目の印', 'choice', 'both',
           'sector = 扇形の塗りだけ (0.1.60 まで)。arrow = 中心から項目へ向く矢印だけ。both = 両方 (既定)。', choices=['sector', 'arrow', 'both']),
+    _spec('panel.bg_hide_engine_off', 'パネル: エンジン停止中は背景を消す', 'bool', False,
+          'true = エンジンを止めている間だけ、左右のパネルの背景を消す (ゲームの字幕にかぶさるとき)。'),   # 0.1.64 (本人 12-08)
     _spec('panel.inner_ring', 'パネル: 中心の円', 'bool', True,
           '中心の円の線を描く (既定 true)。'),
     _spec('panel.stick_dot', 'パネル: スティックの位置の点', 'bool', True,

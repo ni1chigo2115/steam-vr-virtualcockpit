@@ -165,6 +165,8 @@
     "setting.panel.select_shape.help": "straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。",
     "setting.panel.select_mark.title": "パネル: 選んだ項目の印",
     "setting.panel.select_mark.help": "sector = 扇形の塗りだけ (0.1.60 まで)。arrow = 中心から項目へ向く矢印だけ。both = 両方 (既定)。",
+    "setting.panel.bg_hide_engine_off.title": "パネル: エンジン停止中は背景を消す",
+    "setting.panel.bg_hide_engine_off.help": "true = エンジンを止めている間だけ、左右のパネルの背景を消す (ゲームの字幕にかぶさるとき)。",
     "setting.panel.inner_ring.title": "パネル: 中心の円",
     "setting.panel.inner_ring.help": "中心の円の線を描く (既定 true)。",
     "setting.panel.stick_dot.title": "パネル: スティックの位置の点",
