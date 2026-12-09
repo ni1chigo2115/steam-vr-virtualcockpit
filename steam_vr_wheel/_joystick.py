@@ -142,12 +142,6 @@ HUD_PART_POS_DEG = {                       # [CONFIG] 'table' の部品の中心
     'cfg': (0.0, -8.6),                    #   コンフィグの段。0.1.60: クロスヘアの真下へ (ユーザー 2026-12-03 の案。HUD_PART_ANGLE_SCALE 0.7 を
                                            #   掛けて約 -6°)。配置表の位置は (15.25, 20.88)。動かすときはこの 1 行だけ書き換える
     'version': (15.68, 18.07),             #   版の表記 (表は 16.39)
-    'indicator_wide': (-13.8, -12.6),      #   0.1.64: HUD_BANK_WIDE (45°) のときの操作インジゲータ。45° の線と重なるので左下へ逃がす。
-                                           #   弧を小さくした (下の 'bank') ので、動かす量も半分ほどに (本人 12-09: 移動も緩和される)
-                                           #   12-09 実機: もう少し内側・上へ (-14.3,-13.2 → -13.8,-12.6)、目盛りは少し外側 (bank -11.5 → -12.0)
-                                           #   (ユーザー 2026-12-08: 45° モードのときは一時的に左下へ動かしてよい)
-    'bank': (0.0, -10.9),                  #   0.1.61: バンク角の目盛り (弧) のいちばん下の点。十字線を中心にした弧 (SACC のクロスヘアの下)。
-                                           #   0.1.64: -15 → -11.5 (×0.77)。本人 12-09 の実機の写真で SACC の弧は VC の約 0.77 倍 (±5・±15・±30° の横の位置の比)
     'dbg_top': (0.0, 27.0),                #   0.1.61: デバッグ用の段 (十字キーの数値) の積み始め (いちばん上の段の上端の真ん中)。十字線の上の空き
     'dbg_low': (-5.5, -17.5),              #   0.1.61: デバッグ用の段 (トリガーの区間・パネルの階層・フォントの確かめ) の積み始め。コンフィグの段の下
                                            #   (少し左へ: パネルの階層の段が長く、右の通知の段にかかるため)
@@ -156,7 +150,7 @@ HUD_BANK_SCALE = True                      # [CONFIG] (0.1.61) クロスヘア�
                                            #   ユーザー 2026-12-05: SACC の目盛り。機体の角度をつかみやすくする目安。指す印 (△) は動かせないので出さない
 HUD_BANK_MARKS = [                         # [CONFIG] (0.1.64) 目盛りの表 (角度 [度、左右対称], 長さ 'short'/'mid'/'long', 出す条件 None=常時 / 'wide'=hud.bank_wide のとき)。
     (0, 'long', None),                     #   正本は Muse #172/002 (2026-12-08): 実機の写真の SACC (紫) を測って ±5・±15・±30・±45° の 9 本。
-    (5, 'short', None),                    #   線は弧 (半径 = HUD_PART_POS_DEG['bank']) から外向き、弧に垂直。指す印 (▽) は出さない。
+    (5, 'short', None),                    #   線は弧 (半径 = HUD_BANK_RADIUS_DEG) から外向き、弧に垂直。指す印 (▽) は出さない。
     (15, 'mid', None),                     #   0.1.64 までの (10, 20, 30) / (10, 30) / ±10° の 3 本線は SACC と合わなかった (本人 12-08 の実機 3 回)
     (30, 'mid', None),
     (45, 'mid', 'wide'),                   #   45° は右の通知の段と左のインジゲータにかかる → hud.bank_wide のときだけ、操作インジゲータを左下へ
@@ -167,6 +161,12 @@ HUD_BANK_TICK_M = {'short': 0.0062, 'mid': 0.0085, 'long': 0.0108}   # [CONFIG] 
 HUD_BANK_LINE_PX = 4                       # [CONFIG] (0.1.61) 線の太さ [px] (2026-12-06: 景色に埋もれるので 3 → 4)
 HUD_BANK_OUTLINE_PX = 2                    # [CONFIG] (0.1.61) 線の裏の暗い縁の太さ [px] (片側)。0 = 縁なし。明るい景色でも線が見えるように
 HUD_BANK_OUTLINE_ALPHA = 0.7               # [CONFIG] (0.1.61) 暗い縁の濃さ (0〜1)
+HUD_BANK_RADIUS_DEG = 12.0                 # [CONFIG] (0.1.64) 弧の半径 = 十字線から弧のいちばん下までの角度 [度、×HUD_PART_ANGLE_SCALE の前]。'hud.bank_radius_deg' (HUD REBOOT)
+                                           #   0.1.61 は -15、0.1.64 で SACC に合わせて ×0.77 = 11.5、本人 12-09 の実機で少し外へ 12.0
+HUD_INDICATOR_WIDE_DEG = (-13.8, -12.6)    # [CONFIG] (0.1.64) hud.bank_wide (45°) のときの操作インジゲータの中心 (水平, 垂直) [度、×HUD_PART_ANGLE_SCALE の前]。
+                                           #   45° の線をよけて左下へ (ユーザー 12-08: 45° モードのときは動かしてよい)。12-09 実機で内側・上へ (-14.3,-13.2 → -13.8,-12.6)
+HUD_INDICATOR_WIDE_X_DEG = HUD_INDICATOR_WIDE_DEG[0]   # [CONFIG] 'hud.indicator_wide_x_deg' (HUD REBOOT)。設定は横と縦の 2 つの数
+HUD_INDICATOR_WIDE_Y_DEG = HUD_INDICATOR_WIDE_DEG[1]   # [CONFIG] 'hud.indicator_wide_y_deg' (HUD REBOOT)
 HUD_BANK_CENTER = True                     # [CONFIG] (0.1.61) 'hud.bank_center'。0.1.64: 真ん中 (0・±5°) も SACC の常時の目盛りになったので既定 True。False で真ん中の 3 本を消す
 HUD_DEBUG_ROW_PLACE = [                    # [CONFIG] (0.1.61) 'table' でデバッグ用の段を積む場所 (id の頭, HUD_PART_POS_DEG のキー)。上から順に最初に合ったもの。
     ('dbg_trg', 'dbg_low'),                #   通知の列の下に積むと、通知の段 (HUD_IND_SLOTS) を足したぶん板からはみ出した (ユーザー 2026-12-05)ので、
@@ -2189,9 +2189,10 @@ class HudLayout(object):
         g.center = (HUD_INDICATOR_OFFSET[0] / self.mpp, -HUD_INDICATOR_OFFSET[1] / self.mpp)
         if self.table and 'indicator' in HUD_PART_POS_DEG:
             key = 'indicator'
-            if HUD_BANK_SCALE and HUD_BANK_WIDE and 'indicator_wide' in HUD_PART_POS_DEG:
-                key = 'indicator_wide'                                    # 0.1.64: 45° の線をよける
-            g.center = self._deg2px(HUD_PART_POS_DEG[key])               # 0.1.60
+            pos = HUD_PART_POS_DEG[key]
+            if HUD_BANK_SCALE and HUD_BANK_WIDE:                         # 0.1.64: 45° の線をよける (設定 hud.indicator_wide_x/y_deg)
+                pos = (float(HUD_INDICATOR_WIDE_X_DEG), float(HUD_INDICATOR_WIDE_Y_DEG))
+            g.center = self._deg2px(pos)                                 # 0.1.60
         g.topleft = (int(round(g.center[0] - g.size[0] / 2.0)), int(round(g.center[1] - g.size[1] / 2.0)))
         self.ind = g
 
@@ -2218,16 +2219,16 @@ class HudLayout(object):
             cy = self.ind.center[1] - dy / self.mpp
             self.texts.append(_Bag(img=img, size=img.size,
                                    topleft=(int(round(cx - img.width / 2.0)), int(round(cy - img.height / 2.0)))))
-        if self.table and HUD_BANK_SCALE and 'bank' in HUD_PART_POS_DEG:
+        if self.table and HUD_BANK_SCALE:
             try:
                 self.texts.append(self._build_bank())       # 0.1.61: バンク角の目盛り (動かない絵)
             except Exception as e:
                 print("[HUD Warning] バンク角の目盛りを作れません: {}".format(e))
 
     def _build_bank(self):
-        """(0.1.61) バンク角の目盛り。十字線 (基準点 = px の原点) を中心に、半径 = HUD_PART_POS_DEG['bank'] の下向きの距離の弧に、
+        """(0.1.61) バンク角の目盛り。十字線 (基準点 = px の原点) を中心に、半径 = HUD_BANK_RADIUS_DEG (下向き) の弧に、
         HUD_BANK_MARKS の角度で外向きの線を引く (左右対称)。指す印は出さない。"""
-        R = abs(self._deg2px(HUD_PART_POS_DEG['bank'])[1])
+        R = abs(self._deg2px((0.0, -abs(float(HUD_BANK_RADIUS_DEG))))[1])   # 0.1.64: 設定 hud.bank_radius_deg
         lens = dict((k, float(v) / self.mpp_real) for k, v in HUD_BANK_TICK_M.items())
         lw = max(1, int(round(float(HUD_BANK_LINE_PX) * self.ss)))
         pad = int(max(lens.values()) + lw * 2 + 4)
@@ -8376,6 +8377,9 @@ STARTUP_SETTINGS = [
     ('hud.bank_scale', 'HUD_BANK_SCALE', 'bool', None, None),            # クロスヘアの下のバンク角の目盛り
     ('hud.bank_wide', 'HUD_BANK_WIDE', 'bool', None, None),              # 目盛りを 45° まで広げる (ほかの部品にかかってもよい)
     ('hud.bank_center', 'HUD_BANK_CENTER', 'bool', None, None),          # 真ん中 (真下) の 3 本線
+    ('hud.bank_radius_deg', 'HUD_BANK_RADIUS_DEG', 'float', 5.0, 25.0),  # 0.1.64: 弧の半径 [度] (本人 12-09: 自分で詰める)
+    ('hud.indicator_wide_x_deg', 'HUD_INDICATOR_WIDE_X_DEG', 'float', -30.0, 0.0),   # 0.1.64: 45° モードの操作インジゲータ 横 [度]
+    ('hud.indicator_wide_y_deg', 'HUD_INDICATOR_WIDE_Y_DEG', 'float', -30.0, 10.0),  # 0.1.64: 同 縦 [度]
     ('hud.debug_crosshair', 'HUD_DEBUG_CROSSHAIR', 'bool', None, None),  # 基準の目の真正面の十字線 (U キーでも切り替え)
     ('hud.crosshair_gap_px', 'HUD_CROSSHAIR_GAP_PX', 'float', 0.0, 50.0),  # 0.1.64: 十字線の真ん中の空き [px]
     ('hud.crosshair_dot', 'HUD_CROSSHAIR_DOT', 'bool', None, None),        # 0.1.64: 十字線の真ん中の点

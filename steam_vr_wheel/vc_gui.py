@@ -626,6 +626,9 @@ SETTING_SPECS = [
           'どちらから出したボタンでも光る。空 = パネルの項目の "hud": "mnvr" だけ。'),
     _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く。45° の線をよけるため、操作インジケーターは左下へ動く。'),
     _spec('hud.bank_center', 'HUD: バンク角の真ん中の 3 本線 (HUD REBOOT)', 'bool', True, '真下の 0° (長) と ±5° (短)。SACC と同じで既定は出す。false で消す。'),
+    _spec('hud.bank_radius_deg', 'HUD: バンク角の目盛りの半径 [度] (HUD REBOOT)', 'float', 12.0, '十字線から弧のいちばん下までの角度。大きいほど外 (下) へ。', lo=5.0, hi=25.0, step=0.1),   # 0.1.64 (本人 12-09)
+    _spec('hud.indicator_wide_x_deg', 'HUD: 45° のときの操作インジケーター 横 [度] (HUD REBOOT)', 'float', -13.8, 'バンク角を 45° まで出すときの位置。0 に近いほど内側。', lo=-30.0, hi=0.0, step=0.1),
+    _spec('hud.indicator_wide_y_deg', 'HUD: 45° のときの操作インジケーター 縦 [度] (HUD REBOOT)', 'float', -12.6, '大きい (0 に近い) ほど上。', lo=-30.0, hi=10.0, step=0.1),
     _spec('hud.debug_crosshair', 'HUD: 基準の十字線', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
     _spec('hud.crosshair_gap_px', 'HUD: 十字線の真ん中の空き [px]', 'float', 0.0, '中心から腕の始まりまで (0 = 空けない)。その場で効く。', lo=0.0, hi=50.0, step=1.0),   # 0.1.64 (本人 12-09)
     _spec('hud.crosshair_dot', 'HUD: 十字線の真ん中の点', 'bool', False, 'true = 十字線の真ん中に点を描く。その場で効く。'),
