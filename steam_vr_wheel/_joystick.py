@@ -161,10 +161,10 @@ HUD_BANK_TICK_M = {'short': 0.0062, 'mid': 0.0085, 'long': 0.0108}   # [CONFIG] 
 HUD_BANK_LINE_PX = 4                       # [CONFIG] (0.1.61) 線の太さ [px] (2026-12-06: 景色に埋もれるので 3 → 4)
 HUD_BANK_OUTLINE_PX = 2                    # [CONFIG] (0.1.61) 線の裏の暗い縁の太さ [px] (片側)。0 = 縁なし。明るい景色でも線が見えるように
 HUD_BANK_OUTLINE_ALPHA = 0.7               # [CONFIG] (0.1.61) 暗い縁の濃さ (0〜1)
-HUD_BANK_RADIUS_DEG = 12.0                 # [CONFIG] (0.1.64) 弧の半径 = 十字線から弧のいちばん下までの角度 [度、×HUD_PART_ANGLE_SCALE の前]。'hud.bank_radius_deg' (HUD REBOOT)
-                                           #   0.1.61 は -15、0.1.64 で SACC に合わせて ×0.77 = 11.5、本人 12-09 の実機で少し外へ 12.0
-HUD_INDICATOR_WIDE_DEG = (-13.8, -12.6)    # [CONFIG] (0.1.64) hud.bank_wide (45°) のときの操作インジゲータの中心 (水平, 垂直) [度、×HUD_PART_ANGLE_SCALE の前]。
-                                           #   45° の線をよけて左下へ (ユーザー 12-08: 45° モードのときは動かしてよい)。12-09 実機で内側・上へ (-14.3,-13.2 → -13.8,-12.6)
+HUD_BANK_RADIUS_DEG = 11.8                 # [CONFIG] (0.1.64) 弧の半径 = 十字線から弧のいちばん下までの角度 [度、×HUD_PART_ANGLE_SCALE の前]。'hud.bank_radius_deg' (HUD REBOOT)
+                                           #   0.1.61 は -15、0.1.64 で SACC に合わせて ×0.77 = 11.5、本人 12-09 の実機で少し外へ 12.0、自分で詰めた値 11.8 を既定に
+HUD_INDICATOR_WIDE_DEG = (-12.7, -10.0)    # [CONFIG] (0.1.64) hud.bank_wide (45°) のときの操作インジゲータの中心 (水平, 垂直) [度、×HUD_PART_ANGLE_SCALE の前]。
+                                           #   45° の線をよけて左下へ (ユーザー 12-08: 45° モードのときは動かしてよい)。12-09 実機で内側・上へ (-14.3,-13.2 → -13.8,-12.6)、本人が詰めた値 (-12.7,-10.0) を既定に
 HUD_INDICATOR_WIDE_X_DEG = HUD_INDICATOR_WIDE_DEG[0]   # [CONFIG] 'hud.indicator_wide_x_deg' (HUD REBOOT)。設定は横と縦の 2 つの数
 HUD_INDICATOR_WIDE_Y_DEG = HUD_INDICATOR_WIDE_DEG[1]   # [CONFIG] 'hud.indicator_wide_y_deg' (HUD REBOOT)
 HUD_BANK_CENTER = True                     # [CONFIG] (0.1.61) 'hud.bank_center'。0.1.64: 真ん中 (0・±5°) も SACC の常時の目盛りになったので既定 True。False で真ん中の 3 本を消す
@@ -729,10 +729,10 @@ HUD_DEBUG_CROSSHAIR_AT = 'window'          # [CONFIG] 十字線の場所: 'windo
 HUD_DEBUG_CROSSHAIR_COLOR = None           # [CONFIG] 十字線の色。None = HUD の文字と同じ色 (HUD_TEXT_COLOR)
 HUD_DEBUG_CROSSHAIR_PX = 60                # [CONFIG] 十字線の腕の長さ [px] (HUD_RENDER_SCALE=1.0 のとき)
 HUD_DEBUG_CROSSHAIR_WIDTH_PX = 3           # [CONFIG] 十字線の太さ [px] (同)
-HUD_CROSSHAIR_GAP_PX = 0                   # [CONFIG] (0.1.64) 十字線の真ん中の空き [px] (中心から腕の始まりまで、HUD_RENDER_SCALE=1.0 のとき)。0 = 空けない。
+HUD_CROSSHAIR_GAP_PX = 30                  # [CONFIG] (0.1.64) 十字線の真ん中の空き [px] (中心から腕の始まりまで、HUD_RENDER_SCALE=1.0 のとき)。0 = 空けない。
                                            #   本人 2026-12-09: SACC の見た目に合わせて真ん中を空けられるように。'hud.crosshair_gap_px' (その場で効く)
-HUD_CROSSHAIR_DOT = False                  # [CONFIG] (0.1.64) 十字線の真ん中に点を描く。'hud.crosshair_dot' (その場で効く)
-HUD_CROSSHAIR_DOT_PX = 4                   # [CONFIG] (0.1.64) 真ん中の点の大きさ (一辺) [px]。'hud.crosshair_dot_px'
+HUD_CROSSHAIR_DOT = True                   # [CONFIG] (0.1.64) 十字線の真ん中に点を描く。'hud.crosshair_dot' (その場で効く)
+HUD_CROSSHAIR_DOT_PX = 4.833               # [CONFIG] (0.1.64) 真ん中の点の大きさ (一辺) [px]。'hud.crosshair_dot_px'
 # --- HUD 揺れ調査用 (JIT1、デバッグ版だけ) ---
 HUD_TEXTURE_FREEZE_HZ = 0.0                # [CONFIG] 0 = 通常。>0 = 'fakefar' の絵の描き直しをこの回数 [回/秒] までに絞る (ずらしはそのまま)。X キーで切り替え
 HUD_TEXTURE_FREEZE_STEPS = [0.0, 240.0, 120.0, 80.0, 60.0, 40.0, 20.0, 10.0, 5.0, 1.0]   # [CONFIG] X キーで順に切り替える値
