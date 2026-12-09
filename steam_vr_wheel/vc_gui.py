@@ -154,7 +154,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.26'
+VC_GUI_VERSION = '0.1.27'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -173,6 +173,8 @@ LOG_FIRST_READ_MAX_BYTES = 512 * 1024   # [CONFIG] 最初に開いたとき、�
 LOG_READ_CHUNK_BYTES = 1024 * 1024      # [CONFIG] 1 回の読み込みの上限
 STATUS_STALE_SEC = 5.0                  # [CONFIG] status の time がこれより古ければ「止まっている」
 TICK_MS = 1000                          # [CONFIG] 生存の印を書く・状態を読む間隔 (ミリ秒)
+ICONIC_READ_EVERY = 5                   # [CONFIG] (0.1.27) 最小化している間は、状態を読むのを TICK_MS の何回に 1 回にするか (生存の印は毎回書く)
+MOVE_QUIET_SEC = 0.4                    # [CONFIG] (0.1.27) 最後に窓が動いてからこの秒数の間は「動かしている」と見る (EVT_MOVE_START が来ない環境の予備)
 WINDOW_SIZE = (1200, 780)               # [CONFIG] 窓の大きさ
 PREVIEW_SIZE = 240                      # [CONFIG] パネルの見本の大きさ (画素。左右 2 つ並べる)
 LABEL_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # [CONFIG] HUD の文字で出せるラベルの文字 (外れたら情報を出す)
@@ -2165,6 +2167,7 @@ class LogTab(wx.Panel):
         self.paused = False
         self.exists = None
         self.flt = ''
+        self.stale = False              # 0.1.27: 見えていない間に行が増えた (見えたときに 1 回だけ描き直す)
 
         self.txt = wx.TextCtrl(self, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP | wx.TE_RICH2)
         self.txt.SetFont(wx.Font(10, wx.FONTFAMILY_TELETYPE, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
@@ -2212,7 +2215,9 @@ class LogTab(wx.Panel):
         try:
             line = '[VC-GUI] ' + text
             self.lines.append(line)
-            if not self.paused and (not self.flt or self.flt.lower() in line.lower()):
+            if not self.frame.page_visible(self):
+                self.stale = True               # 0.1.27: 見えていない間は覚えておくだけ
+            elif not self.paused and (not self.flt or self.flt.lower() in line.lower()):
                 self._append_lines([line])
         except Exception:
             pass
@@ -2220,25 +2225,45 @@ class LogTab(wx.Panel):
     def _set_log_colour(self, rgb):
         self.txt.SetDefaultStyle(wx.TextAttr(wx.Colour(*rgb), wx.Colour(*LOG_BG)))
 
+    @staticmethod
+    def _line_colour(line):
+        low = line.lower()
+        if 'error' in low or 'exception' in low or 'traceback' in low or 'エラー' in line:
+            return LOG_ERR
+        if 'warn' in low or '警告' in line:
+            return LOG_WARN
+        return LOG_FG
+
     def _append_lines(self, lines):
-        """行を足す。警告・エラーの行は色を変える。"""
+        """行を足す。警告・エラーの行は色を変える。
+        0.1.27 (Muse #171): 同じ色が続く行はまとめて 1 回の AppendText にし、2 行以上なら Freeze/Thaw で挟む
+        (1 行ずつ書くと、行の数だけ描き直しと色の切り替えが起きて重い)。"""
+        if not lines:
+            return
+        runs = []                               # [(色, [行...]), ...]
         for line in lines:
-            low = line.lower()
-            if 'error' in low or 'exception' in low or 'traceback' in low or 'エラー' in line:
-                rgb = LOG_ERR
-            elif 'warn' in low or '警告' in line:
-                rgb = LOG_WARN
+            rgb = self._line_colour(line)
+            if runs and runs[-1][0] == rgb:
+                runs[-1][1].append(line)
             else:
-                rgb = LOG_FG
+                runs.append((rgb, [line]))
+        many = len(lines) > 1
+        if many:
+            self.txt.Freeze()
+        try:
+            for rgb, chunk in runs:
+                try:
+                    self._set_log_colour(rgb)
+                except Exception:
+                    pass
+                self.txt.AppendText('\n'.join(chunk) + '\n')
             try:
-                self._set_log_colour(rgb)
+                self._set_log_colour(LOG_FG)
             except Exception:
                 pass
-            self.txt.AppendText(line + '\n')
-        try:
-            self._set_log_colour(LOG_FG)
-        except Exception:
-            pass
+        finally:
+            if many:
+                self.txt.Thaw()
         self.txt.ShowPosition(self.txt.GetLastPosition())
 
     def _visible_lines(self, lines):
@@ -2248,6 +2273,7 @@ class LogTab(wx.Panel):
         return [l for l in lines if f in l.lower()]
 
     def refresh_view(self):
+        self.stale = False
         shown = self._visible_lines(self.lines)
         self.txt.Freeze()
         try:
@@ -2256,8 +2282,13 @@ class LogTab(wx.Panel):
         finally:
             self.txt.Thaw()
 
+    def on_visible(self):
+        """(0.1.27) タブが前に出た・窓が最小化から戻ったとき: 見えていない間に増えた行を 1 回で出す。"""
+        if self.stale and not self.paused:
+            self.refresh_view()
+
     def on_timer(self, event):
-        if getattr(self.frame, 'moving', False):
+        if self.frame.is_moving():
             return                              # 0.1.23: 窓を動かしている間は読まない (動かし終えたら続きから読む)
         try:
             exists, reset, new_lines = self.tail.poll()
@@ -2268,9 +2299,12 @@ class LogTab(wx.Panel):
             self.exists = exists
             self.hint.Show(not exists)
             self.Layout()
+        visible = self.frame.page_visible(self)    # 0.1.27: 読むのは今まで通り (ファイルの位置を進める)。出すのは見えているときだけ
         if reset:
             self.lines = []
-            if not self.paused:
+            if not visible:
+                self.stale = True
+            elif not self.paused:
                 self.refresh_view()
             self.frame.set_status(T('gui.log.emptied'))
         if not new_lines:
@@ -2279,6 +2313,9 @@ class LogTab(wx.Panel):
         over = len(self.lines) > LOG_MAX_LINES + 200
         if over:
             self.lines = self.lines[-LOG_MAX_LINES:]
+        if not visible:
+            self.stale = True
+            return
         if self.paused:
             return
         if over:
@@ -3117,17 +3154,21 @@ class CockpitTab(wx.Panel):
         self.update_status(None)
 
     def update_status(self, st):
-        """status (動いていれば dict、止まっていれば None) を画面に反映する。1 秒ごとに呼ばれる。"""
+        """status (動いていれば dict、止まっていれば None) を画面に反映する。1 秒ごとに呼ばれる。
+        0.1.27: 前と同じなら部品に触らない (毎秒の Enable と SetLabel をやめる)。"""
         running = st is not None
-        for c in self.ctrls:
-            try:
-                c.Enable(running)
-            except Exception:
-                pass
+        if running != getattr(self, '_shown_running', None):
+            self._shown_running = running
+            for c in self.ctrls:
+                try:
+                    c.Enable(running)
+                except Exception:
+                    pass
+        text = cockpit_summary(st) if running else T('gui.cockpit.stopped')
+        if self.info.GetLabel() != text:
+            self.info.SetLabel(text)
         if not running:
-            self.info.SetLabel(T('gui.cockpit.stopped'))
             return
-        self.info.SetLabel(cockpit_summary(st))
         profiles = st.get('profiles')
         profiles = [str(p) for p in profiles] if isinstance(profiles, list) else []
         cur = st.get('profile_file')
@@ -4648,6 +4689,9 @@ class MainFrame(wx.Frame):
         self.cockpit_status = None      # 最後に読んだ状態 (止まっていれば None)
         self.model = ProfileModel()
         self.profile_paths = []
+        self._last_move = 0.0
+        self._tick_n = 0
+        self._settings_stale = False    # 0.1.27 (G6): 設定のタブが見えていない間にコクピットの値が変わった
         load_pad_font()                 # 印の字体を先に登録する (読めなくても落とさない)
         self.CreateStatusBar()
         self.SetMinSize((900, 600))
@@ -4721,6 +4765,10 @@ class MainFrame(wx.Frame):
             self.Bind(wx.EVT_MOVE_END, lambda e: (setattr(self, 'moving', False), e.Skip()))
         except Exception:
             pass
+        # 0.1.27 (本人 12-08: 動かしている間も描画が止まっていない): EVT_MOVE_START/END が来ない環境の予備として、
+        # 最後の EVT_MOVE からの時間でも「動かしている」と見る。最小化から戻ったら、見えていない間の分を 1 回で出す。
+        self.Bind(wx.EVT_MOVE, self.on_move)
+        self.Bind(wx.EVT_ICONIZE, self.on_iconize)
 
     # ---- 共通 ----
     def set_status(self, text):
@@ -4737,13 +4785,53 @@ class MainFrame(wx.Frame):
         self.dirty_st.SetLabel(T('gui.main.unsaved') if self.model.dirty else '')
         self.bar.Layout()
 
+    def on_move(self, event):
+        self._last_move = time.time()
+        event.Skip()
+
+    def is_moving(self):
+        """(0.1.27) 窓を動かしている最中か (EVT_MOVE_START/END、なければ最後の EVT_MOVE から MOVE_QUIET_SEC 以内)。"""
+        if getattr(self, 'moving', False):
+            return True
+        return (time.time() - getattr(self, '_last_move', 0.0)) < MOVE_QUIET_SEC
+
+    def page_visible(self, page):
+        """(0.1.27) そのタブが今見えているか (最小化していない、かつ前に出ているタブ)。
+        見えていない間は、読むだけ読んで画面に出すのは見えたときに 1 回 (本人 12-08 の依頼、作業所の GUI_見ていないときの描画.md)。"""
+        try:
+            if self.IsIconized():
+                return False
+            return self.nb.GetCurrentPage() is page
+        except Exception:
+            return True
+
+    def on_iconize(self, event):
+        try:
+            if not event.IsIconized():
+                self.on_tick(None)              # 戻ったら、間引いていた状態の読みをすぐに 1 回
+                self._show_page(self.nb.GetCurrentPage())
+        except Exception as e:
+            self.set_status(T('gui.main.status_failed').format(e))
+        event.Skip()
+
+    def _show_page(self, page):
+        """(0.1.27) タブが見えるようになったとき: 見えていない間に溜めた分を出す。"""
+        if page is self.log_tab:
+            self.log_tab.on_visible()
+        elif page is self.settings_tab and self._settings_stale:
+            self._settings_stale = False
+            self.settings_tab.on_model_loaded()
+
     def on_tick(self, event):
         """1 秒ごと: 生存の印を書く → 状態を読んで帯とコクピットのタブに出す。"""
         if not write_alive(self.alive_path):
             self.set_status(T('gui.main.alive_failed').format(self.alive_path))
         try:
-            if getattr(self, 'moving', False):
+            if self.is_moving():
                 return                          # 0.1.23: 窓を動かしている間は生存の印だけ
+            self._tick_n += 1
+            if event is not None and self.IsIconized() and self._tick_n % max(1, int(ICONIC_READ_EVERY)) != 0:
+                return                          # 0.1.27 (G3): 最小化中は読む回数を落とす (生存の印は上で毎回書いた)
             st = read_cockpit_status(self.status_path)
             self.cockpit_status = st
             text = cockpit_summary(st)
@@ -4807,7 +4895,10 @@ class MainFrame(wx.Frame):
             return
         if not changed:
             return
-        self.settings_tab.on_model_loaded()
+        if self.page_visible(self.settings_tab):
+            self.settings_tab.on_model_loaded()
+        else:
+            self._settings_stale = True         # 0.1.27 (G6, Muse #171): 表の作り直しは、設定のタブが見えたときに 1 回
         self.mark_dirty()
         msg = T('gui.main.cockpit_settings_shown').format(', '.join(sorted(changed)))
         self.set_status(msg)
@@ -4834,6 +4925,10 @@ class MainFrame(wx.Frame):
 
     def on_page(self, event):
         page = self.nb.GetCurrentPage()      # 0.1.5: プロファイルの欄はどのタブでも出したまま
+        try:
+            self._show_page(page)               # 0.1.27: 見えていない間に溜めた分 (ログ・設定の表)
+        except Exception as e:
+            self.set_status(T('gui.main.status_failed').format(e))
         if page is self.button_tab:
             try:
                 self.button_tab.refresh()       # プロファイルのタブで settings を変えたあとに合わせる
@@ -4888,6 +4983,7 @@ class MainFrame(wx.Frame):
 
     def after_model_load(self):
         self.update_dirty_label()
+        self._settings_stale = False
         self.settings_tab.on_model_loaded()
         self.button_tab.on_model_loaded()
         self.panel_tab.on_model_loaded()
