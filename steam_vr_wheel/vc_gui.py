@@ -154,7 +154,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.25'
+VC_GUI_VERSION = '0.1.26'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -627,6 +627,9 @@ SETTING_SPECS = [
     _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く。45° の線をよけるため、操作インジケーターは左下へ動く。'),
     _spec('hud.bank_center', 'HUD: バンク角の真ん中の 3 本線 (HUD REBOOT)', 'bool', True, '真下の 0° (長) と ±5° (短)。SACC と同じで既定は出す。false で消す。'),
     _spec('hud.debug_crosshair', 'HUD: 基準の十字線', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
+    _spec('hud.crosshair_gap_px', 'HUD: 十字線の真ん中の空き [px]', 'float', 0.0, '中心から腕の始まりまで (0 = 空けない)。その場で効く。', lo=0.0, hi=50.0, step=1.0),   # 0.1.64 (本人 12-09)
+    _spec('hud.crosshair_dot', 'HUD: 十字線の真ん中の点', 'bool', False, 'true = 十字線の真ん中に点を描く。その場で効く。'),
+    _spec('hud.crosshair_dot_px', 'HUD: 十字線の点の大きさ [px]', 'float', 4.0, '真ん中の点の一辺。', lo=1.0, hi=20.0, step=1.0),
     _spec('exp.cruise', 'クルーズを使う (CRUISE_MODE_ENABLED)', 'bool', True, 'false = パネルの CRUISE の項目を実行しても何もしない。'),
     _spec('exp.panel_press_sec', 'パネル: ボタンを押している時間 (PANEL_PRESS_SEC)', 'float', 0.10, 'パネルの項目でボタンを出すときの押す時間 [秒]。', lo=0.02, hi=1.0, step=0.01),
     _spec('exp.config_gesture_sec', 'コンフィグに入る長さ (CONFIG_GESTURE_SEC)', 'float', 1.5, '両スティックを上に保つ時間 [秒]。', lo=0.5, hi=5.0, step=0.1),

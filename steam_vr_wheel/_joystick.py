@@ -728,6 +728,10 @@ HUD_DEBUG_CROSSHAIR_AT = 'window'          # [CONFIG] 十字線の場所: 'windo
 HUD_DEBUG_CROSSHAIR_COLOR = None           # [CONFIG] 十字線の色。None = HUD の文字と同じ色 (HUD_TEXT_COLOR)
 HUD_DEBUG_CROSSHAIR_PX = 60                # [CONFIG] 十字線の腕の長さ [px] (HUD_RENDER_SCALE=1.0 のとき)
 HUD_DEBUG_CROSSHAIR_WIDTH_PX = 3           # [CONFIG] 十字線の太さ [px] (同)
+HUD_CROSSHAIR_GAP_PX = 0                   # [CONFIG] (0.1.64) 十字線の真ん中の空き [px] (中心から腕の始まりまで、HUD_RENDER_SCALE=1.0 のとき)。0 = 空けない。
+                                           #   本人 2026-12-09: SACC の見た目に合わせて真ん中を空けられるように。'hud.crosshair_gap_px' (その場で効く)
+HUD_CROSSHAIR_DOT = False                  # [CONFIG] (0.1.64) 十字線の真ん中に点を描く。'hud.crosshair_dot' (その場で効く)
+HUD_CROSSHAIR_DOT_PX = 4                   # [CONFIG] (0.1.64) 真ん中の点の大きさ (一辺) [px]。'hud.crosshair_dot_px'
 # --- HUD 揺れ調査用 (JIT1、デバッグ版だけ) ---
 HUD_TEXTURE_FREEZE_HZ = 0.0                # [CONFIG] 0 = 通常。>0 = 'fakefar' の絵の描き直しをこの回数 [回/秒] までに絞る (ずらしはそのまま)。X キーで切り替え
 HUD_TEXTURE_FREEZE_STEPS = [0.0, 240.0, 120.0, 80.0, 60.0, 40.0, 20.0, 10.0, 5.0, 1.0]   # [CONFIG] X キーで順に切り替える値
@@ -4598,8 +4602,18 @@ class HudPlateOverlay(object):
             a = float(HUD_DEBUG_CROSSHAIR_PX) * self.ss * sx
             w = max(1.0, float(HUD_DEBUG_CROSSHAIR_WIDTH_PX) * self.ss * sx) / 2.0
             col = HUD_DEBUG_CROSSHAIR_COLOR if HUD_DEBUG_CROSSHAIR_COLOR is not None else HUD_TEXT_COLOR
-            self._gfx.fill_rect(col, cx - a, cy - w, cx + a, cy + w)
-            self._gfx.fill_rect(col, cx - w, cy - a, cx + w, cy + a)
+            g = max(0.0, float(HUD_CROSSHAIR_GAP_PX)) * self.ss * sx      # 0.1.64: 真ん中の空き (本人 12-09)
+            if g <= 0.0:
+                self._gfx.fill_rect(col, cx - a, cy - w, cx + a, cy + w)
+                self._gfx.fill_rect(col, cx - w, cy - a, cx + w, cy + a)
+            elif g < a:
+                self._gfx.fill_rect(col, cx - a, cy - w, cx - g, cy + w)   # 左
+                self._gfx.fill_rect(col, cx + g, cy - w, cx + a, cy + w)   # 右
+                self._gfx.fill_rect(col, cx - w, cy - a, cx + w, cy - g)   # 上
+                self._gfx.fill_rect(col, cx - w, cy + g, cx + w, cy + a)   # 下
+            if HUD_CROSSHAIR_DOT:                                           # 0.1.64: 真ん中の点
+                d = max(1.0, float(HUD_CROSSHAIR_DOT_PX) * self.ss * sx) / 2.0
+                self._gfx.fill_rect(col, cx - d, cy - d, cx + d, cy + d)
         except Exception:
             pass
 
@@ -8362,6 +8376,9 @@ STARTUP_SETTINGS = [
     ('hud.bank_wide', 'HUD_BANK_WIDE', 'bool', None, None),              # 目盛りを 45° まで広げる (ほかの部品にかかってもよい)
     ('hud.bank_center', 'HUD_BANK_CENTER', 'bool', None, None),          # 真ん中 (真下) の 3 本線
     ('hud.debug_crosshair', 'HUD_DEBUG_CROSSHAIR', 'bool', None, None),  # 基準の目の真正面の十字線 (U キーでも切り替え)
+    ('hud.crosshair_gap_px', 'HUD_CROSSHAIR_GAP_PX', 'float', 0.0, 50.0),  # 0.1.64: 十字線の真ん中の空き [px]
+    ('hud.crosshair_dot', 'HUD_CROSSHAIR_DOT', 'bool', None, None),        # 0.1.64: 十字線の真ん中の点
+    ('hud.crosshair_dot_px', 'HUD_CROSSHAIR_DOT_PX', 'float', 1.0, 20.0),  # 0.1.64: 点の大きさ [px]
     ('exp.cruise', 'CRUISE_MODE_ENABLED', 'bool', None, None),
     ('exp.panel_press_sec', 'PANEL_PRESS_SEC', 'float', 0.02, 1.0),
     ('exp.config_gesture_sec', 'CONFIG_GESTURE_SEC', 'float', 0.5, 5.0),
@@ -8380,7 +8397,8 @@ STARTUP_SETTINGS = [
 HUD_TEXT_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # (0.1.61) HUD の文字 (Hornet) で安全に描ける字
 # (0.1.61 2026-12-06) その場で効く起動時の設定 (毎フレーム読む値)。ほかは HUD を作るときに使うので、HUD REBOOT
 # (コンフィグの POSITION ▸ HUD ▸ HUD REBOOT、VC コンソールのボタン、コマンド hud_reboot) で効く。プログラムの再起動は要らない。
-STARTUP_LIVE_KEYS = ('hud.mnvr_hold_sec', 'hud.brake_hold_sec', 'hud.ind_sec', 'hud.debug_crosshair', 'hud.fakefar_dist_m',
+STARTUP_LIVE_KEYS = ('hud.mnvr_hold_sec', 'hud.brake_hold_sec', 'hud.ind_sec', 'hud.debug_crosshair', 'hud.fakefar_dist_m',
+                     'hud.crosshair_gap_px', 'hud.crosshair_dot', 'hud.crosshair_dot_px',
                      'hud.far_window_clip', 'exp.cruise', 'exp.panel_press_sec', 'exp.config_gesture_sec',
                      'exp.joy_legacy_scaling', 'exp.joy_align_to_grab_heading', 'exp.throttle_limiter',
                      'exp.throttle_limit_ratio', 'exp.panel_hide_right_in_pov')
