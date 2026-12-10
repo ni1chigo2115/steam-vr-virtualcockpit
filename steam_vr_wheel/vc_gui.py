@@ -30,6 +30,11 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
 
+■ 0.1.28 の足したもの (本人 12-10、連絡箱 #163)
+  - 文字と見本の色を組 (GUI_COLOR_PRESETS) にして、GUI_COLOR_PRESET で切り替える。'classic' = 今までの色 (既定)、
+    'contrast' = コントラスト 4.5:1 以上に暗くした色。GUI の画面から選ぶ形は Ver1 の後 (本人 12-10)。
+  - コクピット 0.1.65 の engine.boot_once の行 (エンジン: 起動の流れは 1 回目だけ)。
+
 ■ 0.1.27 の足したもの (本人 12-08〜12-10: 見ていないときの描画と、窓を動かす重さ。Muse #171 / #173)
   - 見えていないものは描かない: ログのタブ (裏・最小化の間は溜めて、見えたら 1 回)、コクピットのタブ (変わったときだけ部品を触る)、
     最小化中の状態の読み (ICONIC_READ_EVERY 回に 1 回。生存の印は毎回)、設定の表の作り直し (タブが見えたときに 1 回)。
@@ -176,7 +181,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.27'
+VC_GUI_VERSION = '0.1.28'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -347,15 +352,44 @@ PROFILE_KEY_ORDER = ['id', 'name', 'note']
 DEBUG_COMMANDS = [('hud_recenter', T('gui.debug.hud_recenter')), ('version', T('gui.debug.version')),
                   ('drive_status', 'drive_status'), ('bus_status', 'bus_status')]   # 本体の debug 命令の名前
 
-GRAY = (110, 110, 110)
-RED = (190, 30, 30)
-ORANGE = (170, 100, 0)
+# (0.1.28 2026-12-10 本人) 窓の文字と見本の色の組。'classic' = 0.1.27 までの色。'contrast' = 背景に対して
+#   コントラスト 4.5:1 以上 (WCAG の本文の基準。作業所の ui-ux-pro-max の指針、連絡箱 #163) に暗くした色。
+#   比は Windows の既定の窓の地 (240, 240, 240)、表と木の地 (白)、見本の白い文字 (235) に対して計算した。
+#   classic で 4.5 に届かないもの: 橙 4.07・緑 4.27・灰 4.47 (地 240)、表の灰色の行 3.4 (白)、
+#   見本の白い文字 3.3〜3.9 (フォルダ・戻る・残り・見つからない)。色は再起動で効く。
+GUI_COLOR_PRESET = 'classic'            # [CONFIG] 'classic' (今までの色) / 'contrast' (読みやすさ優先で暗くした色)
+GUI_COLOR_PRESETS = {                   # [CONFIG] 組を足すときは classic と同じキーをすべて書く (足りないキーは classic の色)
+    'classic': {
+        'gray': (110, 110, 110), 'red': (190, 30, 30), 'orange': (170, 100, 0), 'green': (30, 130, 60),
+        'grid_gray': (140, 140, 140), 'desc': (90, 90, 90), 'missing_tree': (200, 40, 190),
+        'pv_item': (70, 110, 170), 'pv_folder': (60, 140, 140), 'pv_none': (95, 95, 95), 'pv_rest': (120, 120, 120),
+        'pv_missing': (200, 40, 190), 'pv_back': (70, 140, 80),
+    },
+    'contrast': {
+        'gray': (100, 100, 100), 'red': (190, 30, 30), 'orange': (150, 85, 0), 'green': (25, 115, 50),
+        'grid_gray': (115, 115, 115), 'desc': (90, 90, 90), 'missing_tree': (175, 30, 165),
+        'pv_item': (60, 95, 155), 'pv_folder': (35, 110, 110), 'pv_none': (95, 95, 95), 'pv_rest': (100, 100, 100),
+        'pv_missing': (170, 30, 160), 'pv_back': (45, 115, 55),
+    },
+}
+
+
+def gui_color(key):
+    """(0.1.28) GUI_COLOR_PRESET の組から key の色 (R, G, B)。組やキーが無ければ classic の色。"""
+    base = GUI_COLOR_PRESETS.get('classic', {})
+    pal = GUI_COLOR_PRESETS.get(GUI_COLOR_PRESET, base)
+    return tuple(pal.get(key, base.get(key, (110, 110, 110))))
+
+
+GRAY = gui_color('gray')
+RED = gui_color('red')
+ORANGE = gui_color('orange')
 LOG_BG = (0, 0, 0)                      # [CONFIG] ログの背景 (黒)
 LOG_FG = (224, 224, 224)                # [CONFIG] ログの文字
 LOG_WARN = (255, 220, 60)               # [CONFIG] 警告の行 (黄)
 LOG_ERR = (255, 120, 120)               # [CONFIG] エラーの行 (薄い赤)
 BLUE = (30, 80, 170)
-GREEN = (30, 130, 60)
+GREEN = gui_color('green')
 
 
 # ==============================================================================
@@ -2952,7 +2986,7 @@ class SettingsGridTab(SettingsTab):
     設定の扱いは前と同じ: 灰色の行 = プロファイルに書かない (既定値を見せるだけ)、値を変えると書いてその場でコクピットへ送る。
     「書かない」に戻すのは上の「既定に戻す」(選んだ行)。見出し・HUD の上下・通知の段・一覧に無い設定は下の欄 (前と同じ作り)。"""
 
-    GRAY = (140, 140, 140)
+    GRAY = gui_color('grid_gray')           # 0.1.28: 色の組から (灰色の行 = プロファイルに書かない)
     GRID_FORM = True
 
     def __init__(self, parent, frame):
@@ -2994,7 +3028,7 @@ class SettingsGridTab(SettingsTab):
         self.desc = wx.TextCtrl(top, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL | wx.BORDER_NONE, size=(-1, 80))
         try:
             self.desc.SetBackgroundColour(top.GetBackgroundColour())
-            self.desc.SetForegroundColour(wx.Colour(90, 90, 90))
+            self.desc.SetForegroundColour(wx.Colour(*gui_color('desc')))
         except Exception:
             pass
         tv = wx.BoxSizer(wx.VERTICAL)
@@ -3555,10 +3589,7 @@ class HudStylePreview(wx.Panel):
 # パネルの見本 (丸いメニュー)
 # ------------------------------------------------------------------------------
 class PreviewPanel(wx.Panel):
-    COLORS = {
-        'item': (70, 110, 170), 'folder': (60, 140, 140), 'none': (95, 95, 95), 'rest': (120, 120, 120),
-        'missing': (200, 40, 190), 'back': (70, 140, 80),
-    }
+    COLORS = dict((k, gui_color('pv_' + k)) for k in ('item', 'folder', 'none', 'rest', 'missing', 'back'))   # 0.1.28: 色の組から
 
     def __init__(self, parent):
         self.entries = []
@@ -4637,7 +4668,7 @@ class PanelTab(wx.Panel):
                 n = self.tree.AppendItem(parent, self._item_text(slot, table[slot]))
             else:
                 n = self.tree.AppendItem(parent, T('gui.panels.slot_empty').format(slot))
-                self.tree.SetItemTextColour(n, wx.Colour(200, 40, 190))
+                self.tree.SetItemTextColour(n, wx.Colour(*gui_color('missing_tree')))
             self.tree.SetItemData(n, key)
             self.node_of[key] = n
         for slot in sorted(table.keys(), key=_slot_sort_key):
