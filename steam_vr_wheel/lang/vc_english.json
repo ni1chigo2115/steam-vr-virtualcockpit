@@ -386,6 +386,7 @@
     "gui.grid_font": "Table text size",
     "gui.grid_font.saved": "Saved the table text size ({path}). It applies to the profile table now",
     "gui.grid_font.failed": "Could not save the table text size",
+    "gui.profile.grid.sash.tip": "Drag this divider (red line) up or down. Its height is remembered when you close the window",
     "gui.row.write": "Write to profile",
     "gui.row.use_number": "Use a number (unchecked = null)",
     "gui.row.bad_intlist": "{}   Invalid input (enter {})",
