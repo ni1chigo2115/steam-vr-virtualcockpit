@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.64'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.65'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -295,6 +295,11 @@ HUD_BOOT_PANEL_AT = 0.50                   # [CONFIG] パネルの円と斜線�
 HUD_BOOT_BAR_W_PX = 520                    # [CONFIG] バーの幅 [px] (ロゴより狭ければロゴの幅)
 HUD_BOOT_BAR_H_PX = 14                     # [CONFIG] バーの高さ [px]
 HUD_BOOT_BAR_STEPS = 50                    # [CONFIG] バーの伸びの段階 (描き直しの回数)
+HUD_BOOT_EASE = (0.23, 1.0, 0.32, 1.0)     # [CONFIG] (0.1.65) ロゴが出るときと、ロゴとバーが消えるときの濃さの曲線 (cubic-bezier の
+                                           #   x1, y1, x2, y2)。既定は強めの ease-out (最初の一瞬でほぼ見え、最後はゆっくり落ち着く。
+                                           #   作業所の emilkowalski-skills の animate が出入りに挙げる値、本人 12-10)。
+                                           #   None = 0.1.64 までの直線。バーの伸びは直線のまま (進み具合は一定の速さが分かりやすい)。
+                                           #   見本: workspace の連絡箱 #163 と、このスレッドの「起動の流れ ease-out 見本」
 
 # --- システム通知インジゲータ (一番上の段 = Bマーク。下へ段が増える) ------------------------
 HUD_NOTICE_OFFSET = (0.13, 0.035)          # [CONFIG] 1段目(いちばん上)の中心の位置 (基準点から 右, 上) [m]
@@ -1771,6 +1776,35 @@ def _hud_clamp(v, lo, hi):
     if v != v or v in (float('inf'), float('-inf')):
         return 0.0
     return max(lo, min(hi, v))
+
+
+def hud_ease(x, curve=None):
+    """(0.1.65) 0〜1 の x を、HUD_BOOT_EASE の曲線 (cubic-bezier の x1, y1, x2, y2) で 0〜1 に写す。
+    curve が None か形が違うときは直線 (x のまま)。CSS の cubic-bezier と同じ意味 (始点 (0, 0)、終点 (1, 1))。
+    x から曲線の媒介変数 t を二分法で求める (単調なので 30 回で十分。60 Hz の描画でも軽い)。"""
+    x = 0.0 if x < 0.0 else (1.0 if x > 1.0 else float(x))
+    if curve is None:
+        return x
+    try:
+        x1, y1, x2, y2 = [float(v) for v in curve]
+    except Exception:
+        return x
+    if x <= 0.0 or x >= 1.0:
+        return x
+    cx = 3.0 * x1
+    bx = 3.0 * (x2 - x1) - cx
+    ax = 1.0 - cx - bx
+    cy = 3.0 * y1
+    by = 3.0 * (y2 - y1) - cy
+    ay = 1.0 - cy - by
+    lo, hi, t = 0.0, 1.0, x
+    for _ in range(30):
+        t = (lo + hi) * 0.5
+        if ((ax * t + bx) * t + cx) * t < x:
+            lo = t
+        else:
+            hi = t
+    return max(0.0, min(1.0, ((ay * t + by) * t + cy) * t))
 
 
 def _hud_split_frame(frame):
@@ -5331,6 +5365,11 @@ class HudPlateOverlay(object):
         """起動時の表示 (システム名とバージョン) をもう一度出す。"""
         self._splash_t0 = time.time()
 
+    def skip_boot(self):
+        """(0.1.65) 起動の流れ (と起動時の表示) を出さずに、すぐいつもの HUD にする (engine.boot_once)。
+        始めた時刻を表示の長さより前にしておくと、boot_progress は None、_splash_key も None になる。"""
+        self._splash_t0 = time.time() - max(0.0, float(HUD_SPLASH_SEC or 0.0)) - 1.0
+
     def boot_progress(self, now=None):
         """(0.1.62) 起動の流れの進み具合 0〜1 (1 未満の間だけ)。流れが済んだ・使わないときは None。主スレッドからも読む。"""
         if not HUD_BOOT_SEQUENCE or self.layout.splash is None or not HUD_SPLASH_SEC or float(HUD_SPLASH_SEC) <= 0:
@@ -5348,10 +5387,16 @@ class HudPlateOverlay(object):
         if p < a0:
             return 0.0
         if p < a1:
-            return (p - a0) / (a1 - a0)
+            return hud_ease((p - a0) / (a1 - a0), HUD_BOOT_EASE)          # 0.1.65: 出るときは ease-out
         if p < full:
             return 1.0
-        return max(0.0, (1.0 - p) / (1.0 - full))
+        return self._boot_fade_out(p)
+
+    def _boot_fade_out(self, p):
+        """(0.1.65) バーが満タンになってから (HUD_BOOT_BAR_FULL〜1) の、ロゴとバーの濃さ 1〜0。消えるときも ease-out
+        (最初に大きく薄くなり、最後はゆっくり消える)。HUD_BOOT_EASE = None なら 0.1.64 までの直線。"""
+        full = min(0.999, float(HUD_BOOT_BAR_FULL))
+        return max(0.0, 1.0 - hud_ease((p - full) / (1.0 - full), HUD_BOOT_EASE))
 
     def _bootbar_key(self, p):
         """(0.1.62) バーの (伸びの段階, 濃さの段階)。None = 出さない。"""
@@ -5360,7 +5405,7 @@ class HudPlateOverlay(object):
         full = min(0.999, max(0.01, float(HUD_BOOT_BAR_FULL)))
         n = max(2, int(HUD_BOOT_BAR_STEPS))
         fill = int(min(n, math.floor(p / full * n)))
-        a = 1.0 if p < full else max(0.0, (1.0 - p) / (1.0 - full))
+        a = 1.0 if p < full else self._boot_fade_out(p)                   # 0.1.65: ロゴと同じ曲線で消す
         step = int(math.ceil(a * 20))
         return (fill, step) if step > 0 else None
 
@@ -7194,6 +7239,9 @@ ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの sett
     'engine.reboot_on_start': False,
     'engine.off_pad': False,
     'engine.keep_window': True,            # (0.1.62) 止めている間も覗く窓のふち (縦線) は出す。窓は物理的にある物なので (本人 12-06)
+    'engine.boot_once': False,             # (0.1.65) True = 起動の流れ (HUD_BOOT_SEQUENCE) を出すのは、エンジンが動いている状態で
+                                           #   1 回目だけ。2 回目以降のエンジン始動では出さず、すぐいつもの HUD にする (本人 12-10)。
+                                           #   False = かけるたびに出す (0.1.62 から)。HUD REBOOT とプロファイルの読み込みの作り直しは別で、出す。
 }
 PANEL_ITEM_HUD_MARKS = ('mnvr', 'brake')  # (0.1.42) 項目の "hud" に書ける印 (そのボタンを押している間 'sig:<印>' が入る)
 
@@ -10075,6 +10123,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self.is_cece27_active = False
         self.is_pov_mode = False          # 十字キーモード中か (HUDの十字アイコン表示用)
         self.engine_on = True             # 0.1.61: EngineStart (False = ゲームへの出力を止め、HUD を隠す)
+        self._boot_shown = False          # 0.1.65: エンジンが動いている状態で起動の流れを出したか (engine.boot_once)
         self._engine_init = False         # 0.1.61: 'engine.start_off' を見たか
         self.throttle_pivot_offset = THROTTLE_PIVOT_OFFSET
         self._pivot_source = 'constant'
@@ -10246,12 +10295,20 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                     ps.select('0')
         if on:
             print("[Engine] ENGINE START ({})".format(why))
+            skip = bool(self.engine_setting('engine.boot_once') and self._boot_shown)   # 0.1.65: 2 回目以降は省く
             if self.engine_setting('engine.reboot_on_start'):
                 self.hud_reboot()                 # 新しい HUD は最初の描画で起動の表示 (splash) を出す
+                if skip and self.hud is not None and hasattr(self.hud, 'skip_boot'):
+                    self.hud.skip_boot()
             elif self.hud is not None:
                 self.hud.show()
-                if hasattr(self.hud, 'show_splash'):
+                if skip and hasattr(self.hud, 'skip_boot'):
+                    self.hud.skip_boot()
+                elif hasattr(self.hud, 'show_splash'):
                     self.hud.show_splash()        # 0.1.62: かけるたびに起動の表示をもう一度 (本人 12-06)
+            if skip:
+                print("[Engine] 起動の流れは省きます (engine.boot_once)")
+            self._boot_shown = True
         else:
             print("[Engine] ENGINE STOP ({}): ゲームへの出力を止める{}".format(
                 why, '' if not self.engine_setting('engine.off_pad') else '。ボタンと十字キーは出す'))
@@ -10470,6 +10527,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self._engine_init = True
             if self.engine_setting('engine.start_off'):
                 self.engine_set(False, '起動時 engine.start_off')
+            else:
+                self._boot_shown = True   # 0.1.65: 起動したときの流れを 1 回目と数える (engine.boot_once)
         g = self.cfgmode.gesture.frame(lx, ly, rx, ry, now, allowed=not self.is_pov_mode)
         if g == 'toggle' or (self._config_request and not self.cfgmode.active):
             if self._config_request:
