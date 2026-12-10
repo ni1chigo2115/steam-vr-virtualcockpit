@@ -174,7 +174,8 @@ LOG_READ_CHUNK_BYTES = 1024 * 1024      # [CONFIG] 1 回の読み込みの上限
 STATUS_STALE_SEC = 5.0                  # [CONFIG] status の time がこれより古ければ「止まっている」
 TICK_MS = 1000                          # [CONFIG] 生存の印を書く・状態を読む間隔 (ミリ秒)
 ICONIC_READ_EVERY = 5                   # [CONFIG] (0.1.27) 最小化している間は、状態を読むのを TICK_MS の何回に 1 回にするか (生存の印は毎回書く)
-MOVE_QUIET_SEC = 0.4                    # [CONFIG] (0.1.27) 最後に窓が動いてからこの秒数の間は「動かしている」と見る (EVT_MOVE_START が来ない環境の予備)
+MOVE_COUNT_DEBUG = False                # [CONFIG] (0.1.27) True = 窓を動かした回数 (EVT_MOVE) を数えて、動かし終えたらログのタブに 1 行出す (切り分け用、Muse #173)。
+                                        #   ふだんは False: EVT_MOVE に Python の処理をつなぐと、マウスの 1 ステップごとに代金がかかり、動かすのが重くなるため
 WINDOW_SIZE = (1200, 780)               # [CONFIG] 窓の大きさ
 PREVIEW_SIZE = 240                      # [CONFIG] パネルの見本の大きさ (画素。左右 2 つ並べる)
 LABEL_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # [CONFIG] HUD の文字で出せるラベルの文字 (外れたら情報を出す)
@@ -4689,7 +4690,8 @@ class MainFrame(wx.Frame):
         self.cockpit_status = None      # 最後に読んだ状態 (止まっていれば None)
         self.model = ProfileModel()
         self.profile_paths = []
-        self._last_move = 0.0
+        self._move_n = 0
+        self._move_t0 = 0.0
         self._tick_n = 0
         self._settings_stale = False    # 0.1.27 (G6): 設定のタブが見えていない間にコクピットの値が変わった
         load_pad_font()                 # 印の字体を先に登録する (読めなくても落とさない)
@@ -4761,13 +4763,15 @@ class MainFrame(wx.Frame):
         # (どちらも主スレッドで動くので、動かす処理を待たせていた)。動かし終えたら追いつく。
         self.moving = False
         try:
-            self.Bind(wx.EVT_MOVE_START, lambda e: (setattr(self, 'moving', True), e.Skip()))
-            self.Bind(wx.EVT_MOVE_END, lambda e: (setattr(self, 'moving', False), e.Skip()))
+            self.Bind(wx.EVT_MOVE_START, self.on_move_start)
+            self.Bind(wx.EVT_MOVE_END, self.on_move_end)
         except Exception:
             pass
-        # 0.1.27 (本人 12-08: 動かしている間も描画が止まっていない): EVT_MOVE_START/END が来ない環境の予備として、
-        # 最後の EVT_MOVE からの時間でも「動かしている」と見る。最小化から戻ったら、見えていない間の分を 1 回で出す。
-        self.Bind(wx.EVT_MOVE, self.on_move)
+        # 0.1.27 (Muse #173/002): 動かしている間の 1 ステップごとの EVT_MOVE には、ふだん Python の処理をつながない
+        # (1000Hz のマウスでは最大 1000 回/秒。1 回ごとの呼び出しの代金が積み重なって、窓が遅れてついてくる)。
+        # 始めと終わり (MOVE_START / END) だけ見る。数えるのは MOVE_COUNT_DEBUG のときだけ。
+        if MOVE_COUNT_DEBUG:
+            self.Bind(wx.EVT_MOVE, self.on_move_count)
         self.Bind(wx.EVT_ICONIZE, self.on_iconize)
 
     # ---- 共通 ----
@@ -4785,15 +4789,29 @@ class MainFrame(wx.Frame):
         self.dirty_st.SetLabel(T('gui.main.unsaved') if self.model.dirty else '')
         self.bar.Layout()
 
-    def on_move(self, event):
-        self._last_move = time.time()
+    def on_move_start(self, event):
+        self.moving = True
+        self._move_n = 0
+        self._move_t0 = time.time()
+        event.Skip()
+
+    def on_move_end(self, event):
+        self.moving = False
+        if MOVE_COUNT_DEBUG:
+            try:
+                dt = max(0.001, time.time() - self._move_t0)
+                self.log_tab.add_note('窓の移動: EVT_MOVE {} 回 / {:.2f} 秒 = {:.0f} 回/秒'.format(self._move_n, dt, self._move_n / dt))
+            except Exception:
+                pass
+        event.Skip()
+
+    def on_move_count(self, event):
+        self._move_n = getattr(self, '_move_n', 0) + 1     # MOVE_COUNT_DEBUG のときだけ (切り分け用)
         event.Skip()
 
     def is_moving(self):
-        """(0.1.27) 窓を動かしている最中か (EVT_MOVE_START/END、なければ最後の EVT_MOVE から MOVE_QUIET_SEC 以内)。"""
-        if getattr(self, 'moving', False):
-            return True
-        return (time.time() - getattr(self, '_last_move', 0.0)) < MOVE_QUIET_SEC
+        """(0.1.27) 窓を動かしている最中か (EVT_MOVE_START から EVT_MOVE_END まで)。"""
+        return bool(getattr(self, 'moving', False))
 
     def page_visible(self, page):
         """(0.1.27) そのタブが今見えているか (最小化していない、かつ前に出ているタブ)。
