@@ -38,6 +38,8 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
     設定のタブを表 (wx.propgrid) にして、部品を 1182 → 259 個にした。移動の 1 ステップごとの EVT_MOVE には Python をつながない
     (始めと終わりだけ見る)。切り分け用に MOVE_COUNT_DEBUG (回/秒とタブごとの部品の数をログに出す)。
     作業所の projects/virtual-cockpit/tools/wx_drag_test/ が切り分けの試験。
+  - 全コードのチェック (12-10) の直し: 別名で保存したら users/ の見張りを新しい名前に付け替える (前のプロファイルの users/ の値を消さない)。
+    読み込みで users/ の値がプロファイルと同じでも覚える (保存で users/ から消し、古い値が後で重ならないように)。
   - 表の数の行 (int / float / floatnull) は文字の行 (StringProperty) で、_num_text が書き _num_parse が読む。本人 12-10: wx の小数の部品
     (FloatProperty) では小数の値が読み込まれなかった (wx 4.0.7)。小数は必ず小数点を出し、0.0005 のような細かい桁も切らない。全角の数字も読む。
   - HUD の上下 (hud.position の中心と上下 [m]) は表の HUD の見出しの先頭の 2 行 (本人 12-10)。下の欄は 2 列にして、仕切りを中身の高さに
@@ -1434,13 +1436,16 @@ class ProfileModel(object):
         self.override_mtime = _mtime(cockpit_override_path(path))
         st = self.settings(create=bool(over))
         if over and st is not None:
+            changed = []
             for k, v in over.items():
                 if st.get(k, _NO_VALUE) != v:
                     st[k] = v
-                    self.overrides[k] = v
-            if self.overrides:
-                note += T('gui.model.users_overlay').format(
-                    len(self.overrides), ', '.join(sorted(self.overrides)))
+                    changed.append(k)
+                # 0.1.27 (全コードのチェック): プロファイルと同じ値も覚える。覚えないと保存で users/ から消えず、
+                # 後で窓で値を変えて保存しても、コクピットは users/ の古い値を重ねてしまう
+                self.overrides[k] = v
+            if changed:
+                note += T('gui.model.users_overlay').format(len(changed), ', '.join(sorted(changed)))
         return True, T('gui.model.loaded').format(os.path.basename(path), note)
 
     def save(self, path=None):
@@ -1456,6 +1461,13 @@ class ProfileModel(object):
         if self.overrides and self.override_path and os.path.basename(path) == os.path.basename(self.path or ''):
             dropped = drop_cockpit_overrides(self.override_path, self.overrides)   # 0.1.11: プロファイルに入れたので users/ から消す
             self.overrides = {}
+        if os.path.basename(path) != os.path.basename(self.path or ''):
+            # 0.1.27 (全コードのチェック): 別名で保存したら、users/ の見張りも新しい名前のファイルに付け替える。
+            # 前の名前のままだと、次の保存で前のプロファイルの users/ の値を消してしまう (前のプロファイルの値が抜ける)
+            self.override_path, over = read_cockpit_overrides(path)
+            self.overrides = {}
+            self.override_seen = dict(over)
+            self.override_mtime = _mtime(cockpit_override_path(path))
         self.path = path
         self.dirty = False
         return True, T('gui.model.saved').format(
