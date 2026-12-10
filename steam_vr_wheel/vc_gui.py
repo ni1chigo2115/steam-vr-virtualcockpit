@@ -4681,6 +4681,14 @@ class PanelTab(wx.Panel):
 # ==============================================================================
 # 窓
 # ==============================================================================
+def _count_windows(w):
+    """(0.1.27) w の下の子の窓 (部品) の数 (w 自身は数えない)。切り分け用。"""
+    n = 0
+    for c in w.GetChildren():
+        n += 1 + _count_windows(c)
+    return n
+
+
 class MainFrame(wx.Frame):
     def __init__(self, first_profile=None, log_path=None, status_path=None, cmd_path=None, alive_path=None):
         wx.Frame.__init__(self, None, title=T('gui.title', version=VC_GUI_VERSION), size=WINDOW_SIZE)
@@ -4801,6 +4809,10 @@ class MainFrame(wx.Frame):
             try:
                 dt = max(0.001, time.time() - self._move_t0)
                 self.log_tab.add_note('窓の移動: EVT_MOVE {} 回 / {:.2f} 秒 = {:.0f} 回/秒'.format(self._move_n, dt, self._move_n / dt))
+                if not getattr(self, '_parts_noted', False):      # 1 回だけ: タブごとの部品 (子の窓) の数 (12-10: 数に比例して重い)
+                    self._parts_noted = True
+                    parts = ['{} {}'.format(self.nb.GetPageText(i), _count_windows(self.nb.GetPage(i))) for i in range(self.nb.GetPageCount())]
+                    self.log_tab.add_note('部品の数: 全体 {} / '.format(_count_windows(self)) + ', '.join(parts))
             except Exception:
                 pass
         event.Skip()
