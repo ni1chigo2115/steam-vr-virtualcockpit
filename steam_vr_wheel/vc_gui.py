@@ -21,11 +21,29 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ タブ (どのタブでも、窓の上にコクピットの状態の 1 行が出る)
   0. コクピット  動いているコクピットの操作 (プロファイルの切り替え・読み直し・コンソールの出し隠し・デバッグ命令)。
   1. ログ       media/vc_log.txt を 250 ms ごとに読み足して出す。絞り込み・一時停止・消す・フォルダを開く。
+                0.1.27: タブが裏・最小化の間は読むだけで覚えておき、見えたときに 1 回で出す。
   2. 設定       古い configurator と同じ項目。steam_vr_wheel.PadConfig 経由で読み書きし、変えたらすぐ保存する。
-  3. プロファイル  profiles/*.json の "profile" (id / name / note) と "settings" を型つきの部品で編集する。書かないキーは書かないまま (= コードの既定)。
+  3. プロファイル  profiles/*.json の "profile" (id / name / note) と "settings" を編集する。書かないキーは書かないまま (= コードの既定)。
+                0.1.27: settings は表 (wx.propgrid、SettingsGridTab) で編集する。灰色の行 = 書かない。前の行の形 (SettingsTab) は
+                SETTINGS_TAB_STYLE = 'rows' で戻せる。
   4. ボタン     "input" (base / unbind / bindings) の編集 (0.1.4)。左右の X Y A B・グリップ・スティック押し込み・トリガーの割り当ての表と、
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
+
+■ 0.1.27 の足したもの (本人 12-08〜12-10: 見ていないときの描画と、窓を動かす重さ。Muse #171 / #173)
+  - 見えていないものは描かない: ログのタブ (裏・最小化の間は溜めて、見えたら 1 回)、コクピットのタブ (変わったときだけ部品を触る)、
+    最小化中の状態の読み (ICONIC_READ_EVERY 回に 1 回。生存の印は毎回)、設定の表の作り直し (タブが見えたときに 1 回)。
+    ログは同じ色の行をまとめて 1 回で書く (Freeze / Thaw)。
+  - 窓を動かす重さ: Windows では子の窓 (部品) の数に比例して、動かす 1 ステップが重くなる (隠しても効く。1000Hz のマウスで目立つ)。
+    設定のタブを表 (wx.propgrid) にして、部品を 1182 → 259 個にした。移動の 1 ステップごとの EVT_MOVE には Python をつながない
+    (始めと終わりだけ見る)。切り分け用に MOVE_COUNT_DEBUG (回/秒とタブごとの部品の数をログに出す)。
+    作業所の projects/virtual-cockpit/tools/wx_drag_test/ が切り分けの試験。
+  - 全コードのチェック (12-10) の直し: 別名で保存したら users/ の見張りを新しい名前に付け替える (前のプロファイルの users/ の値を消さない)。
+    読み込みで users/ の値がプロファイルと同じでも覚える (保存で users/ から消し、古い値が後で重ならないように)。
+  - 表の数の行 (int / float / floatnull) は文字の行 (StringProperty) で、_num_text が書き _num_parse が読む。本人 12-10: wx の小数の部品
+    (FloatProperty) では小数の値が読み込まれなかった (wx 4.0.7)。小数は必ず小数点を出し、0.0005 のような細かい桁も切らない。全角の数字も読む。
+  - HUD の上下 (hud.position の中心と上下 [m]) は表の HUD の見出しの先頭の 2 行 (本人 12-10)。下の欄は 2 列にして、仕切りを中身の高さに
+    合わせた (スクロールしない。窓が低すぎるときだけ出る)。下の欄の作りの本番は Muse #176 の答えのあと。
 
 ■ 0.1.16 の足したもの (_joystick.py v0.1.61 の形に合わせた)
   - 起動時の設定 (_joystick.py の STARTUP_SETTINGS): HUD の見出しに 板の距離・MNVR / BRAKE の表示名・遠さ・部品の密度と大きさ など、
@@ -146,6 +164,10 @@ import sys
 import time
 
 import wx
+try:                                       # 0.1.27: 設定のタブの表 (行を描くだけで、行ごとに窓を作らない)
+    import wx.propgrid as wxpg
+except ImportError:
+    wxpg = None
 
 try:                                       # 0.1.21: 言語ファイル (lang/vc_<名前>.json) から表示の文字を引く
     from steam_vr_wheel import vc_lang
@@ -154,7 +176,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.26'
+VC_GUI_VERSION = '0.1.27'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -173,6 +195,12 @@ LOG_FIRST_READ_MAX_BYTES = 512 * 1024   # [CONFIG] 最初に開いたとき、�
 LOG_READ_CHUNK_BYTES = 1024 * 1024      # [CONFIG] 1 回の読み込みの上限
 STATUS_STALE_SEC = 5.0                  # [CONFIG] status の time がこれより古ければ「止まっている」
 TICK_MS = 1000                          # [CONFIG] 生存の印を書く・状態を読む間隔 (ミリ秒)
+ICONIC_READ_EVERY = 5                   # [CONFIG] (0.1.27) 最小化している間は、状態を読むのを TICK_MS の何回に 1 回にするか (生存の印は毎回書く)
+SETTINGS_TAB_STYLE = 'grid'             # [CONFIG] (0.1.27) プロファイルの設定のタブの形。'grid' = 表 (wx.propgrid、既定) / 'rows' = 前の行の形。
+                                        #   本人 12-10 の実測: 部品 (子の窓) が多いほど窓を動かすのが重い (3000 個で 24 回/秒、表なら 3000 行で約 500 回/秒)。
+                                        #   'rows' は 1 行に 8〜10 個の窓を作る (131 行で 1000 個を超える)。表で困ったときに戻す用
+MOVE_COUNT_DEBUG = False                # [CONFIG] (0.1.27) True = 窓を動かした回数 (EVT_MOVE) を数えて、動かし終えたらログのタブに 1 行出す (切り分け用、Muse #173)。
+                                        #   ふだんは False: EVT_MOVE に Python の処理をつなぐと、マウスの 1 ステップごとに代金がかかり、動かすのが重くなるため
 WINDOW_SIZE = (1200, 780)               # [CONFIG] 窓の大きさ
 PREVIEW_SIZE = 240                      # [CONFIG] パネルの見本の大きさ (画素。左右 2 つ並べる)
 LABEL_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # [CONFIG] HUD の文字で出せるラベルの文字 (外れたら情報を出す)
@@ -1408,13 +1436,16 @@ class ProfileModel(object):
         self.override_mtime = _mtime(cockpit_override_path(path))
         st = self.settings(create=bool(over))
         if over and st is not None:
+            changed = []
             for k, v in over.items():
                 if st.get(k, _NO_VALUE) != v:
                     st[k] = v
-                    self.overrides[k] = v
-            if self.overrides:
-                note += T('gui.model.users_overlay').format(
-                    len(self.overrides), ', '.join(sorted(self.overrides)))
+                    changed.append(k)
+                # 0.1.27 (全コードのチェック): プロファイルと同じ値も覚える。覚えないと保存で users/ から消えず、
+                # 後で窓で値を変えて保存しても、コクピットは users/ の古い値を重ねてしまう
+                self.overrides[k] = v
+            if changed:
+                note += T('gui.model.users_overlay').format(len(changed), ', '.join(sorted(changed)))
         return True, T('gui.model.loaded').format(os.path.basename(path), note)
 
     def save(self, path=None):
@@ -1430,6 +1461,13 @@ class ProfileModel(object):
         if self.overrides and self.override_path and os.path.basename(path) == os.path.basename(self.path or ''):
             dropped = drop_cockpit_overrides(self.override_path, self.overrides)   # 0.1.11: プロファイルに入れたので users/ から消す
             self.overrides = {}
+        if os.path.basename(path) != os.path.basename(self.path or ''):
+            # 0.1.27 (全コードのチェック): 別名で保存したら、users/ の見張りも新しい名前のファイルに付け替える。
+            # 前の名前のままだと、次の保存で前のプロファイルの users/ の値を消してしまう (前のプロファイルの値が抜ける)
+            self.override_path, over = read_cockpit_overrides(path)
+            self.overrides = {}
+            self.override_seen = dict(over)
+            self.override_mtime = _mtime(cockpit_override_path(path))
         self.path = path
         self.dirty = False
         return True, T('gui.model.saved').format(
@@ -2165,6 +2203,7 @@ class LogTab(wx.Panel):
         self.paused = False
         self.exists = None
         self.flt = ''
+        self.stale = False              # 0.1.27: 見えていない間に行が増えた (見えたときに 1 回だけ描き直す)
 
         self.txt = wx.TextCtrl(self, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP | wx.TE_RICH2)
         self.txt.SetFont(wx.Font(10, wx.FONTFAMILY_TELETYPE, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
@@ -2212,7 +2251,9 @@ class LogTab(wx.Panel):
         try:
             line = '[VC-GUI] ' + text
             self.lines.append(line)
-            if not self.paused and (not self.flt or self.flt.lower() in line.lower()):
+            if not self.frame.page_visible(self):
+                self.stale = True               # 0.1.27: 見えていない間は覚えておくだけ
+            elif not self.paused and (not self.flt or self.flt.lower() in line.lower()):
                 self._append_lines([line])
         except Exception:
             pass
@@ -2220,25 +2261,45 @@ class LogTab(wx.Panel):
     def _set_log_colour(self, rgb):
         self.txt.SetDefaultStyle(wx.TextAttr(wx.Colour(*rgb), wx.Colour(*LOG_BG)))
 
+    @staticmethod
+    def _line_colour(line):
+        low = line.lower()
+        if 'error' in low or 'exception' in low or 'traceback' in low or 'エラー' in line:
+            return LOG_ERR
+        if 'warn' in low or '警告' in line:
+            return LOG_WARN
+        return LOG_FG
+
     def _append_lines(self, lines):
-        """行を足す。警告・エラーの行は色を変える。"""
+        """行を足す。警告・エラーの行は色を変える。
+        0.1.27 (Muse #171): 同じ色が続く行はまとめて 1 回の AppendText にし、2 行以上なら Freeze/Thaw で挟む
+        (1 行ずつ書くと、行の数だけ描き直しと色の切り替えが起きて重い)。"""
+        if not lines:
+            return
+        runs = []                               # [(色, [行...]), ...]
         for line in lines:
-            low = line.lower()
-            if 'error' in low or 'exception' in low or 'traceback' in low or 'エラー' in line:
-                rgb = LOG_ERR
-            elif 'warn' in low or '警告' in line:
-                rgb = LOG_WARN
+            rgb = self._line_colour(line)
+            if runs and runs[-1][0] == rgb:
+                runs[-1][1].append(line)
             else:
-                rgb = LOG_FG
+                runs.append((rgb, [line]))
+        many = len(lines) > 1
+        if many:
+            self.txt.Freeze()
+        try:
+            for rgb, chunk in runs:
+                try:
+                    self._set_log_colour(rgb)
+                except Exception:
+                    pass
+                self.txt.AppendText('\n'.join(chunk) + '\n')
             try:
-                self._set_log_colour(rgb)
+                self._set_log_colour(LOG_FG)
             except Exception:
                 pass
-            self.txt.AppendText(line + '\n')
-        try:
-            self._set_log_colour(LOG_FG)
-        except Exception:
-            pass
+        finally:
+            if many:
+                self.txt.Thaw()
         self.txt.ShowPosition(self.txt.GetLastPosition())
 
     def _visible_lines(self, lines):
@@ -2248,6 +2309,7 @@ class LogTab(wx.Panel):
         return [l for l in lines if f in l.lower()]
 
     def refresh_view(self):
+        self.stale = False
         shown = self._visible_lines(self.lines)
         self.txt.Freeze()
         try:
@@ -2256,8 +2318,13 @@ class LogTab(wx.Panel):
         finally:
             self.txt.Thaw()
 
+    def on_visible(self):
+        """(0.1.27) タブが前に出た・窓が最小化から戻ったとき: 見えていない間に増えた行を 1 回で出す。"""
+        if self.stale and not self.paused:
+            self.refresh_view()
+
     def on_timer(self, event):
-        if getattr(self.frame, 'moving', False):
+        if self.frame.is_moving():
             return                              # 0.1.23: 窓を動かしている間は読まない (動かし終えたら続きから読む)
         try:
             exists, reset, new_lines = self.tail.poll()
@@ -2268,9 +2335,12 @@ class LogTab(wx.Panel):
             self.exists = exists
             self.hint.Show(not exists)
             self.Layout()
+        visible = self.frame.page_visible(self)    # 0.1.27: 読むのは今まで通り (ファイルの位置を進める)。出すのは見えているときだけ
         if reset:
             self.lines = []
-            if not self.paused:
+            if not visible:
+                self.stale = True
+            elif not self.paused:
                 self.refresh_view()
             self.frame.set_status(T('gui.log.emptied'))
         if not new_lines:
@@ -2279,9 +2349,12 @@ class LogTab(wx.Panel):
         over = len(self.lines) > LOG_MAX_LINES + 200
         if over:
             self.lines = self.lines[-LOG_MAX_LINES:]
+        if not visible:
+            self.stale = True
+            return
         if self.paused:
             return
-        if over:
+        if over or self.stale:                  # 0.1.27: 見えていない間に溜めた分があれば、足さずに描き直す
             self.refresh_view()
             return
         shown = self._visible_lines(new_lines)
@@ -2459,6 +2532,8 @@ class ConfigTab(wx.Panel):
 # タブ 3: プロファイル (settings)
 # ------------------------------------------------------------------------------
 class SettingsTab(wx.Panel):
+    GRID_FORM = False                       # 0.1.27: 表の形 (SettingsGridTab) なら True。説明の文を形で選ぶ
+
     def __init__(self, parent, frame):
         wx.Panel.__init__(self, parent)
         self.frame = frame
@@ -2468,24 +2543,7 @@ class SettingsTab(wx.Panel):
         sc = wx.ScrolledWindow(self)
         sc.SetScrollRate(0, 12)
         v = wx.BoxSizer(wx.VERTICAL)
-        self.name_st = _bold(wx.StaticText(sc, label=''))
-        v.Add(self.name_st, 0, wx.ALL, 8)
-        # プロファイルの見出し (profile の id / name / note)。空にしたらキーごと消す
-        self.loading_head = False
-        self.head_ctrls = {}
-        self.head_box = wx.Panel(sc)
-        gs = wx.FlexGridSizer(3, 2, 4, 8)
-        for key, title, style, size in (('id', T('gui.profile.head.id'), 0, (700, -1)),
-                                         ('name', T('gui.profile.head.name'), 0, (700, -1)),
-                                         ('note', T('gui.profile.head.note'), wx.TE_MULTILINE, (700, 70))):
-            gs.Add(wx.StaticText(self.head_box, label=title), 0, wx.ALIGN_TOP | wx.TOP, 4)
-            c = wx.TextCtrl(self.head_box, style=style, size=size)
-            gs.Add(c, 0)
-            c.Bind(wx.EVT_TEXT, lambda e, k=key: self.on_head_text(e, k))
-            self.head_ctrls[key] = c
-        self.head_box.SetSizer(gs)
-        v.Add(self.head_box, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.write.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
+        self._build_head(sc, v)
         # 0.1.5: 見出しごとにまとめて並べ、上の「移動」で見出しへ飛ぶ (項目が増えて長くなったため)
         # 0.1.22 (本人 12-07): 「移動」はスクロールの外 (タブの一番上) に固定し、いつでも飛べるようにする。
         #   「よく使うものだけ」で SIMPLE_SETTING_KEYS の項目だけにする (簡易表示)。
@@ -2525,19 +2583,69 @@ class SettingsTab(wx.Panel):
             line = wx.StaticLine(sc)
             self.row_lines[row] = line
             v.Add(line, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 8)
+        self._build_sections(sc, v)
+        sc.SetSizer(v)
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(bar, 0, wx.EXPAND | wx.ALL, 6)
+        outer.Add(wx.StaticLine(self), 0, wx.EXPAND)
+        outer.Add(sc, 1, wx.EXPAND)
+        self.SetSizer(outer)
+        self.sc = sc
+        self.vsizer = v
+        self._fill_jump()
+
+    def _build_head(self, sc, v):
+        """(0.1.27) プロファイルの名前と見出し (id / name / note) の欄。行の形でも表の形でも使う。"""
+        self.name_st = _bold(wx.StaticText(sc, label=''))
+        v.Add(self.name_st, 0, wx.ALL, 8)
+        # プロファイルの見出し (profile の id / name / note)。空にしたらキーごと消す
+        self.loading_head = False
+        self.head_ctrls = {}
+        self.head_box = wx.Panel(sc)
+        gs = wx.FlexGridSizer(3, 2, 4, 8)
+        hw = 440 if self.GRID_FORM else 700           # 0.1.27: 表の形では下の欄を 2 列にするので細く
+        for key, title, style, size in (('id', T('gui.profile.head.id'), 0, (hw, -1)),
+                                         ('name', T('gui.profile.head.name'), 0, (hw, -1)),
+                                         ('note', T('gui.profile.head.note'), wx.TE_MULTILINE, (hw, 56 if self.GRID_FORM else 70))):
+            gs.Add(wx.StaticText(self.head_box, label=title), 0, wx.ALIGN_TOP | wx.TOP, 4)
+            c = wx.TextCtrl(self.head_box, style=style, size=size)
+            gs.Add(c, 0)
+            c.Bind(wx.EVT_TEXT, lambda e, k=key: self.on_head_text(e, k))
+            self.head_ctrls[key] = c
+        self.head_box.SetSizer(gs)
+        v.Add(self.head_box, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        v.Add(self._wrap(_gray(wx.StaticText(sc, label=T('gui.profile.write.help.grid' if self.GRID_FORM else 'gui.profile.write.help')))),
+              0, wx.LEFT | wx.BOTTOM, 8)
+
+    def _wrap(self, st, width=560):
+        """0.1.27: 表の形では下の欄を 2 列にするので、長い説明は折り返す (行の形はそのまま)。"""
+        if self.GRID_FORM:
+            try:
+                st.Wrap(width)
+            except Exception:
+                pass
+        return st
+
+    def _build_sections(self, sc, v, v2=None):
+        """(0.1.27) 設定の一覧の後ろの欄 (HUD の上下、通知の段、一覧に無い設定)。行の形でも表の形でも使う。
+        表の形: HUD の上下の「中心」「上下」は表の行 (SettingsGridTab._add_pos_rows)。ここはボタンだけ。通知の段と一覧に無い設定は v2 (右の列) へ。"""
+        v2 = v if v2 is None else v2
         # 0.1.16: HUD の上下 (hud.position の adjust)。基本は 窓の中心 → 板の中心 の軸。軸を上下に動かす (RECENTER は使わない)
         head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.position')))
         self.jump_targets.append((T('gui.profile.section.position'), head))
         v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.position.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
         ph = wx.BoxSizer(wx.HORIZONTAL)
-        ph.Add(wx.StaticText(sc, label=T('gui.profile.position.center')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
-        self.pos_center = wx.Choice(sc, choices=[T('gui.profile.position.eye'), T('gui.profile.position.low')])
-        ph.Add(self.pos_center, 0, wx.RIGHT, 12)
-        ph.Add(wx.StaticText(sc, label=T('gui.profile.position.up')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
-        self.pos_up = wx.SpinCtrlDouble(sc, min=-0.3, max=0.3, initial=0.0, inc=0.001, size=(120, -1))
-        self.pos_up.SetDigits(3)
-        ph.Add(self.pos_up, 0, wx.RIGHT, 12)
+        if self.GRID_FORM:
+            v.Add(self._wrap(_gray(wx.StaticText(sc, label=T('gui.profile.grid.pos.help')))), 0, wx.LEFT | wx.BOTTOM, 8)
+        else:
+            v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.position.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
+            ph.Add(wx.StaticText(sc, label=T('gui.profile.position.center')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+            self.pos_center = wx.Choice(sc, choices=[T('gui.profile.position.eye'), T('gui.profile.position.low')])
+            ph.Add(self.pos_center, 0, wx.RIGHT, 12)
+            ph.Add(wx.StaticText(sc, label=T('gui.profile.position.up')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+            self.pos_up = wx.SpinCtrlDouble(sc, min=-0.3, max=0.3, initial=0.0, inc=0.001, size=(120, -1))
+            self.pos_up.SetDigits(3)
+            ph.Add(self.pos_up, 0, wx.RIGHT, 12)
         self.pos_reset = wx.Button(sc, label=T('gui.profile.position.reset'))
         ph.Add(self.pos_reset, 0, wx.RIGHT, 12)
         self.pos_clear = wx.Button(sc, label='POS RESET')      # 0.1.18 (#164 のお願い 3): コクピットのコンフィグの POS RESET と同じ
@@ -2548,20 +2656,21 @@ class SettingsTab(wx.Panel):
         ph.Add(self.hud_reboot, 0)
         v.Add(ph, 0, wx.LEFT | wx.BOTTOM, 8)
         self.pos_loading = False
-        self.pos_center.Bind(wx.EVT_CHOICE, lambda e: self.on_pos(False))
-        self.pos_up.Bind(wx.EVT_SPINCTRLDOUBLE, lambda e: self.on_pos(False))
+        if not self.GRID_FORM:
+            self.pos_center.Bind(wx.EVT_CHOICE, lambda e: self.on_pos(False))
+            self.pos_up.Bind(wx.EVT_SPINCTRLDOUBLE, lambda e: self.on_pos(False))
         self.pos_reset.Bind(wx.EVT_BUTTON, lambda e: self.on_pos(True))
         self.pos_clear.Bind(wx.EVT_BUTTON, lambda e: self.on_pos_clear())
         self.hud_reboot.Bind(wx.EVT_BUTTON, lambda e: self.frame.send_cmd({'cmd': 'debug', 'name': 'hud_reboot'}))
         # 0.1.15: HUD の通知の段 (hud.indicators)
         head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.indicators')))
         self.jump_targets.append((T('gui.profile.section.indicators'), head))
-        v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.indicators.help').format(IND_SLOTS))), 0, wx.LEFT | wx.BOTTOM, 8)
-        self.ind_lst = wx.ListCtrl(sc, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(-1, 150))
+        v2.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
+        v2.Add(self._wrap(_gray(wx.StaticText(sc, label=T('gui.profile.indicators.help').format(IND_SLOTS)))), 0, wx.LEFT | wx.BOTTOM, 8)
+        self.ind_lst = wx.ListCtrl(sc, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(-1, 130 if self.GRID_FORM else 150))
         for i, (t, w) in enumerate(((T('gui.profile.indicators.col.row'), 50), (T('gui.profile.indicators.col.label'), 200), (T('gui.profile.indicators.col.buttons'), 140), (T('gui.profile.indicators.col.mode'), 90), (T('gui.profile.indicators.col.sec'), 90), ('id', 120))):
             self.ind_lst.InsertColumn(i, t, width=w)
-        v.Add(self.ind_lst, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
+        v2.Add(self.ind_lst, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
         ih = wx.BoxSizer(wx.HORIZONTAL)
         self.ind_btns = {}
         for key, label in (('add', T('gui.add')), ('edit', T('gui.edit')), ('del', T('gui.delete')), ('up', T('gui.up')), ('down', T('gui.down'))):
@@ -2569,22 +2678,13 @@ class SettingsTab(wx.Panel):
             b.Bind(wx.EVT_BUTTON, lambda e, k=key: self.on_ind(k))
             ih.Add(b, 0, wx.RIGHT, 6)
             self.ind_btns[key] = b
-        v.Add(ih, 0, wx.ALL, 8)
+        v2.Add(ih, 0, wx.ALL, 8)
         self.ind_lst.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda e: self.on_ind('edit'))
         head = _bold(wx.StaticText(sc, label=T('gui.profile.section.extra')))
         self.jump_targets.append((T('gui.profile.section.extra'), head))
-        v.Add(head, 0, wx.ALL, 8)
-        self.extra = wx.TextCtrl(sc, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 120))
-        v.Add(self.extra, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        sc.SetSizer(v)
-        outer = wx.BoxSizer(wx.VERTICAL)
-        outer.Add(bar, 0, wx.EXPAND | wx.ALL, 6)
-        outer.Add(wx.StaticLine(self), 0, wx.EXPAND)
-        outer.Add(sc, 1, wx.EXPAND)
-        self.SetSizer(outer)
-        self.sc = sc
-        self.vsizer = v
-        self._fill_jump()
+        v2.Add(head, 0, wx.ALL, 8)
+        self.extra = wx.TextCtrl(sc, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 70 if self.GRID_FORM else 120))
+        v2.Add(self.extra, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
     def _fill_jump(self):
         """0.1.22: 「移動」の選択肢を、いま見えている見出しだけで作り直す。"""
@@ -2792,6 +2892,17 @@ class SettingsTab(wx.Panel):
             self.name_st.SetLabel(T('gui.profile.title').format(text or os.path.basename(self.model.path or '')))
         self.frame.mark_dirty()
 
+    def style_value(self, key):
+        """見本 (HudStylePreview) に使う値 (0〜1)。書かない行は既定値。"""
+        for row in self.rows:
+            if row.spec['key'] == key:
+                try:
+                    v = row.get_value() if row.chk.GetValue() else row.spec['default']
+                    return max(0.0, min(1.0, float(v)))
+                except Exception:
+                    return float(row.spec['default'])
+        return 0.0
+
     def on_row_change(self, row):
         key = row.spec['key']
         settings = self.model.settings(create=True)
@@ -2810,6 +2921,544 @@ class SettingsTab(wx.Panel):
             del settings[key]
         self.frame.mark_dirty()
         self.frame.send_setting_live(key, settings.get(key), not row.chk.GetValue())   # 0.1.12: その場でコクピットへ
+
+
+def _num_text(v, kind):
+    """(0.1.27) 数の設定を表に出す文字にする。小数は必ず小数点を出し、0.0005 のような細かい桁も切らない (10 桁まで)。
+    本人 12-10: wx の小数の部品 (FloatProperty) では小数の値が全部読み込まれていなかった → 数の行は文字の行にして、ここで書く。"""
+    if kind == 'int':
+        return str(int(v))
+    t = '{:.10f}'.format(float(v)).rstrip('0')
+    if t.endswith('.'):
+        t += '0'
+    return '0.0' if t == '-0.0' else t
+
+
+def _num_parse(raw):
+    """(0.1.27) 表の文字を数にする。全角の数字・小数点・マイナスも受ける (_NUM_WIDE)。読めなければ ValueError。"""
+    return float(str(raw).translate(_NUM_WIDE).strip())
+
+
+_NUM_WIDE = dict((0xFF10 + i, ord('0') + i) for i in range(10))     # 全角の 0〜9 → 半角
+_NUM_WIDE.update({0xFF0E: ord('.'), 0xFF0D: ord('-'), 0x2212: ord('-'), 0xFF0B: ord('+'), 0x3000: ord(' ')})
+
+
+class SettingsGridTab(SettingsTab):
+    """(0.1.27) プロファイルの設定のタブの表の形 (SETTINGS_TAB_STYLE = 'grid')。
+    本人 12-10 の実測 (Muse #173): Windows では子の窓の数に比例して、窓を動かす 1 ステップが重くなる (隠しても効く)。
+    前の行の形 (SettingsTab) は 1 行に 8〜10 個の窓を作るので、131 行で 1000 個を超えていた。
+    ここでは wx.propgrid で行を描くだけにし、編集する行にだけ入力の部品を出す (表全体で窓は数個)。
+    設定の扱いは前と同じ: 灰色の行 = プロファイルに書かない (既定値を見せるだけ)、値を変えると書いてその場でコクピットへ送る。
+    「書かない」に戻すのは上の「既定に戻す」(選んだ行)。見出し・HUD の上下・通知の段・一覧に無い設定は下の欄 (前と同じ作り)。"""
+
+    GRAY = (140, 140, 140)
+    GRID_FORM = True
+
+    def __init__(self, parent, frame):
+        wx.Panel.__init__(self, parent)
+        self.frame = frame
+        self.model = frame.model
+        self.rows = []                      # 行の形の名残 (使わない)
+        self.style_preview = None
+        self.loading = False
+        self.props = {}                     # 設定の名前 → 表の行
+        self.prop_spec = {}                 # 表の行の名前 ('p<番号>') → spec
+        self.group_cats = {}                # 見出しの番号 → 表の見出し行
+        self.group_heads = {}
+        self.jump_targets = []              # [(見出しの文字, 表の見出し行 または 下の欄の見出しの部品)]
+        bar = wx.Panel(self)
+        hb = wx.BoxSizer(wx.HORIZONTAL)
+        hb.Add(wx.StaticText(bar, label=T('gui.profile.jump')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        self.ch_jump = wx.Choice(bar, choices=[])
+        hb.Add(self.ch_jump, 0, wx.RIGHT, 16)
+        self.chk_simple = wx.CheckBox(bar, label=T('gui.profile.simple'))
+        self.chk_simple.SetToolTip(T('gui.profile.simple.tip'))
+        hb.Add(self.chk_simple, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 16)
+        self.btn_write = wx.Button(bar, label=T('gui.profile.grid.write'))
+        self.btn_write.SetToolTip(T('gui.profile.grid.write.tip'))
+        hb.Add(self.btn_write, 0, wx.RIGHT, 6)
+        self.btn_unset = wx.Button(bar, label=T('gui.profile.grid.unset'))
+        self.btn_unset.SetToolTip(T('gui.profile.grid.unset.tip'))
+        hb.Add(self.btn_unset, 0)
+        bar.SetSizer(hb)
+        self.ch_jump.Bind(wx.EVT_CHOICE, self.on_jump)
+        self.chk_simple.Bind(wx.EVT_CHECKBOX, lambda e: self.apply_simple())
+        self.btn_write.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(True))
+        self.btn_unset.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(False))
+
+        split = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE)
+        top = wx.Panel(split)
+        self.pg = wxpg.PropertyGrid(top, style=wxpg.PG_SPLITTER_AUTO_CENTER)
+        # 選んだ行の説明 (読むだけ)。12-10 本人: 空だと入力欄に見える → 枠なし・パネルの地の色・最初から案内を出す
+        self.desc = wx.TextCtrl(top, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL | wx.BORDER_NONE, size=(-1, 80))
+        try:
+            self.desc.SetBackgroundColour(top.GetBackgroundColour())
+            self.desc.SetForegroundColour(wx.Colour(90, 90, 90))
+        except Exception:
+            pass
+        tv = wx.BoxSizer(wx.VERTICAL)
+        tv.Add(self.pg, 1, wx.EXPAND)
+        tv.Add(self.desc, 0, wx.EXPAND | wx.TOP, 2)
+        top.SetSizer(tv)
+        # 下の欄: 左の列 = 見出し・文字の見本・HUD の上下のボタン、右の列 = 通知の段・一覧に無い設定。
+        # 12-10 本人: 下の段はスクロールしない方が操作しやすい → 2 列にして背を低くし、仕切りを中身の高さに合わせる
+        # (窓が低すぎるときだけスクロールが出る)
+        sc = wx.ScrolledWindow(split)
+        sc.SetScrollRate(0, 12)
+        v = wx.BoxSizer(wx.VERTICAL)
+        v2 = wx.BoxSizer(wx.VERTICAL)
+        self._build_head(sc, v)
+        self.style_preview = HudStylePreview(sc, self)          # HUD の文字の見え方の見本 (前は HUD の見出しの下)
+        v.Add(self.style_preview, 0, wx.LEFT | wx.BOTTOM, 8)
+        self.hud_gi = setting_group_index('hud.scale')
+        self.pos_props = {}
+        specs = sorted(SETTING_SPECS, key=lambda s: (setting_group_index(s['key']),
+                                                     HUD_STYLE_KEYS.index(s['key']) if s['key'] in HUD_STYLE_KEYS else len(HUD_STYLE_KEYS)))
+        last_group = None
+        for i, spec in enumerate(specs):
+            gi = setting_group_index(spec['key'])
+            if gi != last_group:
+                last_group = gi
+                title = SETTING_GROUPS[gi][0] if gi < len(SETTING_GROUPS) else SETTING_GROUP_OTHER
+                cat = self.pg.Append(wxpg.PropertyCategory(title, 'cat{}'.format(gi)))
+                self.group_cats[gi] = cat
+                self.jump_targets.append((title, cat))
+                if gi == self.hud_gi:
+                    self._add_pos_rows()
+            p = self.pg.Append(self._make_prop(spec, 'p{}'.format(i)))
+            self._prop_attrs(p, spec)
+            self.props[spec['key']] = p
+            self.prop_spec[p.GetName()] = spec
+        self._build_sections(sc, v, v2)
+        cols = wx.BoxSizer(wx.HORIZONTAL)
+        cols.Add(v, 0, wx.RIGHT, 8)
+        cols.Add(v2, 1, wx.EXPAND)
+        sc.SetSizer(cols)
+        split.SetMinimumPaneSize(80)
+        split.SetSashGravity(1.0)
+        low_h = cols.GetMinSize()[1] + 6
+        split.SplitHorizontally(top, sc, -low_h)
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(bar, 0, wx.EXPAND | wx.ALL, 6)
+        outer.Add(wx.StaticLine(self), 0, wx.EXPAND)
+        outer.Add(split, 1, wx.EXPAND)
+        self.SetSizer(outer)
+        self.sc = sc
+        self.vsizer = v
+        self.pg.Bind(wxpg.EVT_PG_CHANGED, self.on_prop_changed)
+        self.pg.Bind(wxpg.EVT_PG_SELECTED, lambda e: (self._show_desc(e.GetProperty()), e.Skip()))
+        self._fill_jump()
+        self._show_desc(None)
+
+    # ---- 表の行 ----
+    @staticmethod
+    def _make_prop(spec, name):
+        label = '{}   {}'.format(spec['key'], spec['title'])
+        kind = spec['kind']
+        if kind == 'bool':
+            return wxpg.BoolProperty(label, name, False)
+        if kind == 'choice':
+            ch = [str(c) for c in spec['choices']]
+            return wxpg.EnumProperty(label, name, ch, list(range(len(ch))), 0)
+        # 数 (int / float / floatnull) も intlist / glyphmap / text も文字の行で書く (形は読むときに確かめる)。
+        # wx の数の部品 (IntProperty / FloatProperty) は使わない: 本人の wx 4.0.7 で小数の値が読み込まれなかった (12-10)
+        return wxpg.StringProperty(label, name, '')
+
+    def _add_pos_rows(self):
+        """0.1.27 (本人 12-10): HUD の上下 (hud.position の中心と、その中心の上下 [m]) を表の HUD の見出しの先頭に出す。
+        値の形は前と同じ (_pos_state)。変えるとその場でコクピットへ送る。リセット・POS RESET・HUD REBOOT は下の欄のボタン。"""
+        c = wxpg.EnumProperty('hud.position   ' + T('gui.profile.grid.pos_center'), 'pos_center',
+                              [T('gui.profile.position.eye'), T('gui.profile.position.low')], [0, 1], 0)
+        u = wxpg.StringProperty('hud.position   ' + T('gui.profile.grid.pos_up'), 'pos_up', '0.0')
+        self.pos_props['pos_center'] = self.pg.Append(c)
+        self.pos_props['pos_up'] = self.pg.Append(u)
+
+    def _prop_attrs(self, p, spec):
+        # 範囲 (Min / Max) は表に持たせない: 範囲の外を打つと propgrid が受け付けずに止まる (窓が出ることもある)。
+        # 範囲は _get_prop で丸めて、丸めた値を表に出し直す (前の行の形の SpinCtrl と同じ振る舞い)
+        try:
+            if spec['kind'] == 'bool':
+                self.pg.SetPropertyAttribute(p, 'UseCheckbox', True)
+        except Exception:
+            pass
+
+    def _set_prop(self, p, spec, v):
+        """値を表の行に出す (イベントは出ない)。型が合わなければ ValueError。"""
+        kind = spec['kind']
+        if kind == 'bool':
+            if not isinstance(v, bool):
+                raise ValueError(v)
+            shown = v
+        elif kind == 'choice':
+            ch = [str(c) for c in spec['choices']]
+            if str(v) not in ch:
+                raise ValueError(v)
+            shown = ch.index(str(v))
+        elif kind == 'int':
+            if not _is_int(v):
+                raise ValueError(v)
+            shown = _num_text(v, 'int')
+        elif kind == 'float':
+            if not _is_num(v):
+                raise ValueError(v)
+            shown = _num_text(v, 'float')
+        elif kind == 'floatnull':
+            if v is not None and not _is_num(v):
+                raise ValueError(v)
+            shown = '' if v is None else _num_text(v, 'float')
+        elif kind in ('intlist4_or_null', 'intlist_or_null'):
+            if v is None:
+                shown = ''
+            else:
+                if (not isinstance(v, list) or (kind == 'intlist4_or_null' and len(v) != 4)
+                        or not all(_is_int(n) and 1 <= n <= 128 for n in v)):
+                    raise ValueError(v)
+                shown = ', '.join(str(n) for n in v)
+        elif kind == 'glyphmap':
+            check_glyph_map(v)
+            shown = json.dumps(v, ensure_ascii=False)
+        else:                                           # text
+            if not isinstance(v, str):
+                raise ValueError(v)
+            shown = v
+        self.pg.SetPropertyValue(p, shown)
+
+    def _get_prop(self, p, spec):
+        """表の行の値を設定の値にする。形が悪ければ ValueError。"""
+        kind = spec['kind']
+        raw = self.pg.GetPropertyValue(p)
+        if kind == 'bool':
+            return bool(raw)
+        if kind == 'choice':
+            ch = [str(c) for c in spec['choices']]
+            i = int(raw)
+            if not 0 <= i < len(ch):
+                raise ValueError(raw)
+            return ch[i]
+        if kind in ('int', 'float', 'floatnull'):
+            if kind == 'floatnull':
+                t = str(raw).strip()
+                if t == '' or t.lower() == 'null':
+                    return None
+            x = _num_parse(raw)
+            if x != x or x in (float('inf'), float('-inf')):
+                raise ValueError(raw)
+            if spec['lo'] is not None:
+                x = max(float(spec['lo']), x)
+            if spec['hi'] is not None:
+                x = min(float(spec['hi']), x)
+            return int(round(x)) if kind == 'int' else float(round(x, 10))
+        if kind in ('intlist4_or_null', 'intlist_or_null'):
+            return parse_intlistn(str(raw), 4 if kind == 'intlist4_or_null' else None)
+        if kind == 'glyphmap':
+            return parse_glyph_map(str(raw))
+        t = str(raw).strip().upper()                    # text: HUD に出す文字 (大文字)
+        if not t or not all(c in LABEL_OK_CHARS for c in t):
+            raise ValueError(raw)
+        return t
+
+    def _mark(self, p, present):
+        """書く行は普通の色、書かない行 (既定値を見せるだけ) は灰色。"""
+        try:
+            if present:
+                self.pg.SetPropertyColoursToDefault(p)
+            else:
+                self.pg.SetPropertyTextColour(p, wx.Colour(*self.GRAY))
+        except Exception:
+            pass
+
+    def _show_desc(self, p):
+        if p is not None and p.GetName() in self.pos_props:
+            state = T('gui.profile.grid.pos.written') if 'hud.position' in (self.model.settings() or {}) else T('gui.profile.grid.pos.unset')
+            self.desc.SetValue('hud.position   {}\n{}\n{}'.format(T('gui.profile.section.position'),
+                                                                  T('gui.profile.position.help').replace('\n', ' '), state))
+            return
+        spec = self.prop_spec.get(p.GetName()) if p is not None else None
+        if spec is None:
+            self.desc.SetValue(T('gui.profile.grid.desc.hint'))
+            return
+        settings = self.model.settings() or {}
+        d = _fmt_default(spec['default'])
+        state = T('gui.row.default').format(d) if spec['key'] in settings else T('gui.row.default_unset').format(d)
+        self.desc.SetValue('{}   {}\n{}\n{}'.format(spec['key'], spec['title'], spec['help'], state))
+
+    def _selected_spec(self):
+        """選んでいる行と spec。隠れた行 (よく使うものだけ) は「選んでいない」と同じに扱う (spec = None)。"""
+        p = self.pg.GetSelection()
+        spec = self.prop_spec.get(p.GetName()) if p is not None else None
+        if spec is not None and not self._target_shown(p):
+            spec = None
+        return p, spec
+
+    # ---- 読み込み・変更 ----
+    def on_model_loaded(self):
+        settings = self.model.settings()
+        prof = self.model.data.get('profile')
+        name = prof.get('name') if isinstance(prof, dict) else None
+        self.name_st.SetLabel(T('gui.profile.title').format(name or os.path.basename(self.model.path or '')))
+        self.loading_head = True
+        try:
+            head_ok = prof is None or isinstance(prof, dict)
+            for key, c in self.head_ctrls.items():
+                val = prof.get(key) if isinstance(prof, dict) else None
+                c.ChangeValue('' if val is None else str(val))
+                c.Enable(head_ok)
+        finally:
+            self.loading_head = False
+        usable = settings is not None or self.model.data.get('settings') is None
+        self.loading = True
+        self.pg.Freeze()
+        try:
+            for key, p in self.props.items():
+                spec = self.prop_spec[p.GetName()]
+                present = bool(settings) and key in settings
+                ok = False
+                if present:
+                    try:
+                        self._set_prop(p, spec, settings[key])
+                        ok = True
+                    except Exception as e:
+                        print('[VC-GUI] {}: プロファイルの値 {!r} を表に出せません ({!r})。既定値を出します'.format(key, settings[key], e))
+                        ok = False
+                if not ok:
+                    try:
+                        self._set_prop(p, spec, spec['default'])
+                    except Exception as e:
+                        print('[VC-GUI] {}: 既定値を表に出せません ({})'.format(key, e))
+                self._mark(p, present)
+        finally:
+            self.pg.Thaw()
+            self.loading = False
+        self.pg.Enable(usable)
+        self.btn_write.Enable(usable)
+        self.btn_unset.Enable(usable)
+        if self.style_preview is not None:
+            self.style_preview.Refresh()
+        extra_lines = []
+        if settings:
+            for k in settings:
+                if k not in SETTING_KEYS and k not in (IND_KEY, 'hud.position'):
+                    extra_lines.append('{} = {}'.format(k, json.dumps(settings[k], ensure_ascii=False)))
+        if not usable:
+            extra_lines.append(T('gui.profile.settings_bad'))
+        self.extra.SetValue('\n'.join(extra_lines) if extra_lines else T('gui.none'))
+        self._ind_fill()
+        self._pos_fill()
+        for b in self.ind_btns.values():
+            b.Enable(usable)
+        self._show_desc(self.pg.GetSelection())
+        self.sc.Layout()
+        self.sc.FitInside()
+
+    def _restore(self, p, spec):
+        """形の悪い値を入れられたとき: ファイルの値 (無ければ既定値) に表示を戻す。"""
+        settings = self.model.settings() or {}
+        self.loading = True
+        try:
+            try:
+                self._set_prop(p, spec, settings[spec['key']] if spec['key'] in settings else spec['default'])
+            except Exception:
+                self._set_prop(p, spec, spec['default'])
+        finally:
+            self.loading = False
+
+    def on_prop_changed(self, event):
+        event.Skip()
+        if self.loading:
+            return
+        p = event.GetProperty()
+        if p is not None and p.GetName() in self.pos_props:
+            self.on_pos(False)
+            return
+        spec = self.prop_spec.get(p.GetName()) if p is not None else None
+        if spec is None:
+            return
+        try:
+            value = self._get_prop(p, spec)
+        except Exception:
+            self._restore(p, spec)
+            self.frame.set_status(T('gui.profile.grid.bad_value').format(spec['key']))
+            return
+        self._write(p, spec, value)
+
+    def _write(self, p, spec, value):
+        key = spec['key']
+        settings = self.model.settings(create=True)
+        if settings is None:
+            return
+        if key in settings and _same_setting_value(settings[key], value):
+            self.loading = True
+            try:
+                self._set_prop(p, spec, settings[key])  # 表の文字もファイルの値にそろえる (丸めて同じ値になったとき)
+            except Exception:
+                pass
+            finally:
+                self.loading = False
+            self._mark(p, True)
+            return                                  # 0.1.14 と同じ: 値が変わっていなければ送らない (#159)
+        settings[key] = value
+        self.loading = True
+        try:
+            self._set_prop(p, spec, value)          # 丸めた値・大文字にした文字を表にも出す
+        finally:
+            self.loading = False
+        self._mark(p, True)
+        if self.style_preview is not None and key in HudStylePreview.KEYS:
+            self.style_preview.Refresh()
+        self._show_desc(p)
+        self.frame.mark_dirty()
+        self.frame.send_setting_live(key, value, False)
+
+    def on_write_selected(self, write):
+        """上のボタン: 選んだ行を「書く」(今の値をプロファイルに書く) / 「既定に戻す」(書かない)。"""
+        sel = self.pg.GetSelection()
+        if sel is not None and sel.GetName() in self.pos_props and self._target_shown(sel):
+            if write:
+                self.on_pos(False)                  # HUD の上下: 今の値を書く
+            else:
+                self.on_pos_clear()                 # HUD の上下: 書かない = POS RESET と同じ (コクピットも既定に戻す)
+            self._show_desc(sel)
+            return
+        p, spec = self._selected_spec()
+        if spec is None:
+            self.frame.set_status(T('gui.pick_row'))
+            return
+        if write:
+            try:
+                value = self._get_prop(p, spec)
+            except Exception:
+                self._restore(p, spec)
+                self.frame.set_status(T('gui.profile.grid.bad_value').format(spec['key']))
+                return
+            self._write(p, spec, value)
+            return
+        settings = self.model.settings(create=False)
+        key = spec['key']
+        if settings is None or key not in settings:
+            return
+        del settings[key]
+        self.loading = True
+        try:
+            self._set_prop(p, spec, spec['default'])
+        finally:
+            self.loading = False
+        self._mark(p, False)
+        if self.style_preview is not None and key in HudStylePreview.KEYS:
+            self.style_preview.Refresh()
+        self._show_desc(p)
+        self.frame.mark_dirty()
+        self.frame.send_setting_live(key, None, True)
+
+    # ---- HUD の上下 (表の 2 行) ----
+    def _pos_fill(self):
+        st = self._pos_state()
+        self.loading = True
+        try:
+            self.pg.SetPropertyValue(self.pos_props['pos_center'], 0 if st['center'] == 'eye' else 1)
+            try:
+                up = float(st['adjust'][st['center']][1])
+            except (TypeError, ValueError):
+                up = 0.0
+            self.pg.SetPropertyValue(self.pos_props['pos_up'], _num_text(up, 'float'))
+        finally:
+            self.loading = False
+        present = 'hud.position' in (self.model.settings() or {})
+        for p in self.pos_props.values():
+            self._mark(p, present)
+
+    def on_pos(self, reset):
+        """表の HUD の上下の行 (と下の欄のリセット) から hud.position を書き、コクピットへその場で送る。形は行の形の on_pos と同じ。"""
+        if self.loading:
+            return
+        settings = self.model.settings(create=True)
+        if settings is None:
+            return
+        st = self._pos_state()
+        center = 'eye' if int(self.pg.GetPropertyValue(self.pos_props['pos_center']) or 0) <= 0 else 'low'
+        if center != st['center'] and not reset:
+            st['center'] = center                    # 中心を変えたら、その中心の上下を見せる (値は変えない)
+        else:
+            if reset:
+                up = 0.0
+                st['adjust'][center][0] = 0.0
+            else:
+                try:
+                    up = _num_parse(self.pg.GetPropertyValue(self.pos_props['pos_up']))
+                    if up != up:
+                        raise ValueError(up)
+                except Exception:
+                    self._pos_fill()
+                    self.frame.set_status(T('gui.profile.grid.bad_value').format('hud.position'))
+                    return
+                up = round(max(-0.3, min(0.3, up)), 4)
+            st['adjust'][center][1] = up
+            st['center'] = center
+        settings['hud.position'] = st
+        self._pos_fill()
+        self._show_desc(self.pg.GetSelection())
+        self.frame.mark_dirty()
+        self.frame.send_setting_live('hud.position', st, False)
+
+    def style_value(self, key):
+        p = self.props.get(key)
+        if p is None:
+            return 0.0
+        spec = self.prop_spec[p.GetName()]
+        settings = self.model.settings() or {}
+        v = settings.get(key, spec['default'])
+        try:
+            return max(0.0, min(1.0, float(v)))
+        except Exception:
+            return float(spec['default'])
+
+    # ---- 簡易表示と「移動」 ----
+    def apply_simple(self):
+        simple = self.chk_simple.GetValue()
+        seen = set()
+        self.pg.Freeze()
+        try:
+            for key, p in self.props.items():
+                on = (not simple) or key in SIMPLE_SETTING_KEYS
+                self.pg.HideProperty(p, not on)
+                if on:
+                    seen.add(setting_group_index(key))
+            seen.add(self.hud_gi)                        # HUD の上下の行はいつも出す (よく使う)
+            for gi, cat in self.group_cats.items():
+                self.pg.HideProperty(cat, gi not in seen, wxpg.PG_DONT_RECURSE)
+            p = self.pg.GetSelection()
+            if p is not None and not self._target_shown(p):      # 隠れた行を選んだままにしない (上のボタンが見えない行に効かないように)
+                self.pg.ClearSelection()
+                self._show_desc(None)
+        finally:
+            self.pg.Thaw()
+        self._fill_jump()
+
+    def _target_shown(self, h):
+        if isinstance(h, wx.Window):
+            return h.IsShown()
+        try:
+            return not h.HasFlag(wxpg.PG_PROP_HIDDEN)
+        except Exception:
+            return True
+
+    def _fill_jump(self):
+        self.jump_shown = [(t, h) for t, h in self.jump_targets if self._target_shown(h)]
+        self.ch_jump.Set([t for t, _ in self.jump_shown])
+
+    def on_jump(self, event):
+        i = self.ch_jump.GetSelection()
+        target = self.jump_shown[i][1] if 0 <= i < len(self.jump_shown) else None
+        if target is None:
+            return
+        try:
+            if isinstance(target, wx.Window):          # 下の欄 (HUD の上下・通知の段など)
+                y = self.sc.CalcUnscrolledPosition(target.GetPosition())[1]
+                self.sc.Scroll(0, max(0, y // 12))
+            else:
+                self.pg.EnsureVisible(target)
+                self.pg.SelectProperty(target, False)
+        except Exception as e:
+            self.frame.set_status(T('gui.profile.jump_failed').format(e))
 
 
 def _same_setting_value(a, b):
@@ -2838,17 +3487,10 @@ class HudStylePreview(wx.Panel):
         self.SetMinSize((self.W, self.H))
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_ERASE_BACKGROUND, lambda e: None)
-        self.SetToolTip(T('gui.hud_preview.tip'))
+        self.SetToolTip(T('gui.hud_preview.tip.grid' if getattr(tab, 'GRID_FORM', False) else 'gui.hud_preview.tip'))
 
     def _value(self, key):
-        for row in self.tab.rows:
-            if row.spec['key'] == key:
-                try:
-                    v = row.get_value() if row.chk.GetValue() else row.spec['default']
-                    return max(0.0, min(1.0, float(v)))
-                except Exception:
-                    return float(row.spec['default'])
-        return 0.0
+        return self.tab.style_value(key)        # 0.1.27: 行の形でも表の形でも、タブから読む
 
     def on_paint(self, event):
         pdc = wx.PaintDC(self)          # 必ず作る (作らないと描き直しが続く)
@@ -3117,17 +3759,21 @@ class CockpitTab(wx.Panel):
         self.update_status(None)
 
     def update_status(self, st):
-        """status (動いていれば dict、止まっていれば None) を画面に反映する。1 秒ごとに呼ばれる。"""
+        """status (動いていれば dict、止まっていれば None) を画面に反映する。1 秒ごとに呼ばれる。
+        0.1.27: 前と同じなら部品に触らない (毎秒の Enable と SetLabel をやめる)。"""
         running = st is not None
-        for c in self.ctrls:
-            try:
-                c.Enable(running)
-            except Exception:
-                pass
+        if running != getattr(self, '_shown_running', None):
+            self._shown_running = running
+            for c in self.ctrls:
+                try:
+                    c.Enable(running)
+                except Exception:
+                    pass
+        text = cockpit_summary(st) if running else T('gui.cockpit.stopped')
+        if self.info.GetLabel() != text:
+            self.info.SetLabel(text)
         if not running:
-            self.info.SetLabel(T('gui.cockpit.stopped'))
             return
-        self.info.SetLabel(cockpit_summary(st))
         profiles = st.get('profiles')
         profiles = [str(p) for p in profiles] if isinstance(profiles, list) else []
         cur = st.get('profile_file')
@@ -4639,6 +5285,14 @@ class PanelTab(wx.Panel):
 # ==============================================================================
 # 窓
 # ==============================================================================
+def _count_windows(w):
+    """(0.1.27) w の下の子の窓 (部品) の数 (w 自身は数えない)。切り分け用。"""
+    n = 0
+    for c in w.GetChildren():
+        n += 1 + _count_windows(c)
+    return n
+
+
 class MainFrame(wx.Frame):
     def __init__(self, first_profile=None, log_path=None, status_path=None, cmd_path=None, alive_path=None):
         wx.Frame.__init__(self, None, title=T('gui.title', version=VC_GUI_VERSION), size=WINDOW_SIZE)
@@ -4648,6 +5302,10 @@ class MainFrame(wx.Frame):
         self.cockpit_status = None      # 最後に読んだ状態 (止まっていれば None)
         self.model = ProfileModel()
         self.profile_paths = []
+        self._move_n = 0
+        self._move_t0 = 0.0
+        self._tick_n = 0
+        self._settings_stale = False    # 0.1.27 (G6): 設定のタブが見えていない間にコクピットの値が変わった
         load_pad_font()                 # 印の字体を先に登録する (読めなくても落とさない)
         self.CreateStatusBar()
         self.SetMinSize((900, 600))
@@ -4674,7 +5332,15 @@ class MainFrame(wx.Frame):
         self.cockpit_tab = CockpitTab(self.nb, self)
         self.log_tab = LogTab(self.nb, self, log_path)
         self.config_tab = ConfigTab(self.nb, self)
-        self.settings_tab = SettingsTab(self.nb, self)
+        self.settings_tab = None
+        if SETTINGS_TAB_STYLE == 'grid' and wxpg is not None:          # 0.1.27: 表の形 (窓を動かす重さ、Muse #173)
+            try:
+                self.settings_tab = SettingsGridTab(self.nb, self)
+            except Exception as e:                                  # 表が作れなくても窓は開く (前の行の形に戻す)
+                print('[VC-GUI] 設定のタブの表が作れないので、行の形にします: {}'.format(e))
+                self.settings_tab = None
+        if self.settings_tab is None:
+            self.settings_tab = SettingsTab(self.nb, self)
         self.button_tab = ButtonTab(self.nb, self)
         self.panel_tab = PanelTab(self.nb, self)
         self.nb.AddPage(self.cockpit_tab, T('gui.tab.cockpit'))     # 0.1.21: 言語ファイルから
@@ -4717,10 +5383,16 @@ class MainFrame(wx.Frame):
         # (どちらも主スレッドで動くので、動かす処理を待たせていた)。動かし終えたら追いつく。
         self.moving = False
         try:
-            self.Bind(wx.EVT_MOVE_START, lambda e: (setattr(self, 'moving', True), e.Skip()))
-            self.Bind(wx.EVT_MOVE_END, lambda e: (setattr(self, 'moving', False), e.Skip()))
+            self.Bind(wx.EVT_MOVE_START, self.on_move_start)
+            self.Bind(wx.EVT_MOVE_END, self.on_move_end)
         except Exception:
             pass
+        # 0.1.27 (Muse #173/002): 動かしている間の 1 ステップごとの EVT_MOVE には、ふだん Python の処理をつながない
+        # (1000Hz のマウスでは最大 1000 回/秒。1 回ごとの呼び出しの代金が積み重なって、窓が遅れてついてくる)。
+        # 始めと終わり (MOVE_START / END) だけ見る。数えるのは MOVE_COUNT_DEBUG のときだけ。
+        if MOVE_COUNT_DEBUG:
+            self.Bind(wx.EVT_MOVE, self.on_move_count)
+        self.Bind(wx.EVT_ICONIZE, self.on_iconize)
 
     # ---- 共通 ----
     def set_status(self, text):
@@ -4737,13 +5409,71 @@ class MainFrame(wx.Frame):
         self.dirty_st.SetLabel(T('gui.main.unsaved') if self.model.dirty else '')
         self.bar.Layout()
 
+    def on_move_start(self, event):
+        self.moving = True
+        self._move_n = 0
+        self._move_t0 = time.time()
+        event.Skip()
+
+    def on_move_end(self, event):
+        self.moving = False
+        if MOVE_COUNT_DEBUG:
+            try:
+                dt = max(0.001, time.time() - self._move_t0)
+                self.log_tab.add_note(T('gui.main.move_count').format(self._move_n, dt, self._move_n / dt))
+                if not getattr(self, '_parts_noted', False):      # 1 回だけ: タブごとの部品 (子の窓) の数 (12-10: 数に比例して重い)
+                    self._parts_noted = True
+                    parts = ['{} {}'.format(self.nb.GetPageText(i), _count_windows(self.nb.GetPage(i))) for i in range(self.nb.GetPageCount())]
+                    self.log_tab.add_note(T('gui.main.parts_count').format(_count_windows(self), ', '.join(parts)))
+            except Exception:
+                pass
+        event.Skip()
+
+    def on_move_count(self, event):
+        self._move_n = getattr(self, '_move_n', 0) + 1     # MOVE_COUNT_DEBUG のときだけ (切り分け用)
+        event.Skip()
+
+    def is_moving(self):
+        """(0.1.27) 窓を動かしている最中か (EVT_MOVE_START から EVT_MOVE_END まで)。"""
+        return bool(getattr(self, 'moving', False))
+
+    def page_visible(self, page):
+        """(0.1.27) そのタブが今見えているか (最小化していない、かつ前に出ているタブ)。
+        見えていない間は、読むだけ読んで画面に出すのは見えたときに 1 回 (本人 12-08 の依頼、作業所の GUI_見ていないときの描画.md)。"""
+        try:
+            if self.IsIconized():
+                return False
+            return self.nb.GetCurrentPage() is page
+        except Exception:
+            return True
+
+    def on_iconize(self, event):
+        try:
+            if not event.IsIconized():
+                self.on_tick(None)              # 戻ったら、間引いていた状態の読みをすぐに 1 回
+                self._show_page(self.nb.GetCurrentPage())
+        except Exception as e:
+            self.set_status(T('gui.main.status_failed').format(e))
+        event.Skip()
+
+    def _show_page(self, page):
+        """(0.1.27) タブが見えるようになったとき: 見えていない間に溜めた分を出す。"""
+        if page is self.log_tab:
+            self.log_tab.on_visible()
+        elif page is self.settings_tab and self._settings_stale:
+            self._settings_stale = False
+            self.settings_tab.on_model_loaded()
+
     def on_tick(self, event):
         """1 秒ごと: 生存の印を書く → 状態を読んで帯とコクピットのタブに出す。"""
         if not write_alive(self.alive_path):
             self.set_status(T('gui.main.alive_failed').format(self.alive_path))
         try:
-            if getattr(self, 'moving', False):
+            if self.is_moving():
                 return                          # 0.1.23: 窓を動かしている間は生存の印だけ
+            self._tick_n += 1
+            if event is not None and self.IsIconized() and self._tick_n % max(1, int(ICONIC_READ_EVERY)) != 0:
+                return                          # 0.1.27 (G3): 最小化中は読む回数を落とす (生存の印は上で毎回書いた)
             st = read_cockpit_status(self.status_path)
             self.cockpit_status = st
             text = cockpit_summary(st)
@@ -4807,7 +5537,11 @@ class MainFrame(wx.Frame):
             return
         if not changed:
             return
-        self.settings_tab.on_model_loaded()
+        if self.page_visible(self.settings_tab):
+            self._settings_stale = False        # 見えているので今作り直す (戻ったときに 2 回作らない)
+            self.settings_tab.on_model_loaded()
+        else:
+            self._settings_stale = True         # 0.1.27 (G6, Muse #171): 表の作り直しは、設定のタブが見えたときに 1 回
         self.mark_dirty()
         msg = T('gui.main.cockpit_settings_shown').format(', '.join(sorted(changed)))
         self.set_status(msg)
@@ -4834,6 +5568,10 @@ class MainFrame(wx.Frame):
 
     def on_page(self, event):
         page = self.nb.GetCurrentPage()      # 0.1.5: プロファイルの欄はどのタブでも出したまま
+        try:
+            self._show_page(page)               # 0.1.27: 見えていない間に溜めた分 (ログ・設定の表)
+        except Exception as e:
+            self.set_status(T('gui.main.status_failed').format(e))
         if page is self.button_tab:
             try:
                 self.button_tab.refresh()       # プロファイルのタブで settings を変えたあとに合わせる
@@ -4888,6 +5626,7 @@ class MainFrame(wx.Frame):
 
     def after_model_load(self):
         self.update_dirty_label()
+        self._settings_stale = False
         self.settings_tab.on_model_loaded()
         self.button_tab.on_model_loaded()
         self.panel_tab.on_model_loaded()
