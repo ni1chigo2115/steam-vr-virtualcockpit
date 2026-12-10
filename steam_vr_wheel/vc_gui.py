@@ -146,6 +146,10 @@ import sys
 import time
 
 import wx
+try:                                       # 0.1.27: 設定のタブの表 (行を描くだけで、行ごとに窓を作らない)
+    import wx.propgrid as wxpg
+except ImportError:
+    wxpg = None
 
 try:                                       # 0.1.21: 言語ファイル (lang/vc_<名前>.json) から表示の文字を引く
     from steam_vr_wheel import vc_lang
@@ -174,6 +178,9 @@ LOG_READ_CHUNK_BYTES = 1024 * 1024      # [CONFIG] 1 回の読み込みの上限
 STATUS_STALE_SEC = 5.0                  # [CONFIG] status の time がこれより古ければ「止まっている」
 TICK_MS = 1000                          # [CONFIG] 生存の印を書く・状態を読む間隔 (ミリ秒)
 ICONIC_READ_EVERY = 5                   # [CONFIG] (0.1.27) 最小化している間は、状態を読むのを TICK_MS の何回に 1 回にするか (生存の印は毎回書く)
+SETTINGS_TAB_STYLE = 'grid'             # [CONFIG] (0.1.27) プロファイルの設定のタブの形。'grid' = 表 (wx.propgrid、既定) / 'rows' = 前の行の形。
+                                        #   本人 12-10 の実測: 部品 (子の窓) が多いほど窓を動かすのが重い (3000 個で 24 回/秒、表なら 3000 行で約 500 回/秒)。
+                                        #   'rows' は 1 行に 8〜10 個の窓を作る (131 行で 1000 個を超える)。表で困ったときに戻す用
 MOVE_COUNT_DEBUG = False                # [CONFIG] (0.1.27) True = 窓を動かした回数 (EVT_MOVE) を数えて、動かし終えたらログのタブに 1 行出す (切り分け用、Muse #173)。
                                         #   ふだんは False: EVT_MOVE に Python の処理をつなぐと、マウスの 1 ステップごとに代金がかかり、動かすのが重くなるため
 WINDOW_SIZE = (1200, 780)               # [CONFIG] 窓の大きさ
@@ -2506,24 +2513,7 @@ class SettingsTab(wx.Panel):
         sc = wx.ScrolledWindow(self)
         sc.SetScrollRate(0, 12)
         v = wx.BoxSizer(wx.VERTICAL)
-        self.name_st = _bold(wx.StaticText(sc, label=''))
-        v.Add(self.name_st, 0, wx.ALL, 8)
-        # プロファイルの見出し (profile の id / name / note)。空にしたらキーごと消す
-        self.loading_head = False
-        self.head_ctrls = {}
-        self.head_box = wx.Panel(sc)
-        gs = wx.FlexGridSizer(3, 2, 4, 8)
-        for key, title, style, size in (('id', T('gui.profile.head.id'), 0, (700, -1)),
-                                         ('name', T('gui.profile.head.name'), 0, (700, -1)),
-                                         ('note', T('gui.profile.head.note'), wx.TE_MULTILINE, (700, 70))):
-            gs.Add(wx.StaticText(self.head_box, label=title), 0, wx.ALIGN_TOP | wx.TOP, 4)
-            c = wx.TextCtrl(self.head_box, style=style, size=size)
-            gs.Add(c, 0)
-            c.Bind(wx.EVT_TEXT, lambda e, k=key: self.on_head_text(e, k))
-            self.head_ctrls[key] = c
-        self.head_box.SetSizer(gs)
-        v.Add(self.head_box, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.write.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
+        self._build_head(sc, v)
         # 0.1.5: 見出しごとにまとめて並べ、上の「移動」で見出しへ飛ぶ (項目が増えて長くなったため)
         # 0.1.22 (本人 12-07): 「移動」はスクロールの外 (タブの一番上) に固定し、いつでも飛べるようにする。
         #   「よく使うものだけ」で SIMPLE_SETTING_KEYS の項目だけにする (簡易表示)。
@@ -2563,6 +2553,40 @@ class SettingsTab(wx.Panel):
             line = wx.StaticLine(sc)
             self.row_lines[row] = line
             v.Add(line, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 8)
+        self._build_sections(sc, v)
+        sc.SetSizer(v)
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(bar, 0, wx.EXPAND | wx.ALL, 6)
+        outer.Add(wx.StaticLine(self), 0, wx.EXPAND)
+        outer.Add(sc, 1, wx.EXPAND)
+        self.SetSizer(outer)
+        self.sc = sc
+        self.vsizer = v
+        self._fill_jump()
+
+    def _build_head(self, sc, v):
+        """(0.1.27) プロファイルの名前と見出し (id / name / note) の欄。行の形でも表の形でも使う。"""
+        self.name_st = _bold(wx.StaticText(sc, label=''))
+        v.Add(self.name_st, 0, wx.ALL, 8)
+        # プロファイルの見出し (profile の id / name / note)。空にしたらキーごと消す
+        self.loading_head = False
+        self.head_ctrls = {}
+        self.head_box = wx.Panel(sc)
+        gs = wx.FlexGridSizer(3, 2, 4, 8)
+        for key, title, style, size in (('id', T('gui.profile.head.id'), 0, (700, -1)),
+                                         ('name', T('gui.profile.head.name'), 0, (700, -1)),
+                                         ('note', T('gui.profile.head.note'), wx.TE_MULTILINE, (700, 70))):
+            gs.Add(wx.StaticText(self.head_box, label=title), 0, wx.ALIGN_TOP | wx.TOP, 4)
+            c = wx.TextCtrl(self.head_box, style=style, size=size)
+            gs.Add(c, 0)
+            c.Bind(wx.EVT_TEXT, lambda e, k=key: self.on_head_text(e, k))
+            self.head_ctrls[key] = c
+        self.head_box.SetSizer(gs)
+        v.Add(self.head_box, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.write.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
+
+    def _build_sections(self, sc, v):
+        """(0.1.27) 設定の一覧の後ろの欄 (HUD の上下、通知の段、一覧に無い設定)。行の形でも表の形でも使う。"""
         # 0.1.16: HUD の上下 (hud.position の adjust)。基本は 窓の中心 → 板の中心 の軸。軸を上下に動かす (RECENTER は使わない)
         head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.position')))
         self.jump_targets.append((T('gui.profile.section.position'), head))
@@ -2614,15 +2638,6 @@ class SettingsTab(wx.Panel):
         v.Add(head, 0, wx.ALL, 8)
         self.extra = wx.TextCtrl(sc, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 120))
         v.Add(self.extra, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        sc.SetSizer(v)
-        outer = wx.BoxSizer(wx.VERTICAL)
-        outer.Add(bar, 0, wx.EXPAND | wx.ALL, 6)
-        outer.Add(wx.StaticLine(self), 0, wx.EXPAND)
-        outer.Add(sc, 1, wx.EXPAND)
-        self.SetSizer(outer)
-        self.sc = sc
-        self.vsizer = v
-        self._fill_jump()
 
     def _fill_jump(self):
         """0.1.22: 「移動」の選択肢を、いま見えている見出しだけで作り直す。"""
@@ -2830,6 +2845,17 @@ class SettingsTab(wx.Panel):
             self.name_st.SetLabel(T('gui.profile.title').format(text or os.path.basename(self.model.path or '')))
         self.frame.mark_dirty()
 
+    def style_value(self, key):
+        """見本 (HudStylePreview) に使う値 (0〜1)。書かない行は既定値。"""
+        for row in self.rows:
+            if row.spec['key'] == key:
+                try:
+                    v = row.get_value() if row.chk.GetValue() else row.spec['default']
+                    return max(0.0, min(1.0, float(v)))
+                except Exception:
+                    return float(row.spec['default'])
+        return 0.0
+
     def on_row_change(self, row):
         key = row.spec['key']
         settings = self.model.settings(create=True)
@@ -2848,6 +2874,417 @@ class SettingsTab(wx.Panel):
             del settings[key]
         self.frame.mark_dirty()
         self.frame.send_setting_live(key, settings.get(key), not row.chk.GetValue())   # 0.1.12: その場でコクピットへ
+
+
+class SettingsGridTab(SettingsTab):
+    """(0.1.27) プロファイルの設定のタブの表の形 (SETTINGS_TAB_STYLE = 'grid')。
+    本人 12-10 の実測 (Muse #173): Windows では子の窓の数に比例して、窓を動かす 1 ステップが重くなる (隠しても効く)。
+    前の行の形 (SettingsTab) は 1 行に 8〜10 個の窓を作るので、131 行で 1000 個を超えていた。
+    ここでは wx.propgrid で行を描くだけにし、編集する行にだけ入力の部品を出す (表全体で窓は数個)。
+    設定の扱いは前と同じ: 灰色の行 = プロファイルに書かない (既定値を見せるだけ)、値を変えると書いてその場でコクピットへ送る。
+    「書かない」に戻すのは上の「既定に戻す」(選んだ行)。見出し・HUD の上下・通知の段・一覧に無い設定は下の欄 (前と同じ作り)。"""
+
+    GRAY = (140, 140, 140)
+
+    def __init__(self, parent, frame):
+        wx.Panel.__init__(self, parent)
+        self.frame = frame
+        self.model = frame.model
+        self.rows = []                      # 行の形の名残 (使わない)
+        self.style_preview = None
+        self.loading = False
+        self.props = {}                     # 設定の名前 → 表の行
+        self.prop_spec = {}                 # 表の行の名前 ('p<番号>') → spec
+        self.group_cats = {}                # 見出しの番号 → 表の見出し行
+        self.group_heads = {}
+        self.jump_targets = []              # [(見出しの文字, 表の見出し行 または 下の欄の見出しの部品)]
+        bar = wx.Panel(self)
+        hb = wx.BoxSizer(wx.HORIZONTAL)
+        hb.Add(wx.StaticText(bar, label=T('gui.profile.jump')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        self.ch_jump = wx.Choice(bar, choices=[])
+        hb.Add(self.ch_jump, 0, wx.RIGHT, 16)
+        self.chk_simple = wx.CheckBox(bar, label=T('gui.profile.simple'))
+        self.chk_simple.SetToolTip(T('gui.profile.simple.tip'))
+        hb.Add(self.chk_simple, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 16)
+        self.btn_write = wx.Button(bar, label=T('gui.profile.grid.write'))
+        self.btn_write.SetToolTip(T('gui.profile.grid.write.tip'))
+        hb.Add(self.btn_write, 0, wx.RIGHT, 6)
+        self.btn_unset = wx.Button(bar, label=T('gui.profile.grid.unset'))
+        self.btn_unset.SetToolTip(T('gui.profile.grid.unset.tip'))
+        hb.Add(self.btn_unset, 0)
+        bar.SetSizer(hb)
+        self.ch_jump.Bind(wx.EVT_CHOICE, self.on_jump)
+        self.chk_simple.Bind(wx.EVT_CHECKBOX, lambda e: self.apply_simple())
+        self.btn_write.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(True))
+        self.btn_unset.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(False))
+
+        split = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE)
+        top = wx.Panel(split)
+        self.pg = wxpg.PropertyGrid(top, style=wxpg.PG_SPLITTER_AUTO_CENTER)
+        self.desc = wx.TextCtrl(top, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(-1, 64))
+        tv = wx.BoxSizer(wx.VERTICAL)
+        tv.Add(self.pg, 1, wx.EXPAND)
+        tv.Add(self.desc, 0, wx.EXPAND | wx.TOP, 2)
+        top.SetSizer(tv)
+        sc = wx.ScrolledWindow(split)
+        sc.SetScrollRate(0, 12)
+        v = wx.BoxSizer(wx.VERTICAL)
+        self._build_head(sc, v)
+        self.style_preview = HudStylePreview(sc, self)          # HUD の文字の見え方の見本 (前は HUD の見出しの下)
+        v.Add(self.style_preview, 0, wx.LEFT | wx.BOTTOM, 8)
+        specs = sorted(SETTING_SPECS, key=lambda s: (setting_group_index(s['key']),
+                                                     HUD_STYLE_KEYS.index(s['key']) if s['key'] in HUD_STYLE_KEYS else len(HUD_STYLE_KEYS)))
+        last_group = None
+        for i, spec in enumerate(specs):
+            gi = setting_group_index(spec['key'])
+            if gi != last_group:
+                last_group = gi
+                title = SETTING_GROUPS[gi][0] if gi < len(SETTING_GROUPS) else SETTING_GROUP_OTHER
+                cat = self.pg.Append(wxpg.PropertyCategory(title, 'cat{}'.format(gi)))
+                self.group_cats[gi] = cat
+                self.jump_targets.append((title, cat))
+            p = self.pg.Append(self._make_prop(spec, 'p{}'.format(i)))
+            self._prop_attrs(p, spec)
+            self.props[spec['key']] = p
+            self.prop_spec[p.GetName()] = spec
+        self._build_sections(sc, v)
+        sc.SetSizer(v)
+        split.SetMinimumPaneSize(80)
+        split.SetSashGravity(1.0)
+        split.SplitHorizontally(top, sc, -260)
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(bar, 0, wx.EXPAND | wx.ALL, 6)
+        outer.Add(wx.StaticLine(self), 0, wx.EXPAND)
+        outer.Add(split, 1, wx.EXPAND)
+        self.SetSizer(outer)
+        self.sc = sc
+        self.vsizer = v
+        self.pg.Bind(wxpg.EVT_PG_CHANGED, self.on_prop_changed)
+        self.pg.Bind(wxpg.EVT_PG_SELECTED, lambda e: (self._show_desc(e.GetProperty()), e.Skip()))
+        self._fill_jump()
+
+    # ---- 表の行 ----
+    @staticmethod
+    def _make_prop(spec, name):
+        label = '{}   {}'.format(spec['key'], spec['title'])
+        kind = spec['kind']
+        if kind == 'bool':
+            return wxpg.BoolProperty(label, name, False)
+        if kind == 'choice':
+            ch = [str(c) for c in spec['choices']]
+            return wxpg.EnumProperty(label, name, ch, list(range(len(ch))), 0)
+        if kind == 'int':
+            return wxpg.IntProperty(label, name, 0)
+        if kind == 'float':
+            return wxpg.FloatProperty(label, name, 0.0)
+        return wxpg.StringProperty(label, name, '')      # floatnull / intlist / glyphmap / text は文字で書く (形は読むときに確かめる)
+
+    def _prop_attrs(self, p, spec):
+        kind = spec['kind']
+        try:
+            if kind == 'bool':
+                self.pg.SetPropertyAttribute(p, 'UseCheckbox', True)
+            elif kind in ('int', 'float'):
+                if spec['lo'] is not None:
+                    self.pg.SetPropertyAttribute(p, 'Min', spec['lo'])
+                if spec['hi'] is not None:
+                    self.pg.SetPropertyAttribute(p, 'Max', spec['hi'])
+                if kind == 'float':
+                    self.pg.SetPropertyAttribute(p, 'Precision', 4)
+        except Exception:
+            pass                                        # 飾り (範囲は読むときにも丸める)
+
+    def _set_prop(self, p, spec, v):
+        """値を表の行に出す (イベントは出ない)。型が合わなければ ValueError。"""
+        kind = spec['kind']
+        if kind == 'bool':
+            if not isinstance(v, bool):
+                raise ValueError(v)
+            shown = v
+        elif kind == 'choice':
+            ch = [str(c) for c in spec['choices']]
+            if str(v) not in ch:
+                raise ValueError(v)
+            shown = ch.index(str(v))
+        elif kind == 'int':
+            if not _is_int(v):
+                raise ValueError(v)
+            shown = int(v)
+        elif kind == 'float':
+            if not _is_num(v):
+                raise ValueError(v)
+            shown = float(v)
+        elif kind == 'floatnull':
+            if v is not None and not _is_num(v):
+                raise ValueError(v)
+            shown = '' if v is None else str(v)
+        elif kind in ('intlist4_or_null', 'intlist_or_null'):
+            if v is None:
+                shown = ''
+            else:
+                if (not isinstance(v, list) or (kind == 'intlist4_or_null' and len(v) != 4)
+                        or not all(_is_int(n) and 1 <= n <= 128 for n in v)):
+                    raise ValueError(v)
+                shown = ', '.join(str(n) for n in v)
+        elif kind == 'glyphmap':
+            check_glyph_map(v)
+            shown = json.dumps(v, ensure_ascii=False)
+        else:                                           # text
+            if not isinstance(v, str):
+                raise ValueError(v)
+            shown = v
+        self.pg.SetPropertyValue(p, shown)
+
+    def _get_prop(self, p, spec):
+        """表の行の値を設定の値にする。形が悪ければ ValueError。"""
+        kind = spec['kind']
+        raw = self.pg.GetPropertyValue(p)
+        if kind == 'bool':
+            return bool(raw)
+        if kind == 'choice':
+            ch = [str(c) for c in spec['choices']]
+            i = int(raw)
+            if not 0 <= i < len(ch):
+                raise ValueError(raw)
+            return ch[i]
+        if kind in ('int', 'float', 'floatnull'):
+            if kind == 'floatnull':
+                t = str(raw).strip()
+                if t == '' or t.lower() == 'null':
+                    return None
+                raw = float(t)
+            x = float(raw)
+            if spec['lo'] is not None:
+                x = max(float(spec['lo']), x)
+            if spec['hi'] is not None:
+                x = min(float(spec['hi']), x)
+            return int(round(x)) if kind == 'int' else float(round(x, 4))
+        if kind in ('intlist4_or_null', 'intlist_or_null'):
+            return parse_intlistn(str(raw), 4 if kind == 'intlist4_or_null' else None)
+        if kind == 'glyphmap':
+            return parse_glyph_map(str(raw))
+        t = str(raw).strip().upper()                    # text: HUD に出す文字 (大文字)
+        if not t or not all(c in LABEL_OK_CHARS for c in t):
+            raise ValueError(raw)
+        return t
+
+    def _mark(self, p, present):
+        """書く行は普通の色、書かない行 (既定値を見せるだけ) は灰色。"""
+        try:
+            if present:
+                self.pg.SetPropertyColoursToDefault(p)
+            else:
+                self.pg.SetPropertyTextColour(p, wx.Colour(*self.GRAY))
+        except Exception:
+            pass
+
+    def _show_desc(self, p):
+        spec = self.prop_spec.get(p.GetName()) if p is not None else None
+        if spec is None:
+            self.desc.SetValue('')
+            return
+        settings = self.model.settings() or {}
+        d = _fmt_default(spec['default'])
+        state = T('gui.row.default').format(d) if spec['key'] in settings else T('gui.row.default_unset').format(d)
+        self.desc.SetValue('{}   {}\n{}\n{}'.format(spec['key'], spec['title'], spec['help'], state))
+
+    def _selected_spec(self):
+        p = self.pg.GetSelection()
+        spec = self.prop_spec.get(p.GetName()) if p is not None else None
+        return p, spec
+
+    # ---- 読み込み・変更 ----
+    def on_model_loaded(self):
+        settings = self.model.settings()
+        prof = self.model.data.get('profile')
+        name = prof.get('name') if isinstance(prof, dict) else None
+        self.name_st.SetLabel(T('gui.profile.title').format(name or os.path.basename(self.model.path or '')))
+        self.loading_head = True
+        try:
+            head_ok = prof is None or isinstance(prof, dict)
+            for key, c in self.head_ctrls.items():
+                val = prof.get(key) if isinstance(prof, dict) else None
+                c.ChangeValue('' if val is None else str(val))
+                c.Enable(head_ok)
+        finally:
+            self.loading_head = False
+        usable = settings is not None or self.model.data.get('settings') is None
+        self.loading = True
+        self.pg.Freeze()
+        try:
+            for key, p in self.props.items():
+                spec = self.prop_spec[p.GetName()]
+                present = bool(settings) and key in settings
+                ok = False
+                if present:
+                    try:
+                        self._set_prop(p, spec, settings[key])
+                        ok = True
+                    except Exception:
+                        ok = False
+                if not ok:
+                    self._set_prop(p, spec, spec['default'])
+                self._mark(p, present)
+        finally:
+            self.pg.Thaw()
+            self.loading = False
+        self.pg.Enable(usable)
+        self.btn_write.Enable(usable)
+        self.btn_unset.Enable(usable)
+        if self.style_preview is not None:
+            self.style_preview.Refresh()
+        extra_lines = []
+        if settings:
+            for k in settings:
+                if k not in SETTING_KEYS and k not in (IND_KEY, 'hud.position'):
+                    extra_lines.append('{} = {}'.format(k, json.dumps(settings[k], ensure_ascii=False)))
+        if not usable:
+            extra_lines.append(T('gui.profile.settings_bad'))
+        self.extra.SetValue('\n'.join(extra_lines) if extra_lines else T('gui.none'))
+        self._ind_fill()
+        self._pos_fill()
+        for b in self.ind_btns.values():
+            b.Enable(usable)
+        self._show_desc(self.pg.GetSelection())
+        self.sc.Layout()
+        self.sc.FitInside()
+
+    def _restore(self, p, spec):
+        """形の悪い値を入れられたとき: ファイルの値 (無ければ既定値) に表示を戻す。"""
+        settings = self.model.settings() or {}
+        self.loading = True
+        try:
+            try:
+                self._set_prop(p, spec, settings[spec['key']] if spec['key'] in settings else spec['default'])
+            except Exception:
+                self._set_prop(p, spec, spec['default'])
+        finally:
+            self.loading = False
+
+    def on_prop_changed(self, event):
+        event.Skip()
+        if self.loading:
+            return
+        p = event.GetProperty()
+        spec = self.prop_spec.get(p.GetName()) if p is not None else None
+        if spec is None:
+            return
+        try:
+            value = self._get_prop(p, spec)
+        except Exception:
+            self._restore(p, spec)
+            self.frame.set_status(T('gui.profile.grid.bad_value').format(spec['key']))
+            return
+        self._write(p, spec, value)
+
+    def _write(self, p, spec, value):
+        key = spec['key']
+        settings = self.model.settings(create=True)
+        if settings is None:
+            return
+        if key in settings and _same_setting_value(settings[key], value):
+            self._mark(p, True)
+            return                                  # 0.1.14 と同じ: 値が変わっていなければ送らない (#159)
+        settings[key] = value
+        self.loading = True
+        try:
+            self._set_prop(p, spec, value)          # 丸めた値・大文字にした文字を表にも出す
+        finally:
+            self.loading = False
+        self._mark(p, True)
+        if self.style_preview is not None and key in HudStylePreview.KEYS:
+            self.style_preview.Refresh()
+        self._show_desc(p)
+        self.frame.mark_dirty()
+        self.frame.send_setting_live(key, value, False)
+
+    def on_write_selected(self, write):
+        """上のボタン: 選んだ行を「書く」(今の値をプロファイルに書く) / 「既定に戻す」(書かない)。"""
+        p, spec = self._selected_spec()
+        if spec is None:
+            self.frame.set_status(T('gui.pick_row'))
+            return
+        if write:
+            try:
+                value = self._get_prop(p, spec)
+            except Exception:
+                self._restore(p, spec)
+                self.frame.set_status(T('gui.profile.grid.bad_value').format(spec['key']))
+                return
+            self._write(p, spec, value)
+            return
+        settings = self.model.settings(create=False)
+        key = spec['key']
+        if settings is None or key not in settings:
+            return
+        del settings[key]
+        self.loading = True
+        try:
+            self._set_prop(p, spec, spec['default'])
+        finally:
+            self.loading = False
+        self._mark(p, False)
+        if self.style_preview is not None and key in HudStylePreview.KEYS:
+            self.style_preview.Refresh()
+        self._show_desc(p)
+        self.frame.mark_dirty()
+        self.frame.send_setting_live(key, None, True)
+
+    def style_value(self, key):
+        p = self.props.get(key)
+        if p is None:
+            return 0.0
+        spec = self.prop_spec[p.GetName()]
+        settings = self.model.settings() or {}
+        v = settings.get(key, spec['default'])
+        try:
+            return max(0.0, min(1.0, float(v)))
+        except Exception:
+            return float(spec['default'])
+
+    # ---- 簡易表示と「移動」 ----
+    def apply_simple(self):
+        simple = self.chk_simple.GetValue()
+        seen = set()
+        self.pg.Freeze()
+        try:
+            for key, p in self.props.items():
+                on = (not simple) or key in SIMPLE_SETTING_KEYS
+                self.pg.HideProperty(p, not on)
+                if on:
+                    seen.add(setting_group_index(key))
+            for gi, cat in self.group_cats.items():
+                self.pg.HideProperty(cat, gi not in seen, wxpg.PG_DONT_RECURSE)
+        finally:
+            self.pg.Thaw()
+        self._fill_jump()
+
+    def _target_shown(self, h):
+        if isinstance(h, wx.Window):
+            return h.IsShown()
+        try:
+            return not h.HasFlag(wxpg.PG_PROP_HIDDEN)
+        except Exception:
+            return True
+
+    def _fill_jump(self):
+        self.jump_shown = [(t, h) for t, h in self.jump_targets if self._target_shown(h)]
+        self.ch_jump.Set([t for t, _ in self.jump_shown])
+
+    def on_jump(self, event):
+        i = self.ch_jump.GetSelection()
+        target = self.jump_shown[i][1] if 0 <= i < len(self.jump_shown) else None
+        if target is None:
+            return
+        try:
+            if isinstance(target, wx.Window):          # 下の欄 (HUD の上下・通知の段など)
+                y = self.sc.CalcUnscrolledPosition(target.GetPosition())[1]
+                self.sc.Scroll(0, max(0, y // 12))
+            else:
+                self.pg.EnsureVisible(target)
+                self.pg.SelectProperty(target, False)
+        except Exception as e:
+            self.frame.set_status(T('gui.profile.jump_failed').format(e))
 
 
 def _same_setting_value(a, b):
@@ -2879,14 +3316,7 @@ class HudStylePreview(wx.Panel):
         self.SetToolTip(T('gui.hud_preview.tip'))
 
     def _value(self, key):
-        for row in self.tab.rows:
-            if row.spec['key'] == key:
-                try:
-                    v = row.get_value() if row.chk.GetValue() else row.spec['default']
-                    return max(0.0, min(1.0, float(v)))
-                except Exception:
-                    return float(row.spec['default'])
-        return 0.0
+        return self.tab.style_value(key)        # 0.1.27: 行の形でも表の形でも、タブから読む
 
     def on_paint(self, event):
         pdc = wx.PaintDC(self)          # 必ず作る (作らないと描き直しが続く)
@@ -4728,7 +5158,8 @@ class MainFrame(wx.Frame):
         self.cockpit_tab = CockpitTab(self.nb, self)
         self.log_tab = LogTab(self.nb, self, log_path)
         self.config_tab = ConfigTab(self.nb, self)
-        self.settings_tab = SettingsTab(self.nb, self)
+        use_grid = SETTINGS_TAB_STYLE == 'grid' and wxpg is not None   # 0.1.27: 表の形 (窓を動かす重さ、Muse #173)
+        self.settings_tab = (SettingsGridTab if use_grid else SettingsTab)(self.nb, self)
         self.button_tab = ButtonTab(self.nb, self)
         self.panel_tab = PanelTab(self.nb, self)
         self.nb.AddPage(self.cockpit_tab, T('gui.tab.cockpit'))     # 0.1.21: 言語ファイルから
