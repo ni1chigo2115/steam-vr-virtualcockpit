@@ -37,7 +37,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
   - コクピット 0.1.65 の engine.boot_once の行 (エンジン: 起動の流れは 1 回目だけ)。
 
 ■ 0.1.29 の足したもの (Muse #176 の提案を本人がモックアップで確かめた形、12-11)
-  - プロファイルの表: 検索の欄 (名前とキー。打ち終わって SEARCH_DELAY_MS 後に絞る)、読み込んだとき書いてある値を含む見出しだけ開く、
+  - プロファイルの表: 検索の欄 (名前とキー。Enter を押したときに絞る。本人 12-11)、読み込んだとき書いてある値を含む見出しだけ開く、
     書いた行に ●、ボタンは「プロファイルに書く」「書かない (既定値)」で選んだ行に合わせて押せる方だけ有効、行の右クリックにも同じ 2 つ。
     説明の帯は状態 (既定値・書いてあるか) を先に。真偽はチェックボックスのまま。
   - 表の文字の大きさ (既定 GRID_FONT_PX = 14 px)。設定のタブの「表の文字の大きさ」で users/vc_user.json の ui.grid_font_px に保存、すぐ効く。
@@ -396,7 +396,6 @@ GUI_COLOR_PRESET_NOW = gui_color_preset()   # 起動のときに 1 回だけ決�
 GRID_FONT_PX = 14                         # [CONFIG] (0.1.29) プロファイルの設定の表の文字の大きさ [px] (本人 12-11 モックアップで 14)。
                                           #   設定のタブの「表の文字の大きさ」で選ぶと users/vc_user.json の 'ui.grid_font_px' に書き、そちらが先
 GRID_FONT_CHOICES = list(range(12, 20))   # [CONFIG] (0.1.29) 「表の文字の大きさ」の選択肢 [px]
-SEARCH_DELAY_MS = 350                     # [CONFIG] (0.1.29) 検索の欄: 打つのが止まってから絞るまでの待ち [ms]
 
 
 def gui_grid_font_px():
@@ -3094,15 +3093,16 @@ class SettingsGridTab(SettingsTab):
         hb.Add(wx.StaticText(bar, label=T('gui.profile.jump')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
         self.ch_jump = wx.Choice(bar, choices=[], size=(220, -1))     # 0.1.29: 幅を決める (見出しの名前が長く、上の帯からボタンがはみ出た)
         hb.Add(self.ch_jump, 0, wx.RIGHT, 16)
-        # 0.1.29 (Muse #176): 名前とキーで絞る検索の欄。打ち終わってから SEARCH_DELAY_MS 待って絞る (1 文字ごとに 131 行を隠し直さない)
-        self.search = wx.SearchCtrl(bar, size=(170, -1))
+        # 0.1.29 (Muse #176): 名前とキーで絞る検索の欄。本人 12-11: 打ち終わって Enter (か虫めがね) を押したときだけ絞る。
+        # 欄を空にしたときは、すぐ全部に戻す
+        self.search = wx.SearchCtrl(bar, size=(170, -1), style=wx.TE_PROCESS_ENTER)
         try:
             self.search.ShowCancelButton(True)
             self.search.SetDescriptiveText(T('gui.profile.grid.search'))
         except Exception:
             pass
         hb.Add(self.search, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 16)
-        self._search_timer = None
+        self._searched = False              # 今、検索の文字で絞っているか
         self.chk_simple = wx.CheckBox(bar, label=T('gui.profile.simple'))
         self.chk_simple.SetToolTip(T('gui.profile.simple.tip'))
         hb.Add(self.chk_simple, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 16)
@@ -3118,6 +3118,7 @@ class SettingsGridTab(SettingsTab):
         self.search.Bind(wx.EVT_TEXT, self.on_search_text)
         self.search.Bind(wx.EVT_SEARCHCTRL_CANCEL_BTN, lambda e: self.search.SetValue(''))
         self.search.Bind(wx.EVT_TEXT_ENTER, lambda e: self.apply_simple())
+        self.search.Bind(wx.EVT_SEARCHCTRL_SEARCH_BTN, lambda e: self.apply_simple())
         self.btn_write.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(True))
         self.btn_unset.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(False))
 
@@ -3480,13 +3481,8 @@ class SettingsGridTab(SettingsTab):
             print('[VC-GUI] 表の文字の大きさを変えられません: {!r}'.format(e))
 
     def on_search_text(self, event):
-        """0.1.29: 検索の欄。打つたびには絞らず、止まってから SEARCH_DELAY_MS 後に 1 回だけ (本人 12-11: 1 文字ごとに絞られる)。"""
-        try:
-            if self._search_timer is not None and self._search_timer.IsRunning():
-                self._search_timer.Restart(SEARCH_DELAY_MS)
-            else:
-                self._search_timer = wx.CallLater(SEARCH_DELAY_MS, self.apply_simple)
-        except Exception:
+        """0.1.29: 検索の欄。打つたびには絞らない (本人 12-11: Enter を押したときだけ)。空にしたときだけ、すぐ全部に戻す。"""
+        if not self.search.GetValue().strip() and self._searched:
             self.apply_simple()
 
     def _restore(self, p, spec):
@@ -3659,6 +3655,7 @@ class SettingsGridTab(SettingsTab):
         """「よく使うものだけ」と検索の欄 (0.1.29) で行を絞る。検索の文字はキーと日本語名の両方から探す (大文字小文字は見ない)。"""
         simple = self.chk_simple.GetValue()
         q = self.search.GetValue().strip().lower()
+        self._searched = bool(q)
         seen = set()
         self.pg.Freeze()
         try:
