@@ -40,6 +40,8 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
     作業所の projects/virtual-cockpit/tools/wx_drag_test/ が切り分けの試験。
   - 表の数の行 (int / float / floatnull) は文字の行 (StringProperty) で、_num_text が書き _num_parse が読む。本人 12-10: wx の小数の部品
     (FloatProperty) では小数の値が読み込まれなかった (wx 4.0.7)。小数は必ず小数点を出し、0.0005 のような細かい桁も切らない。全角の数字も読む。
+  - HUD の上下 (hud.position の中心と上下 [m]) は表の HUD の見出しの先頭の 2 行 (本人 12-10)。下の欄は 2 列にして、仕切りを中身の高さに
+    合わせた (スクロールしない。窓が低すぎるときだけ出る)。下の欄の作りの本番は Muse #176 の答えのあと。
 
 ■ 0.1.16 の足したもの (_joystick.py v0.1.61 の形に合わせた)
   - 起動時の設定 (_joystick.py の STARTUP_SETTINGS): HUD の見出しに 板の距離・MNVR / BRAKE の表示名・遠さ・部品の密度と大きさ など、
@@ -2589,9 +2591,10 @@ class SettingsTab(wx.Panel):
         self.head_ctrls = {}
         self.head_box = wx.Panel(sc)
         gs = wx.FlexGridSizer(3, 2, 4, 8)
-        for key, title, style, size in (('id', T('gui.profile.head.id'), 0, (700, -1)),
-                                         ('name', T('gui.profile.head.name'), 0, (700, -1)),
-                                         ('note', T('gui.profile.head.note'), wx.TE_MULTILINE, (700, 70))):
+        hw = 440 if self.GRID_FORM else 700           # 0.1.27: 表の形では下の欄を 2 列にするので細く
+        for key, title, style, size in (('id', T('gui.profile.head.id'), 0, (hw, -1)),
+                                         ('name', T('gui.profile.head.name'), 0, (hw, -1)),
+                                         ('note', T('gui.profile.head.note'), wx.TE_MULTILINE, (hw, 56 if self.GRID_FORM else 70))):
             gs.Add(wx.StaticText(self.head_box, label=title), 0, wx.ALIGN_TOP | wx.TOP, 4)
             c = wx.TextCtrl(self.head_box, style=style, size=size)
             gs.Add(c, 0)
@@ -2599,24 +2602,38 @@ class SettingsTab(wx.Panel):
             self.head_ctrls[key] = c
         self.head_box.SetSizer(gs)
         v.Add(self.head_box, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.write.help.grid' if self.GRID_FORM else 'gui.profile.write.help'))),
+        v.Add(self._wrap(_gray(wx.StaticText(sc, label=T('gui.profile.write.help.grid' if self.GRID_FORM else 'gui.profile.write.help')))),
               0, wx.LEFT | wx.BOTTOM, 8)
 
-    def _build_sections(self, sc, v):
-        """(0.1.27) 設定の一覧の後ろの欄 (HUD の上下、通知の段、一覧に無い設定)。行の形でも表の形でも使う。"""
+    def _wrap(self, st, width=560):
+        """0.1.27: 表の形では下の欄を 2 列にするので、長い説明は折り返す (行の形はそのまま)。"""
+        if self.GRID_FORM:
+            try:
+                st.Wrap(width)
+            except Exception:
+                pass
+        return st
+
+    def _build_sections(self, sc, v, v2=None):
+        """(0.1.27) 設定の一覧の後ろの欄 (HUD の上下、通知の段、一覧に無い設定)。行の形でも表の形でも使う。
+        表の形: HUD の上下の「中心」「上下」は表の行 (SettingsGridTab._add_pos_rows)。ここはボタンだけ。通知の段と一覧に無い設定は v2 (右の列) へ。"""
+        v2 = v if v2 is None else v2
         # 0.1.16: HUD の上下 (hud.position の adjust)。基本は 窓の中心 → 板の中心 の軸。軸を上下に動かす (RECENTER は使わない)
         head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.position')))
         self.jump_targets.append((T('gui.profile.section.position'), head))
         v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.position.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
         ph = wx.BoxSizer(wx.HORIZONTAL)
-        ph.Add(wx.StaticText(sc, label=T('gui.profile.position.center')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
-        self.pos_center = wx.Choice(sc, choices=[T('gui.profile.position.eye'), T('gui.profile.position.low')])
-        ph.Add(self.pos_center, 0, wx.RIGHT, 12)
-        ph.Add(wx.StaticText(sc, label=T('gui.profile.position.up')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
-        self.pos_up = wx.SpinCtrlDouble(sc, min=-0.3, max=0.3, initial=0.0, inc=0.001, size=(120, -1))
-        self.pos_up.SetDigits(3)
-        ph.Add(self.pos_up, 0, wx.RIGHT, 12)
+        if self.GRID_FORM:
+            v.Add(self._wrap(_gray(wx.StaticText(sc, label=T('gui.profile.grid.pos.help')))), 0, wx.LEFT | wx.BOTTOM, 8)
+        else:
+            v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.position.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
+            ph.Add(wx.StaticText(sc, label=T('gui.profile.position.center')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+            self.pos_center = wx.Choice(sc, choices=[T('gui.profile.position.eye'), T('gui.profile.position.low')])
+            ph.Add(self.pos_center, 0, wx.RIGHT, 12)
+            ph.Add(wx.StaticText(sc, label=T('gui.profile.position.up')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+            self.pos_up = wx.SpinCtrlDouble(sc, min=-0.3, max=0.3, initial=0.0, inc=0.001, size=(120, -1))
+            self.pos_up.SetDigits(3)
+            ph.Add(self.pos_up, 0, wx.RIGHT, 12)
         self.pos_reset = wx.Button(sc, label=T('gui.profile.position.reset'))
         ph.Add(self.pos_reset, 0, wx.RIGHT, 12)
         self.pos_clear = wx.Button(sc, label='POS RESET')      # 0.1.18 (#164 のお願い 3): コクピットのコンフィグの POS RESET と同じ
@@ -2627,20 +2644,21 @@ class SettingsTab(wx.Panel):
         ph.Add(self.hud_reboot, 0)
         v.Add(ph, 0, wx.LEFT | wx.BOTTOM, 8)
         self.pos_loading = False
-        self.pos_center.Bind(wx.EVT_CHOICE, lambda e: self.on_pos(False))
-        self.pos_up.Bind(wx.EVT_SPINCTRLDOUBLE, lambda e: self.on_pos(False))
+        if not self.GRID_FORM:
+            self.pos_center.Bind(wx.EVT_CHOICE, lambda e: self.on_pos(False))
+            self.pos_up.Bind(wx.EVT_SPINCTRLDOUBLE, lambda e: self.on_pos(False))
         self.pos_reset.Bind(wx.EVT_BUTTON, lambda e: self.on_pos(True))
         self.pos_clear.Bind(wx.EVT_BUTTON, lambda e: self.on_pos_clear())
         self.hud_reboot.Bind(wx.EVT_BUTTON, lambda e: self.frame.send_cmd({'cmd': 'debug', 'name': 'hud_reboot'}))
         # 0.1.15: HUD の通知の段 (hud.indicators)
         head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.indicators')))
         self.jump_targets.append((T('gui.profile.section.indicators'), head))
-        v.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.indicators.help').format(IND_SLOTS))), 0, wx.LEFT | wx.BOTTOM, 8)
-        self.ind_lst = wx.ListCtrl(sc, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(-1, 150))
+        v2.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
+        v2.Add(self._wrap(_gray(wx.StaticText(sc, label=T('gui.profile.indicators.help').format(IND_SLOTS)))), 0, wx.LEFT | wx.BOTTOM, 8)
+        self.ind_lst = wx.ListCtrl(sc, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(-1, 130 if self.GRID_FORM else 150))
         for i, (t, w) in enumerate(((T('gui.profile.indicators.col.row'), 50), (T('gui.profile.indicators.col.label'), 200), (T('gui.profile.indicators.col.buttons'), 140), (T('gui.profile.indicators.col.mode'), 90), (T('gui.profile.indicators.col.sec'), 90), ('id', 120))):
             self.ind_lst.InsertColumn(i, t, width=w)
-        v.Add(self.ind_lst, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
+        v2.Add(self.ind_lst, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
         ih = wx.BoxSizer(wx.HORIZONTAL)
         self.ind_btns = {}
         for key, label in (('add', T('gui.add')), ('edit', T('gui.edit')), ('del', T('gui.delete')), ('up', T('gui.up')), ('down', T('gui.down'))):
@@ -2648,13 +2666,13 @@ class SettingsTab(wx.Panel):
             b.Bind(wx.EVT_BUTTON, lambda e, k=key: self.on_ind(k))
             ih.Add(b, 0, wx.RIGHT, 6)
             self.ind_btns[key] = b
-        v.Add(ih, 0, wx.ALL, 8)
+        v2.Add(ih, 0, wx.ALL, 8)
         self.ind_lst.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda e: self.on_ind('edit'))
         head = _bold(wx.StaticText(sc, label=T('gui.profile.section.extra')))
         self.jump_targets.append((T('gui.profile.section.extra'), head))
-        v.Add(head, 0, wx.ALL, 8)
-        self.extra = wx.TextCtrl(sc, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 120))
-        v.Add(self.extra, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        v2.Add(head, 0, wx.ALL, 8)
+        self.extra = wx.TextCtrl(sc, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 70 if self.GRID_FORM else 120))
+        v2.Add(self.extra, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
     def _fill_jump(self):
         """0.1.22: 「移動」の選択肢を、いま見えている見出しだけで作り直す。"""
@@ -2960,7 +2978,7 @@ class SettingsGridTab(SettingsTab):
         top = wx.Panel(split)
         self.pg = wxpg.PropertyGrid(top, style=wxpg.PG_SPLITTER_AUTO_CENTER)
         # 選んだ行の説明 (読むだけ)。12-10 本人: 空だと入力欄に見える → 枠なし・パネルの地の色・最初から案内を出す
-        self.desc = wx.TextCtrl(top, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL | wx.BORDER_NONE, size=(-1, 64))
+        self.desc = wx.TextCtrl(top, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL | wx.BORDER_NONE, size=(-1, 80))
         try:
             self.desc.SetBackgroundColour(top.GetBackgroundColour())
             self.desc.SetForegroundColour(wx.Colour(90, 90, 90))
@@ -2970,12 +2988,18 @@ class SettingsGridTab(SettingsTab):
         tv.Add(self.pg, 1, wx.EXPAND)
         tv.Add(self.desc, 0, wx.EXPAND | wx.TOP, 2)
         top.SetSizer(tv)
+        # 下の欄: 左の列 = 見出し・文字の見本・HUD の上下のボタン、右の列 = 通知の段・一覧に無い設定。
+        # 12-10 本人: 下の段はスクロールしない方が操作しやすい → 2 列にして背を低くし、仕切りを中身の高さに合わせる
+        # (窓が低すぎるときだけスクロールが出る)
         sc = wx.ScrolledWindow(split)
         sc.SetScrollRate(0, 12)
         v = wx.BoxSizer(wx.VERTICAL)
+        v2 = wx.BoxSizer(wx.VERTICAL)
         self._build_head(sc, v)
         self.style_preview = HudStylePreview(sc, self)          # HUD の文字の見え方の見本 (前は HUD の見出しの下)
         v.Add(self.style_preview, 0, wx.LEFT | wx.BOTTOM, 8)
+        self.hud_gi = setting_group_index('hud.scale')
+        self.pos_props = {}
         specs = sorted(SETTING_SPECS, key=lambda s: (setting_group_index(s['key']),
                                                      HUD_STYLE_KEYS.index(s['key']) if s['key'] in HUD_STYLE_KEYS else len(HUD_STYLE_KEYS)))
         last_group = None
@@ -2987,15 +3011,21 @@ class SettingsGridTab(SettingsTab):
                 cat = self.pg.Append(wxpg.PropertyCategory(title, 'cat{}'.format(gi)))
                 self.group_cats[gi] = cat
                 self.jump_targets.append((title, cat))
+                if gi == self.hud_gi:
+                    self._add_pos_rows()
             p = self.pg.Append(self._make_prop(spec, 'p{}'.format(i)))
             self._prop_attrs(p, spec)
             self.props[spec['key']] = p
             self.prop_spec[p.GetName()] = spec
-        self._build_sections(sc, v)
-        sc.SetSizer(v)
+        self._build_sections(sc, v, v2)
+        cols = wx.BoxSizer(wx.HORIZONTAL)
+        cols.Add(v, 0, wx.RIGHT, 8)
+        cols.Add(v2, 1, wx.EXPAND)
+        sc.SetSizer(cols)
         split.SetMinimumPaneSize(80)
         split.SetSashGravity(1.0)
-        split.SplitHorizontally(top, sc, -260)
+        low_h = cols.GetMinSize()[1] + 6
+        split.SplitHorizontally(top, sc, -low_h)
         outer = wx.BoxSizer(wx.VERTICAL)
         outer.Add(bar, 0, wx.EXPAND | wx.ALL, 6)
         outer.Add(wx.StaticLine(self), 0, wx.EXPAND)
@@ -3021,6 +3051,15 @@ class SettingsGridTab(SettingsTab):
         # 数 (int / float / floatnull) も intlist / glyphmap / text も文字の行で書く (形は読むときに確かめる)。
         # wx の数の部品 (IntProperty / FloatProperty) は使わない: 本人の wx 4.0.7 で小数の値が読み込まれなかった (12-10)
         return wxpg.StringProperty(label, name, '')
+
+    def _add_pos_rows(self):
+        """0.1.27 (本人 12-10): HUD の上下 (hud.position の中心と、その中心の上下 [m]) を表の HUD の見出しの先頭に出す。
+        値の形は前と同じ (_pos_state)。変えるとその場でコクピットへ送る。リセット・POS RESET・HUD REBOOT は下の欄のボタン。"""
+        c = wxpg.EnumProperty('hud.position   ' + T('gui.profile.grid.pos_center'), 'pos_center',
+                              [T('gui.profile.position.eye'), T('gui.profile.position.low')], [0, 1], 0)
+        u = wxpg.StringProperty('hud.position   ' + T('gui.profile.grid.pos_up'), 'pos_up', '0.0')
+        self.pos_props['pos_center'] = self.pg.Append(c)
+        self.pos_props['pos_up'] = self.pg.Append(u)
 
     def _prop_attrs(self, p, spec):
         # 範囲 (Min / Max) は表に持たせない: 範囲の外を打つと propgrid が受け付けずに止まる (窓が出ることもある)。
@@ -3117,6 +3156,11 @@ class SettingsGridTab(SettingsTab):
             pass
 
     def _show_desc(self, p):
+        if p is not None and p.GetName() in self.pos_props:
+            state = T('gui.profile.grid.pos.written') if 'hud.position' in (self.model.settings() or {}) else T('gui.profile.grid.pos.unset')
+            self.desc.SetValue('hud.position   {}\n{}\n{}'.format(T('gui.profile.section.position'),
+                                                                  T('gui.profile.position.help').replace('\n', ' '), state))
+            return
         spec = self.prop_spec.get(p.GetName()) if p is not None else None
         if spec is None:
             self.desc.SetValue(T('gui.profile.grid.desc.hint'))
@@ -3211,6 +3255,9 @@ class SettingsGridTab(SettingsTab):
         if self.loading:
             return
         p = event.GetProperty()
+        if p is not None and p.GetName() in self.pos_props:
+            self.on_pos(False)
+            return
         spec = self.prop_spec.get(p.GetName()) if p is not None else None
         if spec is None:
             return
@@ -3252,6 +3299,14 @@ class SettingsGridTab(SettingsTab):
 
     def on_write_selected(self, write):
         """上のボタン: 選んだ行を「書く」(今の値をプロファイルに書く) / 「既定に戻す」(書かない)。"""
+        sel = self.pg.GetSelection()
+        if sel is not None and sel.GetName() in self.pos_props and self._target_shown(sel):
+            if write:
+                self.on_pos(False)                  # HUD の上下: 今の値を書く
+            else:
+                self.on_pos_clear()                 # HUD の上下: 書かない = POS RESET と同じ (コクピットも既定に戻す)
+            self._show_desc(sel)
+            return
         p, spec = self._selected_spec()
         if spec is None:
             self.frame.set_status(T('gui.pick_row'))
@@ -3282,6 +3337,56 @@ class SettingsGridTab(SettingsTab):
         self.frame.mark_dirty()
         self.frame.send_setting_live(key, None, True)
 
+    # ---- HUD の上下 (表の 2 行) ----
+    def _pos_fill(self):
+        st = self._pos_state()
+        self.loading = True
+        try:
+            self.pg.SetPropertyValue(self.pos_props['pos_center'], 0 if st['center'] == 'eye' else 1)
+            try:
+                up = float(st['adjust'][st['center']][1])
+            except (TypeError, ValueError):
+                up = 0.0
+            self.pg.SetPropertyValue(self.pos_props['pos_up'], _num_text(up, 'float'))
+        finally:
+            self.loading = False
+        present = 'hud.position' in (self.model.settings() or {})
+        for p in self.pos_props.values():
+            self._mark(p, present)
+
+    def on_pos(self, reset):
+        """表の HUD の上下の行 (と下の欄のリセット) から hud.position を書き、コクピットへその場で送る。形は行の形の on_pos と同じ。"""
+        if self.loading:
+            return
+        settings = self.model.settings(create=True)
+        if settings is None:
+            return
+        st = self._pos_state()
+        center = 'eye' if int(self.pg.GetPropertyValue(self.pos_props['pos_center']) or 0) <= 0 else 'low'
+        if center != st['center'] and not reset:
+            st['center'] = center                    # 中心を変えたら、その中心の上下を見せる (値は変えない)
+        else:
+            if reset:
+                up = 0.0
+                st['adjust'][center][0] = 0.0
+            else:
+                try:
+                    up = _num_parse(self.pg.GetPropertyValue(self.pos_props['pos_up']))
+                    if up != up:
+                        raise ValueError(up)
+                except Exception:
+                    self._pos_fill()
+                    self.frame.set_status(T('gui.profile.grid.bad_value').format('hud.position'))
+                    return
+                up = round(max(-0.3, min(0.3, up)), 4)
+            st['adjust'][center][1] = up
+            st['center'] = center
+        settings['hud.position'] = st
+        self._pos_fill()
+        self._show_desc(self.pg.GetSelection())
+        self.frame.mark_dirty()
+        self.frame.send_setting_live('hud.position', st, False)
+
     def style_value(self, key):
         p = self.props.get(key)
         if p is None:
@@ -3305,6 +3410,7 @@ class SettingsGridTab(SettingsTab):
                 self.pg.HideProperty(p, not on)
                 if on:
                     seen.add(setting_group_index(key))
+            seen.add(self.hud_gi)                        # HUD の上下の行はいつも出す (よく使う)
             for gi, cat in self.group_cats.items():
                 self.pg.HideProperty(cat, gi not in seen, wxpg.PG_DONT_RECURSE)
             p = self.pg.GetSelection()
