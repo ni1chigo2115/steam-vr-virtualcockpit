@@ -38,6 +38,8 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
     設定のタブを表 (wx.propgrid) にして、部品を 1182 → 259 個にした。移動の 1 ステップごとの EVT_MOVE には Python をつながない
     (始めと終わりだけ見る)。切り分け用に MOVE_COUNT_DEBUG (回/秒とタブごとの部品の数をログに出す)。
     作業所の projects/virtual-cockpit/tools/wx_drag_test/ が切り分けの試験。
+  - 表の数の行 (int / float / floatnull) は文字の行 (StringProperty) で、_num_text が書き _num_parse が読む。本人 12-10: wx の小数の部品
+    (FloatProperty) では小数の値が読み込まれなかった (wx 4.0.7)。小数は必ず小数点を出し、0.0005 のような細かい桁も切らない。全角の数字も読む。
 
 ■ 0.1.16 の足したもの (_joystick.py v0.1.61 の形に合わせた)
   - 起動時の設定 (_joystick.py の STARTUP_SETTINGS): HUD の見出しに 板の距離・MNVR / BRAKE の表示名・遠さ・部品の密度と大きさ など、
@@ -2891,17 +2893,24 @@ class SettingsTab(wx.Panel):
         self.frame.send_setting_live(key, settings.get(key), not row.chk.GetValue())   # 0.1.12: その場でコクピットへ
 
 
-if wxpg is not None:
-    class _FloatProp(wxpg.FloatProperty):
-        """(0.1.27) 小数の行。propgrid の FloatProperty は 1.0 を「1」、60.0 を「60」と小数点なしで出す (末尾の 0 を消す)。
-        本人 12-10: 小数点が読み込まれていないように見える → 必ず小数点を出す (1.0 / 0.04 / 0.065、4 桁まで)。"""
+def _num_text(v, kind):
+    """(0.1.27) 数の設定を表に出す文字にする。小数は必ず小数点を出し、0.0005 のような細かい桁も切らない (10 桁まで)。
+    本人 12-10: wx の小数の部品 (FloatProperty) では小数の値が全部読み込まれていなかった → 数の行は文字の行にして、ここで書く。"""
+    if kind == 'int':
+        return str(int(v))
+    t = '{:.10f}'.format(float(v)).rstrip('0')
+    if t.endswith('.'):
+        t += '0'
+    return '0.0' if t == '-0.0' else t
 
-        def ValueToString(self, value, argFlags=0):
-            try:
-                t = '{:.4f}'.format(float(value)).rstrip('0')
-                return t + '0' if t.endswith('.') else t
-            except Exception:
-                return wxpg.FloatProperty.ValueToString(self, value, argFlags)
+
+def _num_parse(raw):
+    """(0.1.27) 表の文字を数にする。全角の数字・小数点・マイナスも受ける (_NUM_WIDE)。読めなければ ValueError。"""
+    return float(str(raw).translate(_NUM_WIDE).strip())
+
+
+_NUM_WIDE = dict((0xFF10 + i, ord('0') + i) for i in range(10))     # 全角の 0〜9 → 半角
+_NUM_WIDE.update({0xFF0E: ord('.'), 0xFF0D: ord('-'), 0x2212: ord('-'), 0xFF0B: ord('+'), 0x3000: ord(' ')})
 
 
 class SettingsGridTab(SettingsTab):
@@ -3009,11 +3018,9 @@ class SettingsGridTab(SettingsTab):
         if kind == 'choice':
             ch = [str(c) for c in spec['choices']]
             return wxpg.EnumProperty(label, name, ch, list(range(len(ch))), 0)
-        if kind == 'int':
-            return wxpg.IntProperty(label, name, 0)
-        if kind == 'float':
-            return _FloatProp(label, name, 0.0)
-        return wxpg.StringProperty(label, name, '')      # floatnull / intlist / glyphmap / text は文字で書く (形は読むときに確かめる)
+        # 数 (int / float / floatnull) も intlist / glyphmap / text も文字の行で書く (形は読むときに確かめる)。
+        # wx の数の部品 (IntProperty / FloatProperty) は使わない: 本人の wx 4.0.7 で小数の値が読み込まれなかった (12-10)
+        return wxpg.StringProperty(label, name, '')
 
     def _prop_attrs(self, p, spec):
         # 範囲 (Min / Max) は表に持たせない: 範囲の外を打つと propgrid が受け付けずに止まる (窓が出ることもある)。
@@ -3039,15 +3046,15 @@ class SettingsGridTab(SettingsTab):
         elif kind == 'int':
             if not _is_int(v):
                 raise ValueError(v)
-            shown = int(v)
+            shown = _num_text(v, 'int')
         elif kind == 'float':
             if not _is_num(v):
                 raise ValueError(v)
-            shown = float(v)
+            shown = _num_text(v, 'float')
         elif kind == 'floatnull':
             if v is not None and not _is_num(v):
                 raise ValueError(v)
-            shown = '' if v is None else str(v)
+            shown = '' if v is None else _num_text(v, 'float')
         elif kind in ('intlist4_or_null', 'intlist_or_null'):
             if v is None:
                 shown = ''
@@ -3082,13 +3089,14 @@ class SettingsGridTab(SettingsTab):
                 t = str(raw).strip()
                 if t == '' or t.lower() == 'null':
                     return None
-                raw = float(t)
-            x = float(raw)
+            x = _num_parse(raw)
+            if x != x or x in (float('inf'), float('-inf')):
+                raise ValueError(raw)
             if spec['lo'] is not None:
                 x = max(float(spec['lo']), x)
             if spec['hi'] is not None:
                 x = min(float(spec['hi']), x)
-            return int(round(x)) if kind == 'int' else float(round(x, 4))
+            return int(round(x)) if kind == 'int' else float(round(x, 10))
         if kind in ('intlist4_or_null', 'intlist_or_null'):
             return parse_intlistn(str(raw), 4 if kind == 'intlist4_or_null' else None)
         if kind == 'glyphmap':
@@ -3153,7 +3161,8 @@ class SettingsGridTab(SettingsTab):
                     try:
                         self._set_prop(p, spec, settings[key])
                         ok = True
-                    except Exception:
+                    except Exception as e:
+                        print('[VC-GUI] {}: プロファイルの値 {!r} を表に出せません ({!r})。既定値を出します'.format(key, settings[key], e))
                         ok = False
                 if not ok:
                     try:
