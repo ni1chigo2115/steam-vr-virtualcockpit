@@ -36,6 +36,15 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
     ui.color_preset、次に開いたときから。本人 12-11)。
   - コクピット 0.1.65 の engine.boot_once の行 (エンジン: 起動の流れは 1 回目だけ)。
 
+■ 0.1.29 の足したもの (Muse #176 の提案を本人がモックアップで確かめた形、12-11)
+  - プロファイルの表: 検索の欄 (名前とキー。打ち終わって SEARCH_DELAY_MS 後に絞る)、読み込んだとき書いてある値を含む見出しだけ開く、
+    書いた行に ●、ボタンは「プロファイルに書く」「書かない (既定値)」で選んだ行に合わせて押せる方だけ有効、行の右クリックにも同じ 2 つ。
+    説明の帯は状態 (既定値・書いてあるか) を先に。真偽はチェックボックスのまま。
+  - 表の文字の大きさ (既定 GRID_FONT_PX = 14 px)。設定のタブの「表の文字の大きさ」で users/vc_user.json の ui.grid_font_px に保存、すぐ効く。
+  - 下の欄: 左の列は 見本 → HUD の上下のボタン → 見出し (id / name / note) の順。見本と見出しの欄を細くし、通知の段の列も細く。
+    「その他の設定」が空なら 1 行。長い説明は文字の幅を測って折り返す (_wrap_text。wx の Wrap は日本語を折れない)。
+  - コクピットへ送ったときの状態バーに値も出す。
+
 ■ 0.1.27 の足したもの (本人 12-08〜12-10: 見ていないときの描画と、窓を動かす重さ。Muse #171 / #173)
   - 見えていないものは描かない: ログのタブ (裏・最小化の間は溜めて、見えたら 1 回)、コクピットのタブ (変わったときだけ部品を触る)、
     最小化中の状態の読み (ICONIC_READ_EVERY 回に 1 回。生存の印は毎回)、設定の表の作り直し (タブが見えたときに 1 回)。
@@ -182,7 +191,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.28'
+VC_GUI_VERSION = '0.1.29'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -383,6 +392,17 @@ def gui_color_preset():
 
 
 GUI_COLOR_PRESET_NOW = gui_color_preset()   # 起動のときに 1 回だけ決める (色は再起動で切り替わる。言語と同じ)
+
+GRID_FONT_PX = 14                         # [CONFIG] (0.1.29) プロファイルの設定の表の文字の大きさ [px] (本人 12-11 モックアップで 14)。
+                                          #   設定のタブの「表の文字の大きさ」で選ぶと users/vc_user.json の 'ui.grid_font_px' に書き、そちらが先
+GRID_FONT_CHOICES = list(range(12, 20))   # [CONFIG] (0.1.29) 「表の文字の大きさ」の選択肢 [px]
+SEARCH_DELAY_MS = 350                     # [CONFIG] (0.1.29) 検索の欄: 打つのが止まってから絞るまでの待ち [ms]
+
+
+def gui_grid_font_px():
+    """(0.1.29) 表の文字の大きさ [px]。users/vc_user.json の 'ui.grid_font_px' → GRID_FONT_PX の順。"""
+    v = vc_lang.user_setting('ui.grid_font_px')
+    return v if isinstance(v, int) and not isinstance(v, bool) and 8 <= v <= 30 else GRID_FONT_PX
 
 
 def gui_color(key):
@@ -2026,6 +2046,27 @@ def make_pad_font(size):
         return None
 
 
+def _wrap_text(win, text, width):
+    """(0.1.29) text を、win の文字で width [px] に収まるよう改行する (日本語のように空白の無い文も折る)。
+    空白があればそこで折るのを優先する。元の改行は残す。"""
+    out = []
+    for para in text.split('\n'):
+        line = ''
+        for ch in para:
+            if line and win.GetTextExtent(line + ch)[0] > width:
+                cut = line.rfind(' ')
+                if cut > len(line) // 2:                    # 空白が後ろの方にあれば、そこで折る (英語)
+                    out.append(line[:cut])
+                    line = line[cut + 1:] + ch
+                else:
+                    out.append(line)
+                    line = ch
+            else:
+                line += ch
+        out.append(line)
+    return '\n'.join(out)
+
+
 def _fmt_default(v):
     if v is None:
         return 'null'
@@ -2481,6 +2522,17 @@ class ConfigTab(wx.Panel):
             path = vc_lang.save_user_setting('ui.color_preset', self.color_names[i])
             self.msg.SetLabel(T('gui.color_preset.saved', path=path) if path else T('gui.color_preset.failed'))
 
+    def on_grid_font(self, evt):
+        """0.1.29: 表の文字の大きさを選んだ。users/vc_user.json の ui.grid_font_px に書き、プロファイルの表にすぐ効かせる。"""
+        i = self.font_choice.GetSelection()
+        if 0 <= i < len(GRID_FONT_CHOICES):
+            px = GRID_FONT_CHOICES[i]
+            path = vc_lang.save_user_setting('ui.grid_font_px', px)
+            self.msg.SetLabel(T('gui.grid_font.saved', path=path) if path else T('gui.grid_font.failed'))
+            tab = getattr(self.frame, 'settings_tab', None)
+            if tab is not None and hasattr(tab, 'apply_grid_font'):
+                tab.apply_grid_font(px)
+
     def __init__(self, parent, frame):
         wx.Panel.__init__(self, parent)
         self.frame = frame
@@ -2508,6 +2560,13 @@ class ConfigTab(wx.Panel):
             self.color_choice.SetSelection(self.color_names.index(GUI_COLOR_PRESET_NOW))
         self.color_choice.Bind(wx.EVT_CHOICE, self.on_color_preset)
         lrow.Add(self.color_choice, 0)
+        # 0.1.29: プロファイルの表の文字の大きさ [px]。その場で効く (表が作られていれば)
+        lrow.Add(wx.StaticText(self, label=T('gui.grid_font')), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT | wx.RIGHT, 8)
+        self.font_choice = wx.Choice(self, choices=['{} px'.format(n) for n in GRID_FONT_CHOICES])
+        if gui_grid_font_px() in GRID_FONT_CHOICES:
+            self.font_choice.SetSelection(GRID_FONT_CHOICES.index(gui_grid_font_px()))
+        self.font_choice.Bind(wx.EVT_CHOICE, self.on_grid_font)
+        lrow.Add(self.font_choice, 0)
         v.Add(lrow, 0, wx.ALL, 8)
         box = wx.StaticBox(self, label=T('gui.config.head'))
         bs = wx.StaticBoxSizer(box, wx.VERTICAL)
@@ -2665,7 +2724,7 @@ class SettingsTab(wx.Panel):
         self.head_ctrls = {}
         self.head_box = wx.Panel(sc)
         gs = wx.FlexGridSizer(3, 2, 4, 8)
-        hw = 440 if self.GRID_FORM else 700           # 0.1.27: 表の形では下の欄を 2 列にするので細く
+        hw = 300 if self.GRID_FORM else 700           # 0.1.27: 表の形では下の欄を 2 列にするので細く
         for key, title, style, size in (('id', T('gui.profile.head.id'), 0, (hw, -1)),
                                          ('name', T('gui.profile.head.name'), 0, (hw, -1)),
                                          ('note', T('gui.profile.head.note'), wx.TE_MULTILINE, (hw, 56 if self.GRID_FORM else 70))):
@@ -2679,11 +2738,12 @@ class SettingsTab(wx.Panel):
         v.Add(self._wrap(_gray(wx.StaticText(sc, label=T('gui.profile.write.help.grid' if self.GRID_FORM else 'gui.profile.write.help')))),
               0, wx.LEFT | wx.BOTTOM, 8)
 
-    def _wrap(self, st, width=560):
-        """0.1.27: 表の形では下の欄を 2 列にするので、長い説明は折り返す (行の形はそのまま)。"""
+    def _wrap(self, st, width=460):
+        """0.1.27: 表の形では下の欄を 2 列にするので、長い説明は折り返す (行の形はそのまま)。
+        0.1.29: wx の Wrap は空白でしか折らず、日本語の文は折れなかった → 文字の幅を測って自分で改行を入れる。"""
         if self.GRID_FORM:
             try:
-                st.Wrap(width)
+                st.SetLabel(_wrap_text(st, st.GetLabel(), width))
             except Exception:
                 pass
         return st
@@ -2728,15 +2788,16 @@ class SettingsTab(wx.Panel):
         head = _bold(wx.StaticText(sc, label='■ ' + T('gui.profile.section.indicators')))
         self.jump_targets.append((T('gui.profile.section.indicators'), head))
         v2.Add(head, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
-        v2.Add(self._wrap(_gray(wx.StaticText(sc, label=T('gui.profile.indicators.help').format(IND_SLOTS)))), 0, wx.LEFT | wx.BOTTOM, 8)
+        v2.Add(self._wrap(_gray(wx.StaticText(sc, label=T('gui.profile.indicators.help').format(IND_SLOTS))), 380), 0, wx.LEFT | wx.BOTTOM, 8)
         self.ind_lst = wx.ListCtrl(sc, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(-1, 130 if self.GRID_FORM else 150))
-        for i, (t, w) in enumerate(((T('gui.profile.indicators.col.row'), 50), (T('gui.profile.indicators.col.label'), 200), (T('gui.profile.indicators.col.buttons'), 140), (T('gui.profile.indicators.col.mode'), 90), (T('gui.profile.indicators.col.sec'), 90), ('id', 120))):
+        widths = (40, 120, 90, 70, 70, 60) if self.GRID_FORM else (50, 200, 140, 90, 90, 120)   # 0.1.29: 表の形は右の列が狭い (Muse #176)
+        for i, (t, w) in enumerate(((T('gui.profile.indicators.col.row'), widths[0]), (T('gui.profile.indicators.col.label'), widths[1]), (T('gui.profile.indicators.col.buttons'), widths[2]), (T('gui.profile.indicators.col.mode'), widths[3]), (T('gui.profile.indicators.col.sec'), widths[4]), ('id', widths[5]))):
             self.ind_lst.InsertColumn(i, t, width=w)
         v2.Add(self.ind_lst, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
         ih = wx.BoxSizer(wx.HORIZONTAL)
         self.ind_btns = {}
         for key, label in (('add', T('gui.add')), ('edit', T('gui.edit')), ('del', T('gui.delete')), ('up', T('gui.up')), ('down', T('gui.down'))):
-            b = wx.Button(sc, label=label)
+            b = wx.Button(sc, label=label, style=wx.BU_EXACTFIT if self.GRID_FORM else 0)
             b.Bind(wx.EVT_BUTTON, lambda e, k=key: self.on_ind(k))
             ih.Add(b, 0, wx.RIGHT, 6)
             self.ind_btns[key] = b
@@ -3031,8 +3092,17 @@ class SettingsGridTab(SettingsTab):
         bar = wx.Panel(self)
         hb = wx.BoxSizer(wx.HORIZONTAL)
         hb.Add(wx.StaticText(bar, label=T('gui.profile.jump')), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
-        self.ch_jump = wx.Choice(bar, choices=[])
+        self.ch_jump = wx.Choice(bar, choices=[], size=(220, -1))     # 0.1.29: 幅を決める (見出しの名前が長く、上の帯からボタンがはみ出た)
         hb.Add(self.ch_jump, 0, wx.RIGHT, 16)
+        # 0.1.29 (Muse #176): 名前とキーで絞る検索の欄。打ち終わってから SEARCH_DELAY_MS 待って絞る (1 文字ごとに 131 行を隠し直さない)
+        self.search = wx.SearchCtrl(bar, size=(170, -1))
+        try:
+            self.search.ShowCancelButton(True)
+            self.search.SetDescriptiveText(T('gui.profile.grid.search'))
+        except Exception:
+            pass
+        hb.Add(self.search, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 16)
+        self._search_timer = None
         self.chk_simple = wx.CheckBox(bar, label=T('gui.profile.simple'))
         self.chk_simple.SetToolTip(T('gui.profile.simple.tip'))
         hb.Add(self.chk_simple, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 16)
@@ -3045,6 +3115,9 @@ class SettingsGridTab(SettingsTab):
         bar.SetSizer(hb)
         self.ch_jump.Bind(wx.EVT_CHOICE, self.on_jump)
         self.chk_simple.Bind(wx.EVT_CHECKBOX, lambda e: self.apply_simple())
+        self.search.Bind(wx.EVT_TEXT, self.on_search_text)
+        self.search.Bind(wx.EVT_SEARCHCTRL_CANCEL_BTN, lambda e: self.search.SetValue(''))
+        self.search.Bind(wx.EVT_TEXT_ENTER, lambda e: self.apply_simple())
         self.btn_write.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(True))
         self.btn_unset.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(False))
 
@@ -3069,11 +3142,16 @@ class SettingsGridTab(SettingsTab):
         sc.SetScrollRate(0, 12)
         v = wx.BoxSizer(wx.VERTICAL)
         v2 = wx.BoxSizer(wx.VERTICAL)
-        self._build_head(sc, v)
+        vh = wx.BoxSizer(wx.VERTICAL)
+        # 0.1.29 (Muse #176): 左の列は 操作するもの (見本・HUD の上下のボタン) を先に、たまに触る見出し (id / name / note) を後に
         self.style_preview = HudStylePreview(sc, self)          # HUD の文字の見え方の見本 (前は HUD の見出しの下)
-        v.Add(self.style_preview, 0, wx.LEFT | wx.BOTTOM, 8)
+        v.Add(self.style_preview, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 8)
+        self._build_head(sc, vh)
         self.hud_gi = setting_group_index('hud.scale')
         self.pos_props = {}
+        self.base_label = {}                # 表の行の名前 → 印の無いラベル (書いた行に ● を付けるため)
+        self.group_keys = {}                # 見出しの番号 → その見出しの設定の名前
+        self._open_sig = None               # 見出しの開き方を決めたプロファイル (読み直しのたびに閉じ直さない)
         specs = sorted(SETTING_SPECS, key=lambda s: (setting_group_index(s['key']),
                                                      HUD_STYLE_KEYS.index(s['key']) if s['key'] in HUD_STYLE_KEYS else len(HUD_STYLE_KEYS)))
         last_group = None
@@ -3088,10 +3166,13 @@ class SettingsGridTab(SettingsTab):
                 if gi == self.hud_gi:
                     self._add_pos_rows()
             p = self.pg.Append(self._make_prop(spec, 'p{}'.format(i)))
+            self.base_label[p.GetName()] = p.GetLabel()
+            self.group_keys.setdefault(gi, []).append(spec['key'])
             self._prop_attrs(p, spec)
             self.props[spec['key']] = p
             self.prop_spec[p.GetName()] = spec
         self._build_sections(sc, v, v2)
+        v.Add(vh, 0)
         cols = wx.BoxSizer(wx.HORIZONTAL)
         cols.Add(v, 0, wx.RIGHT, 8)
         cols.Add(v2, 1, wx.EXPAND)
@@ -3108,7 +3189,10 @@ class SettingsGridTab(SettingsTab):
         self.sc = sc
         self.vsizer = v
         self.pg.Bind(wxpg.EVT_PG_CHANGED, self.on_prop_changed)
-        self.pg.Bind(wxpg.EVT_PG_SELECTED, lambda e: (self._show_desc(e.GetProperty()), e.Skip()))
+        self.pg.Bind(wxpg.EVT_PG_SELECTED, lambda e: (self._show_desc(e.GetProperty()), self._update_buttons(), e.Skip()))
+        self.pg.Bind(wxpg.EVT_PG_RIGHT_CLICK, self.on_right_click)   # 0.1.29: 行の右クリックでも 書く / 書かない
+        self.apply_grid_font(gui_grid_font_px())
+        self._update_buttons()
         self._fill_jump()
         self._show_desc(None)
 
@@ -3134,6 +3218,8 @@ class SettingsGridTab(SettingsTab):
         u = wxpg.StringProperty('hud.position   ' + T('gui.profile.grid.pos_up'), 'pos_up', '0.0')
         self.pos_props['pos_center'] = self.pg.Append(c)
         self.pos_props['pos_up'] = self.pg.Append(u)
+        for p in self.pos_props.values():
+            self.base_label[p.GetName()] = p.GetLabel()
 
     def _prop_attrs(self, p, spec):
         # 範囲 (Min / Max) は表に持たせない: 範囲の外を打つと propgrid が受け付けずに止まる (窓が出ることもある)。
@@ -3220,7 +3306,14 @@ class SettingsGridTab(SettingsTab):
         return t
 
     def _mark(self, p, present):
-        """書く行は普通の色、書かない行 (既定値を見せるだけ) は灰色。"""
+        """書く行は普通の色、書かない行 (既定値を見せるだけ) は灰色。0.1.29 (Muse #176): 書いた行には ● も付ける
+        (灰色だけだと「触れない行」に見えるため。灰色の行も編集でき、変えると書く)。"""
+        base = self.base_label.get(p.GetName())
+        if base is not None:
+            try:
+                self.pg.SetPropertyLabel(p, (u'\u25cf ' if present else u'\u3000 ') + base)
+            except Exception:
+                pass
         try:
             if present:
                 self.pg.SetPropertyColoursToDefault(p)
@@ -3232,8 +3325,8 @@ class SettingsGridTab(SettingsTab):
     def _show_desc(self, p):
         if p is not None and p.GetName() in self.pos_props:
             state = T('gui.profile.grid.pos.written') if 'hud.position' in (self.model.settings() or {}) else T('gui.profile.grid.pos.unset')
-            self.desc.SetValue('hud.position   {}\n{}\n{}'.format(T('gui.profile.section.position'),
-                                                                  T('gui.profile.position.help').replace('\n', ' '), state))
+            self.desc.SetValue('{}\n{} (hud.position): {}'.format(state, T('gui.profile.section.position'),
+                                                                 T('gui.profile.position.help').replace('\n', ' ')))
             return
         spec = self.prop_spec.get(p.GetName()) if p is not None else None
         if spec is None:
@@ -3242,7 +3335,7 @@ class SettingsGridTab(SettingsTab):
         settings = self.model.settings() or {}
         d = _fmt_default(spec['default'])
         state = T('gui.row.default').format(d) if spec['key'] in settings else T('gui.row.default_unset').format(d)
-        self.desc.SetValue('{}   {}\n{}\n{}'.format(spec['key'], spec['title'], spec['help'], state))
+        self.desc.SetValue('{}\n{} ({}): {}'.format(state, spec['title'], spec['key'], spec['help']))   # 0.1.29: 状態を先に (Muse #176)
 
     def _selected_spec(self):
         """選んでいる行と spec。隠れた行 (よく使うものだけ) は「選んでいない」と同じに扱う (spec = None)。"""
@@ -3292,8 +3385,7 @@ class SettingsGridTab(SettingsTab):
             self.pg.Thaw()
             self.loading = False
         self.pg.Enable(usable)
-        self.btn_write.Enable(usable)
-        self.btn_unset.Enable(usable)
+        self.usable = usable
         if self.style_preview is not None:
             self.style_preview.Refresh()
         extra_lines = []
@@ -3304,13 +3396,98 @@ class SettingsGridTab(SettingsTab):
         if not usable:
             extra_lines.append(T('gui.profile.settings_bad'))
         self.extra.SetValue('\n'.join(extra_lines) if extra_lines else T('gui.none'))
+        try:                                            # 0.1.29 (Muse #176): 空のときは 1 行に縮める (表を広く)
+            self.extra.SetMinSize((-1, 70 if extra_lines else 28))
+        except Exception:
+            pass
         self._ind_fill()
         self._pos_fill()
         for b in self.ind_btns.values():
             b.Enable(usable)
+        self._open_groups()
         self._show_desc(self.pg.GetSelection())
+        self._update_buttons()
         self.sc.Layout()
         self.sc.FitInside()
+
+    def _open_groups(self, force=False):
+        """0.1.29 (Muse #176、本人がモックアップで確かめた): 読み込んだとき、書いてある値を含む見出しだけ開く
+        (そのプロファイルが何を設定しているか一目で分かる)。同じプロファイルの読み直し (コクピットの変更を重ねたとき) では閉じ直さない。"""
+        sig = (self.model.path, id(self.model.data))
+        if sig == self._open_sig and not force:
+            return
+        self._open_sig = sig
+        settings = self.model.settings() or {}
+        self.pg.Freeze()
+        try:
+            for gi, cat in self.group_cats.items():
+                keys = self.group_keys.get(gi, [])
+                written = any(k in settings for k in keys) or (gi == self.hud_gi and 'hud.position' in settings)
+                if written:
+                    self.pg.Expand(cat)
+                else:
+                    self.pg.Collapse(cat)
+        finally:
+            self.pg.Thaw()
+
+    def _update_buttons(self):
+        """0.1.29 (Muse #176): 上のボタンを選んだ行の状態に合わせる。灰色の行 = 「プロファイルに書く」だけ、
+        書いてある行 = 「書かない」だけ、選んでいない・隠れた行 = どちらも押せない。"""
+        p = self.pg.GetSelection()
+        settings = self.model.settings() or {}
+        written = None
+        if p is not None and self._target_shown(p) and getattr(self, 'usable', True):
+            if p.GetName() in self.pos_props:
+                written = 'hud.position' in settings
+            else:
+                spec = self.prop_spec.get(p.GetName())
+                if spec is not None:
+                    written = spec['key'] in settings
+        self.btn_write.Enable(written is False)
+        self.btn_unset.Enable(written is True)
+
+    def on_right_click(self, event):
+        """0.1.29 (Muse #176): 行の右クリックのメニューにも 書く / 書かない (上のボタンは効く行から遠いので)。"""
+        p = event.GetProperty()
+        if p is None or p.IsCategory():
+            return
+        self.pg.SelectProperty(p, False)
+        self._show_desc(p)
+        self._update_buttons()
+        menu = wx.Menu()
+        iw = menu.Append(wx.ID_ANY, T('gui.profile.grid.write'))
+        iu = menu.Append(wx.ID_ANY, T('gui.profile.grid.unset'))
+        iw.Enable(self.btn_write.IsEnabled())
+        iu.Enable(self.btn_unset.IsEnabled())
+        self.Bind(wx.EVT_MENU, lambda e: self.on_write_selected(True), iw)
+        self.Bind(wx.EVT_MENU, lambda e: self.on_write_selected(False), iu)
+        try:
+            self.PopupMenu(menu)
+        finally:
+            menu.Destroy()
+
+    def apply_grid_font(self, px):
+        """0.1.29 (本人 12-11、モックアップで 14 px): 表と説明の帯の文字の大きさ [px]。"""
+        try:
+            px = max(10, min(24, int(px)))
+            f = wx.Font(self.pg.GetFont())
+            f.SetPointSize(max(6, int(round(px * 0.75))))     # 1 px = 0.75 pt (96 dpi)。14 px → 11 pt (wx 4.0 は小数の pt を持てない)
+            self.pg.SetFont(f)
+            self.desc.SetFont(f)
+            self.pg.Refresh()
+            self.Layout()
+        except Exception as e:
+            print('[VC-GUI] 表の文字の大きさを変えられません: {!r}'.format(e))
+
+    def on_search_text(self, event):
+        """0.1.29: 検索の欄。打つたびには絞らず、止まってから SEARCH_DELAY_MS 後に 1 回だけ (本人 12-11: 1 文字ごとに絞られる)。"""
+        try:
+            if self._search_timer is not None and self._search_timer.IsRunning():
+                self._search_timer.Restart(SEARCH_DELAY_MS)
+            else:
+                self._search_timer = wx.CallLater(SEARCH_DELAY_MS, self.apply_simple)
+        except Exception:
+            self.apply_simple()
 
     def _restore(self, p, spec):
         """形の悪い値を入れられたとき: ファイルの値 (無ければ既定値) に表示を戻す。"""
@@ -3368,6 +3545,7 @@ class SettingsGridTab(SettingsTab):
         if self.style_preview is not None and key in HudStylePreview.KEYS:
             self.style_preview.Refresh()
         self._show_desc(p)
+        self._update_buttons()
         self.frame.mark_dirty()
         self.frame.send_setting_live(key, value, False)
 
@@ -3380,6 +3558,7 @@ class SettingsGridTab(SettingsTab):
             else:
                 self.on_pos_clear()                 # HUD の上下: 書かない = POS RESET と同じ (コクピットも既定に戻す)
             self._show_desc(sel)
+            self._update_buttons()
             return
         p, spec = self._selected_spec()
         if spec is None:
@@ -3408,6 +3587,7 @@ class SettingsGridTab(SettingsTab):
         if self.style_preview is not None and key in HudStylePreview.KEYS:
             self.style_preview.Refresh()
         self._show_desc(p)
+        self._update_buttons()
         self.frame.mark_dirty()
         self.frame.send_setting_live(key, None, True)
 
@@ -3427,6 +3607,7 @@ class SettingsGridTab(SettingsTab):
         present = 'hud.position' in (self.model.settings() or {})
         for p in self.pos_props.values():
             self._mark(p, present)
+        self._update_buttons()
 
     def on_pos(self, reset):
         """表の HUD の上下の行 (と下の欄のリセット) から hud.position を書き、コクピットへその場で送る。形は行の形の on_pos と同じ。"""
@@ -3475,18 +3656,27 @@ class SettingsGridTab(SettingsTab):
 
     # ---- 簡易表示と「移動」 ----
     def apply_simple(self):
+        """「よく使うものだけ」と検索の欄 (0.1.29) で行を絞る。検索の文字はキーと日本語名の両方から探す (大文字小文字は見ない)。"""
         simple = self.chk_simple.GetValue()
+        q = self.search.GetValue().strip().lower()
         seen = set()
         self.pg.Freeze()
         try:
             for key, p in self.props.items():
-                on = (not simple) or key in SIMPLE_SETTING_KEYS
+                spec = self.prop_spec[p.GetName()]
+                on = ((not simple) or key in SIMPLE_SETTING_KEYS) and (not q or q in key.lower() or q in spec['title'].lower())
                 self.pg.HideProperty(p, not on)
                 if on:
                     seen.add(setting_group_index(key))
-            seen.add(self.hud_gi)                        # HUD の上下の行はいつも出す (よく使う)
+            pos_on = not q or q in 'hud.position' or any(q in self.base_label.get(pp.GetName(), '').lower() for pp in self.pos_props.values())
+            for pp in self.pos_props.values():
+                self.pg.HideProperty(pp, not pos_on)
+            if pos_on:
+                seen.add(self.hud_gi)                    # HUD の上下の行は「よく使うものだけ」でも出す
             for gi, cat in self.group_cats.items():
                 self.pg.HideProperty(cat, gi not in seen, wxpg.PG_DONT_RECURSE)
+                if q and gi in seen:
+                    self.pg.Expand(cat)                  # 検索で見つかった行は、閉じた見出しの中でも見えるように
             p = self.pg.GetSelection()
             if p is not None and not self._target_shown(p):      # 隠れた行を選んだままにしない (上のボタンが見えない行に効かないように)
                 self.pg.ClearSelection()
@@ -3494,6 +3684,7 @@ class SettingsGridTab(SettingsTab):
         finally:
             self.pg.Thaw()
         self._fill_jump()
+        self._update_buttons()
 
     def _target_shown(self, h):
         if isinstance(h, wx.Window):
@@ -3544,6 +3735,8 @@ class HudStylePreview(wx.Panel):
     W, H = 640, 96
 
     def __init__(self, parent, tab):
+        if getattr(tab, 'GRID_FORM', False):
+            self.W = 440                          # 0.1.29: 表の形は下の欄が 2 列なので細く (Muse #176: 右の列が狭すぎた)
         wx.Panel.__init__(self, parent, size=(self.W, self.H))
         self.tab = tab
         self.SetMinSize((self.W, self.H))
@@ -5581,7 +5774,7 @@ class MainFrame(wx.Frame):
             ok, msg = send_cockpit_cmd(self.cmd_path, {'cmd': 'setting', 'file': os.path.basename(self.model.path),
                                                        'key': key, 'value': value, 'remove': bool(remove)})
             if ok:
-                self.set_status(T('gui.main.sent_live').format(key))
+                self.set_status(T('gui.main.sent_live').format(key if remove else '{} = {}'.format(key, json.dumps(value, ensure_ascii=False))))   # 0.1.29: 値も出す (Muse #176)
             else:
                 self.set_status(msg)
         except Exception as e:
