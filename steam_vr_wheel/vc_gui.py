@@ -39,7 +39,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ 0.1.29 の足したもの (Muse #176 の提案を本人がモックアップで確かめた形、12-11)
   - プロファイルの表: 検索の欄 (名前とキー。Enter を押したときに絞る。本人 12-11)、読み込んだとき書いてある値を含む見出しだけ開く、
     書いた行に ●、ボタンは「プロファイルに書く」「書かない (既定値)」で選んだ行に合わせて押せる方だけ有効、行の右クリックにも同じ 2 つ。
-    説明の帯は状態 (既定値・書いてあるか) を先に。真偽はチェックボックスのまま。
+    説明の帯は状態 (既定値・書いてあるか) を先に、高さは 3 行。真偽はチェックボックスのまま。行を選んだら上下の矢印キーで前後の行へ。
   - 表の文字の大きさ (既定 GRID_FONT_PX = 14 px)。設定のタブの「表の文字の大きさ」で users/vc_user.json の ui.grid_font_px に保存、すぐ効く。
   - 下の欄: 左の列は 見本 → HUD の上下のボタン → 見出し (id / name / note) の順。見本と見出しの欄を細くし、通知の段の列も細く。
     「その他の設定」が空なら 1 行。長い説明は文字の幅を測って折り返す (_wrap_text。wx の Wrap は日本語を折れない)。
@@ -3215,6 +3215,7 @@ class SettingsGridTab(SettingsTab):
         self.hud_gi = setting_group_index('hud.scale')
         self.pos_props = {}
         self.base_label = {}                # 表の行の名前 → 印の無いラベル (書いた行に ● を付けるため)
+        self.prop_order = []                # 表の行 (見出しを除く) を上からの順に (矢印キーで移るため)
         self.group_keys = {}                # 見出しの番号 → その見出しの設定の名前
         self._open_sig = None               # 見出しの開き方を決めたプロファイル (読み直しのたびに閉じ直さない)
         specs = sorted(SETTING_SPECS, key=lambda s: (setting_group_index(s['key']),
@@ -3231,6 +3232,7 @@ class SettingsGridTab(SettingsTab):
                 if gi == self.hud_gi:
                     self._add_pos_rows()
             p = self.pg.Append(self._make_prop(spec, 'p{}'.format(i)))
+            self.prop_order.append(p)
             self.base_label[p.GetName()] = p.GetLabel()
             self.group_keys.setdefault(gi, []).append(spec['key'])
             self._prop_attrs(p, spec)
@@ -3260,6 +3262,7 @@ class SettingsGridTab(SettingsTab):
         self.pg.Bind(wxpg.EVT_PG_CHANGED, self.on_prop_changed)
         self.pg.Bind(wxpg.EVT_PG_SELECTED, lambda e: (self._show_desc(e.GetProperty()), self._update_buttons(), e.Skip()))
         self.pg.Bind(wxpg.EVT_PG_RIGHT_CLICK, self.on_right_click)   # 0.1.29: 行の右クリックでも 書く / 書かない
+        self.Bind(wx.EVT_CHAR_HOOK, self.on_key_hook)                 # 0.1.29: 上下の矢印で行を移る
         self.apply_grid_font(gui_grid_font_px())
         self._update_buttons()
         self._fill_jump()
@@ -3287,6 +3290,7 @@ class SettingsGridTab(SettingsTab):
         u = wxpg.StringProperty('hud.position   ' + T('gui.profile.grid.pos_up'), 'pos_up', '0.0')
         self.pos_props['pos_center'] = self.pg.Append(c)
         self.pos_props['pos_up'] = self.pg.Append(u)
+        self.prop_order.extend([self.pos_props['pos_center'], self.pos_props['pos_up']])
         for p in self.pos_props.values():
             self.base_label[p.GetName()] = p.GetLabel()
 
@@ -3543,10 +3547,65 @@ class SettingsGridTab(SettingsTab):
             f.SetPointSize(max(6, int(round(px * 0.75))))     # 1 px = 0.75 pt (96 dpi)。14 px → 11 pt (wx 4.0 は小数の pt を持てない)
             self.pg.SetFont(f)
             self.desc.SetFont(f)
+            self._fit_desc()
             self.pg.Refresh()
             self.Layout()
         except Exception as e:
             print('[VC-GUI] 表の文字の大きさを変えられません: {!r}'.format(e))
+
+    def _fit_desc(self):
+        """0.1.29 (本人 12-11): 説明の帯は 3 行の高さ (状態 1 行 + 説明 2 行)。文字の大きさに合わせる。"""
+        try:
+            lh = self.desc.GetCharHeight()
+            self.desc.SetMinSize((-1, lh * 3 + 8))
+            self.desc.GetParent().Layout()
+        except Exception:
+            pass
+
+    def on_key_hook(self, event):
+        """0.1.29 (本人 12-11): 表の行を選んでいる間は、キーボードの上下の矢印で前後の行へ移る
+        (編集の欄やドロップダウンに入っていても。値は移る前に確定する)。閉じた見出しの中と隠れた行は飛ばす。"""
+        key = event.GetKeyCode()
+        if key not in (wx.WXK_UP, wx.WXK_DOWN) or event.HasModifiers():
+            event.Skip()
+            return
+        w = wx.Window.FindFocus()
+        inside = False
+        while w is not None:
+            if w is self.pg:
+                inside = True
+                break
+            w = w.GetParent()
+        cur = self.pg.GetSelection()
+        if not inside or cur is None:
+            event.Skip()
+            return
+        rows = [p for p in self.prop_order if self._row_reachable(p)]
+        if cur not in rows:
+            event.Skip()
+            return
+        i = rows.index(cur) + (1 if key == wx.WXK_DOWN else -1)
+        if not 0 <= i < len(rows):
+            return
+        try:
+            self.pg.CommitChangesFromEditor()
+        except Exception:
+            pass
+        nxt = rows[i]
+        self.pg.SelectProperty(nxt, False)
+        self.pg.EnsureVisible(nxt)
+        self.pg.SetFocus()
+        self._show_desc(nxt)
+        self._update_buttons()
+
+    def _row_reachable(self, p):
+        if not self._target_shown(p):
+            return False
+        par = p.GetParent()
+        try:
+            return par is None or par.IsRoot() or par.IsExpanded()
+        except Exception:
+            return True
 
     def on_search_text(self, event):
         """0.1.29: 検索の欄。打つたびには絞らない (本人 12-11: Enter を押したときだけ)。空にしたときだけ、すぐ全部に戻す。"""
