@@ -38,7 +38,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 
 ■ 0.1.29 の足したもの (Muse #176 の提案を本人がモックアップで確かめた形、12-11)
   - プロファイルの表: 検索の欄 (名前とキー。Enter を押したときに絞る。本人 12-11)、読み込んだとき書いてある値を含む見出しだけ開く、
-    書いた行に ●、ボタンは「プロファイルに書く」「書かない (既定値)」で選んだ行に合わせて押せる方だけ有効、行の右クリックにも同じ 2 つ。
+    書いた行に ● と薄い青の背景 (書かない行も文字は普通の色)、ボタンは「プロファイルに書く」「書かない (既定値)」で選んだ行に合わせて押せる方だけ有効、行の右クリックにも同じ 2 つ。
     説明の帯は状態 (既定値・書いてあるか) を先に、高さは 3 行。真偽はチェックボックスのまま。行を選んだら上下の矢印キーで前後の行へ。
   - 表の文字の大きさ (既定 GRID_FONT_PX = 14 px)。設定のタブの「表の文字の大きさ」で users/vc_user.json の ui.grid_font_px に保存、すぐ効く。
   - 下の欄: 左の列は 見本 → HUD の上下のボタン → 見出し (id / name / note) の順。見本と見出しの欄を細くし、通知の段の列も細く。
@@ -373,13 +373,13 @@ GUI_COLOR_PRESET = 'classic'            # [CONFIG] 'classic' (今までの色) /
 GUI_COLOR_PRESETS = {                   # [CONFIG] 組を足すときは classic と同じキーをすべて書く (足りないキーは classic の色)
     'classic': {
         'gray': (110, 110, 110), 'red': (190, 30, 30), 'orange': (170, 100, 0), 'green': (30, 130, 60),
-        'grid_gray': (140, 140, 140), 'desc': (90, 90, 90), 'missing_tree': (200, 40, 190),
+        'grid_gray': (140, 140, 140), 'desc': (90, 90, 90), 'missing_tree': (200, 40, 190), 'grid_written_bg': (222, 236, 255),
         'pv_item': (70, 110, 170), 'pv_folder': (60, 140, 140), 'pv_none': (95, 95, 95), 'pv_rest': (120, 120, 120),
         'pv_missing': (200, 40, 190), 'pv_back': (70, 140, 80),
     },
     'contrast': {
         'gray': (100, 100, 100), 'red': (190, 30, 30), 'orange': (150, 85, 0), 'green': (25, 115, 50),
-        'grid_gray': (115, 115, 115), 'desc': (90, 90, 90), 'missing_tree': (175, 30, 165),
+        'grid_gray': (115, 115, 115), 'desc': (90, 90, 90), 'missing_tree': (175, 30, 165), 'grid_written_bg': (200, 222, 252),
         'pv_item': (60, 95, 155), 'pv_folder': (35, 110, 110), 'pv_none': (95, 95, 95), 'pv_rest': (100, 100, 100),
         'pv_missing': (170, 30, 160), 'pv_back': (45, 115, 55),
     },
@@ -3126,7 +3126,7 @@ class SettingsGridTab(SettingsTab):
     設定の扱いは前と同じ: 灰色の行 = プロファイルに書かない (既定値を見せるだけ)、値を変えると書いてその場でコクピットへ送る。
     「書かない」に戻すのは上の「既定に戻す」(選んだ行)。見出し・HUD の上下・通知の段・一覧に無い設定は下の欄 (前と同じ作り)。"""
 
-    GRAY = gui_color('grid_gray')           # 0.1.28: 色の組から (灰色の行 = プロファイルに書かない)
+    WRITTEN_BG = gui_color('grid_written_bg')   # 0.1.29: 書いた行の背景 (本人 12-11: 書かない行を灰色の文字にすると読みにくい → 文字は全部普通の色)
     GRID_FORM = True
 
     def __init__(self, parent, frame):
@@ -3379,8 +3379,8 @@ class SettingsGridTab(SettingsTab):
         return t
 
     def _mark(self, p, present):
-        """書く行は普通の色、書かない行 (既定値を見せるだけ) は灰色。0.1.29 (Muse #176): 書いた行には ● も付ける
-        (灰色だけだと「触れない行」に見えるため。灰色の行も編集でき、変えると書く)。"""
+        """書いた行と書かない行 (既定値を見せるだけ) の見分け。0.1.29 (本人 12-11): 文字を薄く (灰色) すると読みにくいので、
+        文字はどちらも普通の色。書いた行に ● と薄い色の背景 (WRITTEN_BG) を付ける。"""
         base = self.base_label.get(p.GetName())
         if base is not None:
             try:
@@ -3388,10 +3388,9 @@ class SettingsGridTab(SettingsTab):
             except Exception:
                 pass
         try:
+            self.pg.SetPropertyColoursToDefault(p)
             if present:
-                self.pg.SetPropertyColoursToDefault(p)
-            else:
-                self.pg.SetPropertyTextColour(p, wx.Colour(*self.GRAY))
+                self.pg.SetPropertyBackgroundColour(p, wx.Colour(*self.WRITTEN_BG), wxpg.PG_DONT_RECURSE)
         except Exception:
             pass
 
