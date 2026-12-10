@@ -21,11 +21,23 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ タブ (どのタブでも、窓の上にコクピットの状態の 1 行が出る)
   0. コクピット  動いているコクピットの操作 (プロファイルの切り替え・読み直し・コンソールの出し隠し・デバッグ命令)。
   1. ログ       media/vc_log.txt を 250 ms ごとに読み足して出す。絞り込み・一時停止・消す・フォルダを開く。
+                0.1.27: タブが裏・最小化の間は読むだけで覚えておき、見えたときに 1 回で出す。
   2. 設定       古い configurator と同じ項目。steam_vr_wheel.PadConfig 経由で読み書きし、変えたらすぐ保存する。
-  3. プロファイル  profiles/*.json の "profile" (id / name / note) と "settings" を型つきの部品で編集する。書かないキーは書かないまま (= コードの既定)。
+  3. プロファイル  profiles/*.json の "profile" (id / name / note) と "settings" を編集する。書かないキーは書かないまま (= コードの既定)。
+                0.1.27: settings は表 (wx.propgrid、SettingsGridTab) で編集する。灰色の行 = 書かない。前の行の形 (SettingsTab) は
+                SETTINGS_TAB_STYLE = 'rows' で戻せる。
   4. ボタン     "input" (base / unbind / bindings) の編集 (0.1.4)。左右の X Y A B・グリップ・スティック押し込み・トリガーの割り当ての表と、
                 そのほかの割り当ての一覧 (input / command / args)。
   5. パネル     "panels" (left_game / right_game) の木と項目のフォームと丸い見本 (左右 2 つ並べる)。警告の一覧は変えるたびに作り直す。
+
+■ 0.1.27 の足したもの (本人 12-08〜12-10: 見ていないときの描画と、窓を動かす重さ。Muse #171 / #173)
+  - 見えていないものは描かない: ログのタブ (裏・最小化の間は溜めて、見えたら 1 回)、コクピットのタブ (変わったときだけ部品を触る)、
+    最小化中の状態の読み (ICONIC_READ_EVERY 回に 1 回。生存の印は毎回)、設定の表の作り直し (タブが見えたときに 1 回)。
+    ログは同じ色の行をまとめて 1 回で書く (Freeze / Thaw)。
+  - 窓を動かす重さ: Windows では子の窓 (部品) の数に比例して、動かす 1 ステップが重くなる (隠しても効く。1000Hz のマウスで目立つ)。
+    設定のタブを表 (wx.propgrid) にして、部品を 1182 → 259 個にした。移動の 1 ステップごとの EVT_MOVE には Python をつながない
+    (始めと終わりだけ見る)。切り分け用に MOVE_COUNT_DEBUG (回/秒とタブごとの部品の数をログに出す)。
+    作業所の projects/virtual-cockpit/tools/wx_drag_test/ が切り分けの試験。
 
 ■ 0.1.16 の足したもの (_joystick.py v0.1.61 の形に合わせた)
   - 起動時の設定 (_joystick.py の STARTUP_SETTINGS): HUD の見出しに 板の距離・MNVR / BRAKE の表示名・遠さ・部品の密度と大きさ など、
@@ -2326,7 +2338,7 @@ class LogTab(wx.Panel):
             return
         if self.paused:
             return
-        if over:
+        if over or self.stale:                  # 0.1.27: 見えていない間に溜めた分があれば、足さずに描き直す
             self.refresh_view()
             return
         shown = self._visible_lines(new_lines)
@@ -2504,6 +2516,8 @@ class ConfigTab(wx.Panel):
 # タブ 3: プロファイル (settings)
 # ------------------------------------------------------------------------------
 class SettingsTab(wx.Panel):
+    GRID_FORM = False                       # 0.1.27: 表の形 (SettingsGridTab) なら True。説明の文を形で選ぶ
+
     def __init__(self, parent, frame):
         wx.Panel.__init__(self, parent)
         self.frame = frame
@@ -2583,7 +2597,8 @@ class SettingsTab(wx.Panel):
             self.head_ctrls[key] = c
         self.head_box.SetSizer(gs)
         v.Add(self.head_box, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.write.help'))), 0, wx.LEFT | wx.BOTTOM, 8)
+        v.Add(_gray(wx.StaticText(sc, label=T('gui.profile.write.help.grid' if self.GRID_FORM else 'gui.profile.write.help'))),
+              0, wx.LEFT | wx.BOTTOM, 8)
 
     def _build_sections(self, sc, v):
         """(0.1.27) 設定の一覧の後ろの欄 (HUD の上下、通知の段、一覧に無い設定)。行の形でも表の形でも使う。"""
@@ -2876,6 +2891,19 @@ class SettingsTab(wx.Panel):
         self.frame.send_setting_live(key, settings.get(key), not row.chk.GetValue())   # 0.1.12: その場でコクピットへ
 
 
+if wxpg is not None:
+    class _FloatProp(wxpg.FloatProperty):
+        """(0.1.27) 小数の行。propgrid の FloatProperty は 1.0 を「1」、60.0 を「60」と小数点なしで出す (末尾の 0 を消す)。
+        本人 12-10: 小数点が読み込まれていないように見える → 必ず小数点を出す (1.0 / 0.04 / 0.065、4 桁まで)。"""
+
+        def ValueToString(self, value, argFlags=0):
+            try:
+                t = '{:.4f}'.format(float(value)).rstrip('0')
+                return t + '0' if t.endswith('.') else t
+            except Exception:
+                return wxpg.FloatProperty.ValueToString(self, value, argFlags)
+
+
 class SettingsGridTab(SettingsTab):
     """(0.1.27) プロファイルの設定のタブの表の形 (SETTINGS_TAB_STYLE = 'grid')。
     本人 12-10 の実測 (Muse #173): Windows では子の窓の数に比例して、窓を動かす 1 ステップが重くなる (隠しても効く)。
@@ -2885,6 +2913,7 @@ class SettingsGridTab(SettingsTab):
     「書かない」に戻すのは上の「既定に戻す」(選んだ行)。見出し・HUD の上下・通知の段・一覧に無い設定は下の欄 (前と同じ作り)。"""
 
     GRAY = (140, 140, 140)
+    GRID_FORM = True
 
     def __init__(self, parent, frame):
         wx.Panel.__init__(self, parent)
@@ -2921,7 +2950,13 @@ class SettingsGridTab(SettingsTab):
         split = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE)
         top = wx.Panel(split)
         self.pg = wxpg.PropertyGrid(top, style=wxpg.PG_SPLITTER_AUTO_CENTER)
-        self.desc = wx.TextCtrl(top, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(-1, 64))
+        # 選んだ行の説明 (読むだけ)。12-10 本人: 空だと入力欄に見える → 枠なし・パネルの地の色・最初から案内を出す
+        self.desc = wx.TextCtrl(top, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL | wx.BORDER_NONE, size=(-1, 64))
+        try:
+            self.desc.SetBackgroundColour(top.GetBackgroundColour())
+            self.desc.SetForegroundColour(wx.Colour(90, 90, 90))
+        except Exception:
+            pass
         tv = wx.BoxSizer(wx.VERTICAL)
         tv.Add(self.pg, 1, wx.EXPAND)
         tv.Add(self.desc, 0, wx.EXPAND | wx.TOP, 2)
@@ -2962,6 +2997,7 @@ class SettingsGridTab(SettingsTab):
         self.pg.Bind(wxpg.EVT_PG_CHANGED, self.on_prop_changed)
         self.pg.Bind(wxpg.EVT_PG_SELECTED, lambda e: (self._show_desc(e.GetProperty()), e.Skip()))
         self._fill_jump()
+        self._show_desc(None)
 
     # ---- 表の行 ----
     @staticmethod
@@ -2976,23 +3012,17 @@ class SettingsGridTab(SettingsTab):
         if kind == 'int':
             return wxpg.IntProperty(label, name, 0)
         if kind == 'float':
-            return wxpg.FloatProperty(label, name, 0.0)
+            return _FloatProp(label, name, 0.0)
         return wxpg.StringProperty(label, name, '')      # floatnull / intlist / glyphmap / text は文字で書く (形は読むときに確かめる)
 
     def _prop_attrs(self, p, spec):
-        kind = spec['kind']
+        # 範囲 (Min / Max) は表に持たせない: 範囲の外を打つと propgrid が受け付けずに止まる (窓が出ることもある)。
+        # 範囲は _get_prop で丸めて、丸めた値を表に出し直す (前の行の形の SpinCtrl と同じ振る舞い)
         try:
-            if kind == 'bool':
+            if spec['kind'] == 'bool':
                 self.pg.SetPropertyAttribute(p, 'UseCheckbox', True)
-            elif kind in ('int', 'float'):
-                if spec['lo'] is not None:
-                    self.pg.SetPropertyAttribute(p, 'Min', spec['lo'])
-                if spec['hi'] is not None:
-                    self.pg.SetPropertyAttribute(p, 'Max', spec['hi'])
-                if kind == 'float':
-                    self.pg.SetPropertyAttribute(p, 'Precision', 4)
         except Exception:
-            pass                                        # 飾り (範囲は読むときにも丸める)
+            pass
 
     def _set_prop(self, p, spec, v):
         """値を表の行に出す (イベントは出ない)。型が合わなければ ValueError。"""
@@ -3081,7 +3111,7 @@ class SettingsGridTab(SettingsTab):
     def _show_desc(self, p):
         spec = self.prop_spec.get(p.GetName()) if p is not None else None
         if spec is None:
-            self.desc.SetValue('')
+            self.desc.SetValue(T('gui.profile.grid.desc.hint'))
             return
         settings = self.model.settings() or {}
         d = _fmt_default(spec['default'])
@@ -3089,8 +3119,11 @@ class SettingsGridTab(SettingsTab):
         self.desc.SetValue('{}   {}\n{}\n{}'.format(spec['key'], spec['title'], spec['help'], state))
 
     def _selected_spec(self):
+        """選んでいる行と spec。隠れた行 (よく使うものだけ) は「選んでいない」と同じに扱う (spec = None)。"""
         p = self.pg.GetSelection()
         spec = self.prop_spec.get(p.GetName()) if p is not None else None
+        if spec is not None and not self._target_shown(p):
+            spec = None
         return p, spec
 
     # ---- 読み込み・変更 ----
@@ -3123,7 +3156,10 @@ class SettingsGridTab(SettingsTab):
                     except Exception:
                         ok = False
                 if not ok:
-                    self._set_prop(p, spec, spec['default'])
+                    try:
+                        self._set_prop(p, spec, spec['default'])
+                    except Exception as e:
+                        print('[VC-GUI] {}: 既定値を表に出せません ({})'.format(key, e))
                 self._mark(p, present)
         finally:
             self.pg.Thaw()
@@ -3183,6 +3219,13 @@ class SettingsGridTab(SettingsTab):
         if settings is None:
             return
         if key in settings and _same_setting_value(settings[key], value):
+            self.loading = True
+            try:
+                self._set_prop(p, spec, settings[key])  # 表の文字もファイルの値にそろえる (丸めて同じ値になったとき)
+            except Exception:
+                pass
+            finally:
+                self.loading = False
             self._mark(p, True)
             return                                  # 0.1.14 と同じ: 値が変わっていなければ送らない (#159)
         settings[key] = value
@@ -3255,6 +3298,10 @@ class SettingsGridTab(SettingsTab):
                     seen.add(setting_group_index(key))
             for gi, cat in self.group_cats.items():
                 self.pg.HideProperty(cat, gi not in seen, wxpg.PG_DONT_RECURSE)
+            p = self.pg.GetSelection()
+            if p is not None and not self._target_shown(p):      # 隠れた行を選んだままにしない (上のボタンが見えない行に効かないように)
+                self.pg.ClearSelection()
+                self._show_desc(None)
         finally:
             self.pg.Thaw()
         self._fill_jump()
@@ -3313,7 +3360,7 @@ class HudStylePreview(wx.Panel):
         self.SetMinSize((self.W, self.H))
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_ERASE_BACKGROUND, lambda e: None)
-        self.SetToolTip(T('gui.hud_preview.tip'))
+        self.SetToolTip(T('gui.hud_preview.tip.grid' if getattr(tab, 'GRID_FORM', False) else 'gui.hud_preview.tip'))
 
     def _value(self, key):
         return self.tab.style_value(key)        # 0.1.27: 行の形でも表の形でも、タブから読む
@@ -5158,8 +5205,15 @@ class MainFrame(wx.Frame):
         self.cockpit_tab = CockpitTab(self.nb, self)
         self.log_tab = LogTab(self.nb, self, log_path)
         self.config_tab = ConfigTab(self.nb, self)
-        use_grid = SETTINGS_TAB_STYLE == 'grid' and wxpg is not None   # 0.1.27: 表の形 (窓を動かす重さ、Muse #173)
-        self.settings_tab = (SettingsGridTab if use_grid else SettingsTab)(self.nb, self)
+        self.settings_tab = None
+        if SETTINGS_TAB_STYLE == 'grid' and wxpg is not None:          # 0.1.27: 表の形 (窓を動かす重さ、Muse #173)
+            try:
+                self.settings_tab = SettingsGridTab(self.nb, self)
+            except Exception as e:                                  # 表が作れなくても窓は開く (前の行の形に戻す)
+                print('[VC-GUI] 設定のタブの表が作れないので、行の形にします: {}'.format(e))
+                self.settings_tab = None
+        if self.settings_tab is None:
+            self.settings_tab = SettingsTab(self.nb, self)
         self.button_tab = ButtonTab(self.nb, self)
         self.panel_tab = PanelTab(self.nb, self)
         self.nb.AddPage(self.cockpit_tab, T('gui.tab.cockpit'))     # 0.1.21: 言語ファイルから
@@ -5239,11 +5293,11 @@ class MainFrame(wx.Frame):
         if MOVE_COUNT_DEBUG:
             try:
                 dt = max(0.001, time.time() - self._move_t0)
-                self.log_tab.add_note('窓の移動: EVT_MOVE {} 回 / {:.2f} 秒 = {:.0f} 回/秒'.format(self._move_n, dt, self._move_n / dt))
+                self.log_tab.add_note(T('gui.main.move_count').format(self._move_n, dt, self._move_n / dt))
                 if not getattr(self, '_parts_noted', False):      # 1 回だけ: タブごとの部品 (子の窓) の数 (12-10: 数に比例して重い)
                     self._parts_noted = True
                     parts = ['{} {}'.format(self.nb.GetPageText(i), _count_windows(self.nb.GetPage(i))) for i in range(self.nb.GetPageCount())]
-                    self.log_tab.add_note('部品の数: 全体 {} / '.format(_count_windows(self)) + ', '.join(parts))
+                    self.log_tab.add_note(T('gui.main.parts_count').format(_count_windows(self), ', '.join(parts)))
             except Exception:
                 pass
         event.Skip()
@@ -5357,6 +5411,7 @@ class MainFrame(wx.Frame):
         if not changed:
             return
         if self.page_visible(self.settings_tab):
+            self._settings_stale = False        # 見えているので今作り直す (戻ったときに 2 回作らない)
             self.settings_tab.on_model_loaded()
         else:
             self._settings_stale = True         # 0.1.27 (G6, Muse #171): 表の作り直しは、設定のタブが見えたときに 1 回
