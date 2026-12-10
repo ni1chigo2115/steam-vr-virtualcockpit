@@ -44,7 +44,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
   - 下の欄: 左の列は 見本 → HUD の上下のボタン → 見出し (id / name / note) の順。見本と見出しの欄を細くし、通知の段の列も細く。
     「その他の設定」が空なら 1 行。長い説明は文字の幅を測って折り返す (_wrap_text。wx の Wrap は日本語を折れない)。
   - コクピットへ送ったときの状態バーに値も出す。
-  - 動かせる仕切りを赤く (SASH_COLOUR)。閉じたときの窓の大きさ・位置と下の欄の高さを users/vc_user.json の ui.window / ui.profile_lower_h に覚える (本人 12-11)。
+  - 動かせる仕切りを立体の帯 (SP_3D) に。閉じたときの窓の大きさ・位置と下の欄の高さを users/vc_user.json の ui.window / ui.profile_lower_h に覚える (本人 12-11)。
 
 ■ 0.1.27 の足したもの (本人 12-08〜12-10: 見ていないときの描画と、窓を動かす重さ。Muse #171 / #173)
   - 見えていないものは描かない: ログのタブ (裏・最小化の間は溜めて、見えたら 1 回)、コクピットのタブ (変わったときだけ部品を触る)、
@@ -218,7 +218,6 @@ SETTINGS_TAB_STYLE = 'grid'             # [CONFIG] (0.1.27) プロファイル�
 MOVE_COUNT_DEBUG = False                # [CONFIG] (0.1.27) True = 窓を動かした回数 (EVT_MOVE) を数えて、動かし終えたらログのタブに 1 行出す (切り分け用、Muse #173)。
                                         #   ふだんは False: EVT_MOVE に Python の処理をつなぐと、マウスの 1 ステップごとに代金がかかり、動かすのが重くなるため
 WINDOW_SIZE = (1200, 780)               # [CONFIG] 窓の大きさ (0.1.29: 閉じたときの大きさと位置を users/vc_user.json の ui.window に覚え、次はそちら)
-SASH_COLOUR = (220, 40, 40)             # [CONFIG] (0.1.29) 動かせる仕切り (プロファイルのタブの表と下の欄の間) の色。本人 12-11: 赤い線で分かるように
 PREVIEW_SIZE = 240                      # [CONFIG] パネルの見本の大きさ (画素。左右 2 つ並べる)
 LABEL_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # [CONFIG] HUD の文字で出せるラベルの文字 (外れたら情報を出す)
 NEW_ITEM_LABEL = 'NEW'                  # [CONFIG] スロットを足したときのラベル
@@ -3124,17 +3123,13 @@ class SettingsGridTab(SettingsTab):
         self.btn_write.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(True))
         self.btn_unset.Bind(wx.EVT_BUTTON, lambda e: self.on_write_selected(False))
 
-        split = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE)
-        # 0.1.29 (本人 12-11): 動かせる仕切りを赤くして見えるように。仕切りの隙間は SplitterWindow の地の色で描かれるので、
-        # 地を赤にして、中の 2 つの欄は普通の地の色に戻す (戻さないと子の欄も赤くなる)
-        face = wx.SystemSettings.GetColour(wx.SYS_COLOUR_BTNFACE)
+        # 0.1.29 (本人 12-11): 動かせる仕切りだと分かるように、普通の立体の仕切り (SP_3D = 盛り上がった帯) にする
+        split = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE | wx.SP_3D)
         try:
-            split.SetBackgroundColour(wx.Colour(*SASH_COLOUR))
             split.SetToolTip(T('gui.profile.grid.sash.tip'))
         except Exception:
             pass
         top = wx.Panel(split)
-        top.SetBackgroundColour(face)
         self.pg = wxpg.PropertyGrid(top, style=wxpg.PG_SPLITTER_AUTO_CENTER)
         # 選んだ行の説明 (読むだけ)。12-10 本人: 空だと入力欄に見える → 枠なし・パネルの地の色・最初から案内を出す
         self.desc = wx.TextCtrl(top, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL | wx.BORDER_NONE, size=(-1, 80))
@@ -3151,7 +3146,6 @@ class SettingsGridTab(SettingsTab):
         # 12-10 本人: 下の段はスクロールしない方が操作しやすい → 2 列にして背を低くし、仕切りを中身の高さに合わせる
         # (窓が低すぎるときだけスクロールが出る)
         sc = wx.ScrolledWindow(split)
-        sc.SetBackgroundColour(face)
         sc.SetScrollRate(0, 12)
         v = wx.BoxSizer(wx.VERTICAL)
         v2 = wx.BoxSizer(wx.VERTICAL)

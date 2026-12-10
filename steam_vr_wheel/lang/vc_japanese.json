@@ -386,7 +386,7 @@
     "gui.grid_font": "表の文字の大きさ",
     "gui.grid_font.saved": "表の文字の大きさを保存しました ({path})。プロファイルの表にはすぐ効きます",
     "gui.grid_font.failed": "表の文字の大きさを保存できませんでした",
-    "gui.profile.grid.sash.tip": "この仕切り (赤い線) は上下に動かせます。高さは閉じたときに覚えます",
+    "gui.profile.grid.sash.tip": "この仕切りは上下に動かせます。高さは閉じたときに覚えます",
     "gui.row.write": "プロファイルに書く",
     "gui.row.use_number": "数値を使う (外すと null)",
     "gui.row.bad_intlist": "{}   入力が正しくありません (1〜128 の整数を{})",
