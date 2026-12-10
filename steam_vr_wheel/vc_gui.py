@@ -32,7 +32,8 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 
 ■ 0.1.28 の足したもの (本人 12-10、連絡箱 #163)
   - 文字と見本の色を組 (GUI_COLOR_PRESETS) にして、GUI_COLOR_PRESET で切り替える。'classic' = 今までの色 (既定)、
-    'contrast' = コントラスト 4.5:1 以上に暗くした色。GUI の画面から選ぶ形は Ver1 の後 (本人 12-10)。
+    'contrast' = コントラスト 4.5:1 以上に暗くした色。設定のタブの「文字の色」で選べる (users/vc_user.json の
+    ui.color_preset、次に開いたときから。本人 12-11)。
   - コクピット 0.1.65 の engine.boot_once の行 (エンジン: 起動の流れは 1 回目だけ)。
 
 ■ 0.1.27 の足したもの (本人 12-08〜12-10: 見ていないときの描画と、窓を動かす重さ。Muse #171 / #173)
@@ -357,7 +358,8 @@ DEBUG_COMMANDS = [('hud_recenter', T('gui.debug.hud_recenter')), ('version', T('
 #   比は Windows の既定の窓の地 (240, 240, 240)、表と木の地 (白)、見本の白い文字 (235) に対して計算した。
 #   classic で 4.5 に届かないもの: 橙 4.07・緑 4.27・灰 4.47 (地 240)、表の灰色の行 3.4 (白)、
 #   見本の白い文字 3.3〜3.9 (フォルダ・戻る・残り・見つからない)。色は再起動で効く。
-GUI_COLOR_PRESET = 'classic'            # [CONFIG] 'classic' (今までの色) / 'contrast' (読みやすさ優先で暗くした色)
+GUI_COLOR_PRESET = 'classic'            # [CONFIG] 'classic' (今までの色) / 'contrast' (読みやすさ優先で暗くした色)。
+                                        #   設定のタブの「文字の色」で選ぶと users/vc_user.json の 'ui.color_preset' に書き、そちらが先
 GUI_COLOR_PRESETS = {                   # [CONFIG] 組を足すときは classic と同じキーをすべて書く (足りないキーは classic の色)
     'classic': {
         'gray': (110, 110, 110), 'red': (190, 30, 30), 'orange': (170, 100, 0), 'green': (30, 130, 60),
@@ -374,10 +376,19 @@ GUI_COLOR_PRESETS = {                   # [CONFIG] 組を足すときは classic
 }
 
 
+def gui_color_preset():
+    """(0.1.28) 使う色の組の名前。users/vc_user.json の 'ui.color_preset' (設定のタブで選ぶ) → GUI_COLOR_PRESET の順。"""
+    v = vc_lang.user_setting('ui.color_preset')
+    return v if isinstance(v, str) and v in GUI_COLOR_PRESETS else GUI_COLOR_PRESET
+
+
+GUI_COLOR_PRESET_NOW = gui_color_preset()   # 起動のときに 1 回だけ決める (色は再起動で切り替わる。言語と同じ)
+
+
 def gui_color(key):
-    """(0.1.28) GUI_COLOR_PRESET の組から key の色 (R, G, B)。組やキーが無ければ classic の色。"""
+    """(0.1.28) 今の色の組 (GUI_COLOR_PRESET_NOW) から key の色 (R, G, B)。組やキーが無ければ classic の色。"""
     base = GUI_COLOR_PRESETS.get('classic', {})
-    pal = GUI_COLOR_PRESETS.get(GUI_COLOR_PRESET, base)
+    pal = GUI_COLOR_PRESETS.get(GUI_COLOR_PRESET_NOW, base)
     return tuple(pal.get(key, base.get(key, (110, 110, 110))))
 
 
@@ -2463,6 +2474,13 @@ class ConfigTab(wx.Panel):
             path = vc_lang.save_user_language(self.lang_names[i])
             self.msg.SetLabel(T('gui.language.saved', path=path) if path else T('gui.language.failed'))
 
+    def on_color_preset(self, evt):
+        """0.1.28: 文字の色の組を選んだ。users/vc_user.json の ui.color_preset に書く (VC コンソールを次に開いたときから)。"""
+        i = self.color_choice.GetSelection()
+        if 0 <= i < len(self.color_names):
+            path = vc_lang.save_user_setting('ui.color_preset', self.color_names[i])
+            self.msg.SetLabel(T('gui.color_preset.saved', path=path) if path else T('gui.color_preset.failed'))
+
     def __init__(self, parent, frame):
         wx.Panel.__init__(self, parent)
         self.frame = frame
@@ -2481,6 +2499,15 @@ class ConfigTab(wx.Panel):
             self.lang_choice.SetSelection(self.lang_names.index(vc_lang.current()))
         self.lang_choice.Bind(wx.EVT_CHOICE, self.on_language)
         lrow.Add(self.lang_choice, 0)
+        # 0.1.28: 文字の色の組 (GUI_COLOR_PRESETS)。言語と同じ行に並べ、同じく次に開いたときから効く
+        lrow.Add(wx.StaticText(self, label=T('gui.color_preset')), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT | wx.RIGHT, 8)
+        self.color_names = sorted(GUI_COLOR_PRESETS.keys(), key=lambda n: (n != 'classic', n))
+        self.color_choice = wx.Choice(self, choices=[T('gui.color_preset.' + n) if n in ('classic', 'contrast') else n
+                                                     for n in self.color_names])
+        if GUI_COLOR_PRESET_NOW in self.color_names:
+            self.color_choice.SetSelection(self.color_names.index(GUI_COLOR_PRESET_NOW))
+        self.color_choice.Bind(wx.EVT_CHOICE, self.on_color_preset)
+        lrow.Add(self.color_choice, 0)
         v.Add(lrow, 0, wx.ALL, 8)
         box = wx.StaticBox(self, label=T('gui.config.head'))
         bs = wx.StaticBoxSizer(box, wx.VERTICAL)

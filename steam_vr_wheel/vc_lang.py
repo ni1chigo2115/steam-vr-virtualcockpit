@@ -54,23 +54,24 @@ def _read(name):
         return {}
 
 
-def user_language():
-    """users/vc_user.json の 'ui.language' (無ければ BASE_LANGUAGE)。"""
+def user_setting(key, default=None):
+    """(VC コンソール 0.1.28) users/vc_user.json の settings の key (無ければ default)。ui.language と ui.color_preset で使う。"""
     for p in USER_JSON_CANDIDATES:
         try:
             if os.path.exists(p):
                 with io.open(p, 'r', encoding='utf-8') as f:
                     data = json.load(f)
-                v = ((data or {}).get('settings') or {}).get('ui.language')
-                if isinstance(v, str) and v:
-                    return v
+                st = (data or {}).get('settings') or {}
+                if key in st:
+                    return st.get(key)
         except Exception:
             continue
-    return BASE_LANGUAGE
+    return default
 
 
-def save_user_language(name):
-    """users/vc_user.json の settings に 'ui.language' を書く (ほかのキーは残す)。返り値 = 書いたファイル (書けなければ None)。"""
+def save_user_setting(key, value):
+    """(VC コンソール 0.1.28) users/vc_user.json の settings に key を書く (ほかのキーは残す)。返り値 = 書いたファイル (書けなければ None)。
+    0.1.27 までの save_user_language の中身を、キーを選べるようにしたもの。"""
     for p in USER_JSON_CANDIDATES:
         try:
             d = os.path.dirname(p)
@@ -83,7 +84,7 @@ def save_user_language(name):
             if not isinstance(data, dict):
                 data = {}
             st = data.get('settings') if isinstance(data.get('settings'), dict) else {}
-            st['ui.language'] = str(name)
+            st[key] = value
             data['settings'] = st
             tmp = p + '.tmp'
             with io.open(tmp, 'w', encoding='utf-8', newline='\n') as f:
@@ -93,6 +94,17 @@ def save_user_language(name):
         except Exception:
             continue
     return None
+
+
+def user_language():
+    """users/vc_user.json の 'ui.language' (無ければ BASE_LANGUAGE)。"""
+    v = user_setting('ui.language')
+    return v if isinstance(v, str) and v else BASE_LANGUAGE
+
+
+def save_user_language(name):
+    """users/vc_user.json の settings に 'ui.language' を書く (ほかのキーは残す)。返り値 = 書いたファイル (書けなければ None)。"""
+    return save_user_setting('ui.language', str(name))
 
 
 def language_title(name):
