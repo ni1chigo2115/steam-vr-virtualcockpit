@@ -44,7 +44,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
   - 下の欄: 左の列は 見本 → HUD の上下のボタン → 見出し (id / name / note) の順。見本と見出しの欄を細くし、通知の段の列も細く。
     「その他の設定」が空なら 1 行。長い説明は文字の幅を測って折り返す (_wrap_text。wx の Wrap は日本語を折れない)。
   - コクピットへ送ったときの状態バーに値も出す。
-  - 動かせる仕切りを立体の帯 (SP_3D) に。閉じたときの窓の大きさ・位置と下の欄の高さを users/vc_user.json の ui.window / ui.profile_lower_h に覚える (本人 12-11)。
+  - 動かせる仕切りの下につまみの帯 (SashGrip、横線 3 本、上下に引ける)。閉じたときの窓の大きさ・位置と下の欄の高さを users/vc_user.json の ui.window / ui.profile_lower_h に覚える (本人 12-11)。
 
 ■ 0.1.27 の足したもの (本人 12-08〜12-10: 見ていないときの描画と、窓を動かす重さ。Muse #171 / #173)
   - 見えていないものは描かない: ログのタブ (裏・最小化の間は溜めて、見えたら 1 回)、コクピットのタブ (変わったときだけ部品を触る)、
@@ -3066,6 +3066,58 @@ _NUM_WIDE = dict((0xFF10 + i, ord('0') + i) for i in range(10))     # 全角の 
 _NUM_WIDE.update({0xFF0E: ord('.'), 0xFF0D: ord('-'), 0x2212: ord('-'), 0xFF0B: ord('+'), 0x3000: ord(' ')})
 
 
+class SashGrip(wx.Panel):
+    """(0.1.29、本人 12-11) 上下の仕切りの「つまみ」の帯。Windows の仕切りは細くて見えにくいので、下の欄の上に
+    つまみの印 (横線 3 本) を描いた帯を置き、ここをつかんで上下に引くと仕切りが動く (カーソルは上下の矢印)。"""
+    H = 12
+
+    def __init__(self, parent, split):
+        wx.Panel.__init__(self, parent, size=(-1, self.H))
+        self.split = split
+        self.SetMinSize((-1, self.H))
+        self.SetCursor(wx.Cursor(wx.CURSOR_SIZENS))
+        try:
+            self.SetToolTip(T('gui.profile.grid.sash.tip'))
+        except Exception:
+            pass
+        self._grab = None
+        self.Bind(wx.EVT_PAINT, self.on_paint)
+        self.Bind(wx.EVT_LEFT_DOWN, self.on_down)
+        self.Bind(wx.EVT_LEFT_UP, self.on_up)
+        self.Bind(wx.EVT_MOTION, self.on_motion)
+        self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, lambda e: setattr(self, '_grab', None))
+
+    def on_paint(self, event):
+        dc = wx.PaintDC(self)
+        w, h = self.GetClientSize()
+        face = wx.SystemSettings.GetColour(wx.SYS_COLOUR_BTNFACE)
+        dc.SetBackground(wx.Brush(face.ChangeLightness(88)))          # 地より少し暗い帯
+        dc.Clear()
+        dc.SetPen(wx.Pen(face.ChangeLightness(60)))
+        dc.DrawLine(0, 0, w, 0)
+        dc.DrawLine(0, h - 1, w, h - 1)
+        dc.SetPen(wx.Pen(face.ChangeLightness(40), 1))
+        cx = w // 2
+        for y in (h // 2 - 3, h // 2, h // 2 + 3):                      # つまみの印 (横線 3 本)
+            dc.DrawLine(cx - 30, y, cx + 30, y)
+
+    def on_down(self, event):
+        self._grab = (wx.GetMousePosition()[1], self.split.GetSashPosition())
+        if not self.HasCapture():
+            self.CaptureMouse()
+
+    def on_up(self, event):
+        self._grab = None
+        if self.HasCapture():
+            self.ReleaseMouse()
+
+    def on_motion(self, event):
+        if self._grab is None or not event.Dragging():
+            return
+        y0, pos0 = self._grab
+        self.split.SetSashPosition(pos0 + wx.GetMousePosition()[1] - y0)
+
+
 class SettingsGridTab(SettingsTab):
     """(0.1.27) プロファイルの設定のタブの表の形 (SETTINGS_TAB_STYLE = 'grid')。
     本人 12-10 の実測 (Muse #173): Windows では子の窓の数に比例して、窓を動かす 1 ステップが重くなる (隠しても効く)。
@@ -3145,7 +3197,13 @@ class SettingsGridTab(SettingsTab):
         # 下の欄: 左の列 = 見出し・文字の見本・HUD の上下のボタン、右の列 = 通知の段・一覧に無い設定。
         # 12-10 本人: 下の段はスクロールしない方が操作しやすい → 2 列にして背を低くし、仕切りを中身の高さに合わせる
         # (窓が低すぎるときだけスクロールが出る)
-        sc = wx.ScrolledWindow(split)
+        low = wx.Panel(split)                       # 下の欄 = つまみの帯 + スクロールする中身
+        self.grip = SashGrip(low, split)              # 0.1.29 (本人 12-11): 仕切りが細くて見えない → つかめる帯
+        sc = wx.ScrolledWindow(low)
+        lv = wx.BoxSizer(wx.VERTICAL)
+        lv.Add(self.grip, 0, wx.EXPAND)
+        lv.Add(sc, 1, wx.EXPAND)
+        low.SetSizer(lv)
         sc.SetScrollRate(0, 12)
         v = wx.BoxSizer(wx.VERTICAL)
         v2 = wx.BoxSizer(wx.VERTICAL)
@@ -3186,11 +3244,11 @@ class SettingsGridTab(SettingsTab):
         sc.SetSizer(cols)
         split.SetMinimumPaneSize(80)
         split.SetSashGravity(1.0)
-        low_h = cols.GetMinSize()[1] + 6
+        low_h = cols.GetMinSize()[1] + 6 + SashGrip.H
         saved = vc_lang.user_setting('ui.profile_lower_h')          # 0.1.29: 前に閉じたときの下の欄の高さ
         if isinstance(saved, int) and not isinstance(saved, bool) and 80 <= saved <= 2000:
             low_h = saved
-        split.SplitHorizontally(top, sc, -low_h)
+        split.SplitHorizontally(top, low, -low_h)
         self.split = split
         outer = wx.BoxSizer(wx.VERTICAL)
         outer.Add(bar, 0, wx.EXPAND | wx.ALL, 6)
