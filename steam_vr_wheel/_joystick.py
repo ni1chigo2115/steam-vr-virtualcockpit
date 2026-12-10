@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.65'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.66'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -1528,6 +1528,9 @@ class VcLink(object):
             except Exception:
                 print("[GUI] Warning: 読めない命令を捨てました: {!r}".format(raw[:80]))
                 continue
+            if not isinstance(c, dict):              # 0.1.66: {"cmd": ...} の形でない行 (数や文字だけ) で落ちないように
+                print("[GUI] Warning: 命令の形でない行を捨てました: {!r}".format(raw[:80]))
+                continue
             try:
                 self.run(c)
             except Exception as e:
@@ -1545,7 +1548,9 @@ class VcLink(object):
             cur = js.inputs.profile_path if js.inputs is not None else None
             if cur:
                 print("[GUI] VC コンソールから: 今のプロファイルを読み直す")
-                js.input_profile_load(os.path.basename(cur), keep_prev=True)
+                # 0.1.66 (本人 12-10): VC コンソールで保存したときの読み直しは、エンジンをそのままにする。
+                # engine=True だと engine.start_off に合わせてエンジンが止まる / かかり、飛んでいる最中に切り替わった
+                js.input_profile_load(os.path.basename(cur), keep_prev=True, engine=False)
                 if js.cfgmode.active and js.inputs is not None:
                     js.inputs.config_mode = True
         elif cmd == 'debug':
@@ -8118,16 +8123,45 @@ class InputLayer(object):
         if not getattr(self.owner, 'engine_on', True) and not self._engine_off_pad():
             for cmd, args in self._bind.get(name, ()):
                 if cmd == 'panel_execute':   # 0.1.61: エンジンを止めている間はパネルの実行だけ
-                    getattr(self, '_cmd_' + cmd)(name, value, args)
+                    self._run_cmd(cmd, name, value, args)
             return
         if name in ('left.a', 'right.a') and self._a_blocked(name, value):
             return                           # 0.1.35: パネルの項目の block_a
         if self.trigger_test and (name.endswith('.trigger_half') or name.endswith('.trigger_full')):
             print("[TRG] {} {}".format(name, '成り立った' if value else '外れた'))
         for cmd, args in self._bind.get(name, ()):
-            getattr(self, '_cmd_' + cmd)(name, value, args)
+            self._run_cmd(cmd, name, value, args)
             if 'hud' in args:
                 self._bind_hud_mark(name, value, args)     # 0.1.63: 割り当てから HUD の段を光らせる
+
+    def _run_cmd(self, cmd, name, value, args):
+        """(0.1.66 全コードのチェック) 割り当ての命令を 1 つ実行する。形の悪い割り当て (vjoy_button に button が無いなど) が
+        1 つあっても、入力の処理全体 (メインのループ) を落とさない。同じ割り当ての警告は 1 回だけ出す。"""
+        try:
+            getattr(self, '_cmd_' + cmd)(name, value, args)
+        except Exception as e:
+            said = self.__dict__.setdefault('_cmd_err_said', set())
+            k = (name, cmd, str(sorted(args.items())) if isinstance(args, dict) else repr(args))
+            if k not in said:
+                said.add(k)
+                print("[Input] Warning: 割り当て {} → {} {} を実行できません: {}: {} (この割り当ては動きません。プロファイルを直してください)".format(
+                    name, cmd, json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else args, type(e).__name__, e))
+
+    def neutral_analog(self):
+        """(0.1.66 全コードのチェック) 割り当ての軸 (vjoy_axis) を 0 に、POV を中立 (-1) に戻す。エンジンを止めたとき用
+        (ボタンとキーは release_all で離すが、軸と POV は最後の値のまま残っていた)。"""
+        for binds in list(self._bind.values()):
+            for cmd, args in binds:
+                if cmd == 'vjoy_axis':
+                    try:
+                        self.bus.set_axis(globals()[args['axis']], 0)
+                    except Exception:
+                        pass
+        for pid in list((getattr(self.bus, 'povs', None) or {}).keys()):
+            try:
+                self.bus.set_cont_pov(-1, pid)
+            except Exception:
+                pass
 
     def _engine_off_pad(self):
         """(0.1.61) エンジンを止めている間も、ボタンと十字キーをゲームへ出すか ('engine.off_pad')。"""
@@ -9455,8 +9489,11 @@ class ConfigMode(object):
             prof = js.inputs.profile_path if js.inputs is not None else None
             path = save_user_setting(key, v, prof, remove=reset) if prof else None
             if key == 'throttle.mode':
-                js.input_profile_load(os.path.basename(prof), keep_prev=True, engine=False)   # 元の軸の割り当てを戻すため読み直す (エンジンはそのまま)
-                js.inputs.config_mode = True
+                if prof:
+                    js.input_profile_load(os.path.basename(prof), keep_prev=True, engine=False)   # 元の軸の割り当てを戻すため読み直す (エンジンはそのまま)
+                    js.inputs.config_mode = True
+                else:                               # 0.1.66: プロファイル無し (コードの既定) では読み直す先が無い (前は basename(None) で落ちた)
+                    print("[Config] Warning: プロファイルを読んでいないので、スロットルの方式は保存も切り替えもできません")
             elif js.assist is not None:
                 js.assist.cfg[key] = v
                 js.assist._item_cache = {}
@@ -10285,6 +10322,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if not on and self.inputs is not None:
             self.inputs.release_all()             # 押しているボタンとキーを離してから止める
             self.inputs.release_panel_buttons()
+            if not self.engine_setting('engine.off_pad'):
+                self.inputs.neutral_analog()      # 0.1.66: 軸 (トリガー) と POV も中立に (止めている間は出さないので、最後の値が残っていた)
         self._throttle_lever_to(0.0)
         self.engine_on = bool(on)
         PanelState.ENGINE_OFF = not self.engine_on
@@ -11484,8 +11523,14 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                                                         minimal=minimal), pos,
                                        width * asp, tilt, texel_aspect=asp)
                 self._panel_sent[side] = sig
+                self.__dict__.get('_panel_err_said', {}).pop(side, None)
             except Exception as e:
-                print("[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e))
+                # 0.1.66 (全コードのチェック): 同じエラーは 1 回だけ出す (前は 'error' を覚えても毎フレーム描き直して、秒 60 行出ていた)
+                msg = "[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e)
+                said = self.__dict__.setdefault('_panel_err_said', {})
+                if said.get(side) != msg:
+                    said[side] = msg
+                    print(msg)
                 self._panel_sent[side] = 'error'
 
     def update(self, left_ctr, right_ctr):
