@@ -3186,8 +3186,7 @@ class SettingsGridTab(SettingsTab):
         # 選んだ行の説明 (読むだけ)。12-10 本人: 空だと入力欄に見える → 枠なし・パネルの地の色・最初から案内を出す
         self.desc = wx.TextCtrl(top, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL | wx.BORDER_NONE, size=(-1, 80))
         try:
-            self.desc.SetBackgroundColour(top.GetBackgroundColour())
-            self.desc.SetForegroundColour(wx.Colour(*gui_color('desc')))
+            self.desc.SetBackgroundColour(top.GetBackgroundColour())     # 文字は普通の黒 (0.1.29 本人 12-11: 薄い色は読みにくい)
         except Exception:
             pass
         tv = wx.BoxSizer(wx.VERTICAL)
@@ -3469,7 +3468,8 @@ class SettingsGridTab(SettingsTab):
             extra_lines.append(T('gui.profile.settings_bad'))
         self.extra.SetValue('\n'.join(extra_lines) if extra_lines else T('gui.none'))
         try:                                            # 0.1.29 (Muse #176): 空のときは 1 行に縮める (表を広く)
-            self.extra.SetMinSize((-1, 70 if extra_lines else 28))
+            one = self.extra.GetCharHeight() + wx.SystemSettings.GetMetric(wx.SYS_HSCROLL_Y) + 10   # 横のスクロールバーがあっても 1 行は見える
+            self.extra.SetMinSize((-1, max(70, one) if extra_lines else one))
         except Exception:
             pass
         self._ind_fill()
