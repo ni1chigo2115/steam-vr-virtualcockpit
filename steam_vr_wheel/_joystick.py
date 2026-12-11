@@ -7193,7 +7193,9 @@ class PanelState(object):
             return 'error_none'
         t = str(row.get('type', '')).upper()
         if PanelState.ENGINE_OFF and self.engine_filter and not self._engine_visible(row):
-            return 'hidden'                 # 0.1.61: エンジンを止めている間は見せない (0.1.64: REST・NONE の段も。実機で REST が残った)
+            if t == 'NONE' or row.get('folder') is not None:
+                return 'hidden'             # 0.1.61: エンジンを止めている間は見せない。ENGINE START を含まないフォルダと NONE は選べない (0.1.64: 実機で REST が残った)
+            return 'dead'                   # 0.1.67 (本人 12-11): 項目 (REST も) は文字なしで選べるだけ。実行はしない (参考にしたワールドの仕様)
         if t == 'NONE':
             return 'none'
         if t == 'REST':
@@ -7214,7 +7216,7 @@ class PanelState(object):
         return any(isinstance(r, dict) and self._engine_visible(r, seen) for r in (self.folders.get(name) or {}).values())
 
     def selectable(self, slot):
-        return self.slot_kind(slot) not in ('error_none', 'none', 'hidden')
+        return self.slot_kind(slot) not in ('error_none', 'none', 'hidden')     # 'dead' (0.1.67) は選べる
 
     def select(self, slot):
         """スロットを選ぶ。'0' と知らないスロットは、選んでいない扱いにする。"""
@@ -7231,7 +7233,7 @@ class PanelState(object):
             self.stack.pop()
             self.selected = None            # 0.1.33: 階層が変わったら選びを消す
             return ('back', None)
-        if kind in ('error_none', 'none'):
+        if kind in ('error_none', 'none', 'dead'):
             return ('none', None)
         if kind == 'rest':
             return ('rest', None)
@@ -10079,8 +10081,8 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
             text = 'BACK'
         elif kind == 'error_none':
             text, color = 'NONE', PANEL_COLOR_ERROR
-        elif kind == 'hidden':
-            text, color = '', PANEL_COLOR_DIM     # 0.1.61: エンジンを止めている間は文字も出さない
+        elif kind in ('hidden', 'dead'):
+            text, color = '', PANEL_COLOR_DIM     # 0.1.61: エンジンを止めている間は文字も出さない (0.1.67: 'dead' は選べるだけ)
         elif kind in ('none', 'rest'):
             text, color = str(row.get('label', kind.upper())), PANEL_COLOR_DIM
         else:
@@ -10089,7 +10091,7 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
                 text = text + '\n' + 'C'          # 0.1.61: センタークルーズになる (クルーズ中でも)
         text = text.upper().replace('\\N', '\n')     # 0.1.61: 改行。JSON の "\n" (本当の改行) か、文字の \n (バックスラッシュと n) で行を分ける
         lines = [t.strip() for t in text.split('\n')][:3] or ['']   #   3 行まで
-        glyph = panel_label_glyph(ps, row) if kind not in ('back', 'error_none', 'hidden') else None   # 0.1.46: パッドの印 (0.1.64: 隠す項目は印も出さない)
+        glyph = panel_label_glyph(ps, row) if kind not in ('back', 'error_none', 'hidden', 'dead') else None   # 0.1.46: パッドの印 (0.1.64: 隠す項目は印も出さない)
         if glyph:
             tok = '{btn:' + glyph + '}'
             if getattr(ps, 'glyph_side', 'left') == 'right':
@@ -11514,17 +11516,26 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self._hud_window_sent = v
 
     def _panel_pings(self, ps):
-        """(0.1.61) ping (台形) を出す項目 {スロット: 色}。今はクルーズだけ: 'command': 'cruise' の項目に、クルーズが入っている間
-        (標準 = PANEL_PING_COLOR、センター = PANEL_PING_COLOR_CENTER)。ほかの命令のオン / オフは、まだ持っていない。"""
+        """(0.1.61) ping (台形) を出す項目 {スロット: 色}。今はクルーズとエンジン始動: 'command': 'cruise' の項目に、クルーズが入っている間
+        (標準 = PANEL_PING_COLOR、センター = PANEL_PING_COLOR_CENTER)。ほかの命令のオン / オフは、まだ持っていない。
+        0.1.67 (本人 12-11): エンジンが動いている間は 'command': 'engine_start' の項目にも (標準の色)。クルーズと同じ、トグルの状態の印。"""
         a = getattr(self, 'assist', None)
-        if a is None or not getattr(a, 'cruise_on', False) or isinstance(ps, ConfigPanelState):
+        if isinstance(ps, ConfigPanelState):
+            return {}
+        cruise = a is not None and bool(getattr(a, 'cruise_on', False))
+        engine = bool(self.engine_on)
+        if not cruise and not engine:
             return {}
         col = tuple(PANEL_PING_COLOR_CENTER if getattr(a, 'cruise_center', False) else PANEL_PING_COLOR)
         out = {}
         try:
             for slot, row in (ps.table() or {}).items():
-                if isinstance(row, dict) and row.get('command') == 'cruise':
+                if not isinstance(row, dict):
+                    continue
+                if cruise and row.get('command') == 'cruise':
                     out[str(slot)] = col
+                elif engine and row.get('command') == 'engine_start':
+                    out[str(slot)] = tuple(PANEL_PING_COLOR)
         except Exception:
             return {}
         return out
