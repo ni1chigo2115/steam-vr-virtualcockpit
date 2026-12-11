@@ -7226,6 +7226,8 @@ class PanelState(object):
 
     def _engine_visible(self, row, seen=None):
         """(0.1.61) エンジンを止めている間に見せる項目か: ENGINE START、CONFIG、ENGINE START を (深くても) 含むフォルダ。"""
+        if row.get('engine_off') is True:       # 0.1.67 (本人 12-11): 項目ごとに「エンジン停止中も表示して使う」(パネルタブのフォームの欄)
+            return True
         if row.get('command') in ('engine_start', 'config', 'view'):   # VIEW (頭の向き) はコクピットと関係ないので使える (ユーザー 2026-12-06)
             return True
         name = row.get('folder')

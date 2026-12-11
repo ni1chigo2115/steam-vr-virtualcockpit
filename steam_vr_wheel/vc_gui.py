@@ -224,7 +224,7 @@ PANEL_BACK_SLOT = '1'                   # 下の階層で「戻る」に予約�
 VIEW_DOUBLE_BUTTON_DEFAULT = 10   # 0.1.7: _joystick.py の VIEW_DOUBLE_BUTTON と同じ (項目に double が無いときに押すボタン)
 _NO_DOUBLE = object()
 _NO_VALUE = object()              # 0.1.11: settings にキーが無い印             # 0.1.7: 項目に double が書かれていない印
-ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'hud', 'double', 'single']   # 0.1.6: double (VIEW のダブルクリック)。0.1.21: single (ENGINE START の 1 回目で出すボタン / キー。今は JSON に書く)
+ITEM_KEY_ORDER = ['label', 'glyph', 'type', 'folder', 'command', 'args', 'exec', 'hold', 'block_a', 'latch', 'engine_off', 'hud', 'double', 'single']   # 0.1.6: double (VIEW のダブルクリック)。0.1.21: single (ENGINE START の 1 回目で出すボタン / キー。今は JSON に書く)
 TOP_KEY_ORDER = ['format', 'format_version', 'profile', 'settings', 'input', 'panels']
 PANEL_COMMANDS = ['vjoy_button', 'brake', 'cruise', 'config', 'key', 'view', 'engine_start']   # 0.1.17: 'engine_start' = ダブルトリガーでエンジンを かける / 止める
 #   # 0.1.1: 'config' = コンフィグモードへ。0.1.5: 'key' = キーボード、'view' = 頭の向きを RX / RY へ
@@ -1743,7 +1743,7 @@ def _check_item(where, row, is_left, out):
             out.append(('warn', where, T('gui.check.exec_left')))
         elif row['exec'] not in ('tilt', 'trigger'):
             out.append(('warn', where, T('gui.check.exec').format(row['exec'])))
-    for k in ('hold', 'block_a', 'latch'):
+    for k in ('hold', 'block_a', 'latch', 'engine_off'):
         if k in row and not isinstance(row[k], bool):
             out.append(('warn', where, T('gui.check.bool').format(k, row[k])))
     if 'hud' in row and str(row['hud']).strip().upper() not in _CHECK_HUD_MARKS:
@@ -4647,8 +4647,9 @@ class PanelTab(wx.Panel):
         self.row_hold, self.ch_hold = self._mk_row(p, T('gui.panels.hold'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
         self.row_blocka, self.ch_blocka = self._mk_row(p, T('gui.panels.block_a'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
         self.row_latch, self.ch_latch = self._mk_row(p, T('gui.panels.item_latch'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
+        self.row_engoff, self.ch_engoff = self._mk_row(p, T('gui.panels.engine_off'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
         self.row_hud, self.ch_hud = self._mk_row(p, T('gui.panels.hud'), lambda q: wx.Choice(q, choices=[T('gui.none')] + HUD_MARKS))
-        for r in (self.row_exec, self.row_hold, self.row_blocka, self.row_latch, self.row_hud):
+        for r in (self.row_exec, self.row_hold, self.row_blocka, self.row_latch, self.row_engoff, self.row_hud):
             v.Add(r, 0, wx.EXPAND | wx.ALL, 2)
         self.lbl_misc = _gray(wx.StaticText(
             p, label=T('gui.panels.options.help')))
@@ -4666,7 +4667,7 @@ class PanelTab(wx.Panel):
         self.ch_action.Bind(wx.EVT_CHOICE, self.on_form)
         self.ch_dbl.Bind(wx.EVT_CHOICE, self.on_form)       # 0.1.7
         self.txt_dbl.Bind(wx.EVT_TEXT, self.on_form)
-        for c in (self.ch_exec, self.ch_hold, self.ch_blocka, self.ch_latch, self.ch_hud):
+        for c in (self.ch_exec, self.ch_hold, self.ch_blocka, self.ch_latch, self.ch_engoff, self.ch_hud):
             c.Bind(wx.EVT_CHOICE, self.on_form)
         return p
 
@@ -4947,12 +4948,14 @@ class PanelTab(wx.Panel):
         self.row_hold.Show(has)
         self.row_blocka.Show(has)
         self.row_latch.Show(has)
+        self.row_engoff.Show(has)
         self.row_hud.Show(has)
         self.lbl_misc.Show(has)
         self._set_choice(self.ch_exec, item.get('exec') if has else None, ['tilt', 'trigger'], 1)
         self._set_tri(self.ch_hold, item.get('hold') if has else None)
         self._set_tri(self.ch_blocka, item.get('block_a') if has else None)
         self._set_tri(self.ch_latch, item.get('latch') if has else None)
+        self._set_tri(self.ch_engoff, item.get('engine_off') if has else None)
         self._hud_opts = hud_mark_options(self.model.data)          # 0.1.15: 通知の段の名前も
         cur = item.get('hud') if has else None
         if cur is not None and cur not in self._hud_opts and str(cur).strip().upper() in self._hud_opts:
@@ -5098,7 +5101,7 @@ class PanelTab(wx.Panel):
                 item.pop('exec', None)
             else:
                 item['exec'] = ('tilt', 'trigger')[i - 1]
-        for key, ch in (('hold', self.ch_hold), ('block_a', self.ch_blocka), ('latch', self.ch_latch)):
+        for key, ch in (('hold', self.ch_hold), ('block_a', self.ch_blocka), ('latch', self.ch_latch), ('engine_off', self.ch_engoff)):
             v = self._get_tri(ch)
             if v is None:
                 item.pop(key, None)
