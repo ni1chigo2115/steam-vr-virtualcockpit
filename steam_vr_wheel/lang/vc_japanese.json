@@ -240,6 +240,8 @@
     "setting.engine.reboot_on_start.help": "true = エンジンをかけたとき HUD をパネルごと作り直す。false = 隠した HUD を出し直すだけ。",
     "setting.engine.off_pad.title": "エンジン: 止めている間もボタンと十字キー",
     "setting.engine.off_pad.help": "true = エンジンを止めている間も、ボタンと十字キー (POV) をゲームへ出す (ゲームのメニュー用)。HUD は止まっているので十字の印は出ない。",
+    "setting.engine.off_allow_all.title": "エンジン: 止めている間もパネルの全項目",
+    "setting.engine.off_allow_all.help": "true = エンジンを止めている間も、パネルの全項目を見せて使える (ENGINE START・CONFIG・VIEW 以外も)。ゲームへの軸・スロットルの出力は止めたまま。false = 許した項目だけ (ほかは文字なしで選べるだけ)。",
     "setting.engine.keep_window.title": "エンジン: 止めている間も窓のふち",
     "setting.engine.keep_window.help": "true = エンジンを止めている間も、HUD の覗く窓のふち (縦線) は出す (中身だけ消す)。false = HUD ごと隠す。",
     "setting.engine.boot_once.title": "エンジン: 起動の流れは 1 回目だけ",

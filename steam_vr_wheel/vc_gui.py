@@ -708,6 +708,7 @@ SETTING_SPECS = [
     _spec('engine.start_off', 'エンジン: 止めた状態で起動', 'bool', False, 'true = 起動したらエンジンを止めた状態 (HUD なし、ゲームへの出力なし)。パネルの ENGINE START をダブルトリガーでかける。'),
     _spec('engine.reboot_on_start', 'エンジン: かけたら HUD REBOOT', 'bool', False, 'true = エンジンをかけたとき HUD をパネルごと作り直す。false = 隠した HUD を出し直すだけ。'),
     _spec('engine.off_pad', 'エンジン: 止めている間もボタンと十字キー', 'bool', False, 'true = エンジンを止めている間も、ボタンと十字キー (POV) をゲームへ出す (ゲームのメニュー用)。HUD は止まっているので十字の印は出ない。'),
+    _spec('engine.off_allow_all', 'エンジン: 止めている間もパネルの全項目', 'bool', False, 'true = エンジンを止めている間も、パネルの全項目を見せて使える (ENGINE START・CONFIG・VIEW 以外も)。ゲームへの軸・スロットルの出力は止めたまま。false = 許した項目だけ (ほかは文字なしで選べるだけ)。'),
     _spec('engine.keep_window', 'エンジン: 止めている間も窓のふち', 'bool', True, 'true = エンジンを止めている間も、HUD の覗く窓のふち (縦線) は出す (中身だけ消す)。false = HUD ごと隠す。'),
     _spec('engine.boot_once', 'エンジン: 起動の流れは 1 回目だけ', 'bool', False, 'true = 起動の流れ (バーとロゴ) を出すのは 1 回目のエンジン始動だけ。2 回目からはすぐ HUD を出す。false = かけるたびに出す。'),
     _spec('hud.boot_sequence', 'HUD: 起動の流れ (バーとロゴ) (HUD REBOOT)', 'bool', True,

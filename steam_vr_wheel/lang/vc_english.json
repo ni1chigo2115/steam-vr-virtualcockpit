@@ -240,6 +240,8 @@
     "setting.engine.reboot_on_start.help": "true = rebuild the HUD with the panels when the engine starts. false = just show the hidden HUD again.",
     "setting.engine.off_pad.title": "Engine: buttons and D-pad while off",
     "setting.engine.off_pad.help": "true = send buttons and the D-pad (POV) to the game even with the engine off (for game menus). The HUD is stopped, so no D-pad mark.",
+    "setting.engine.off_allow_all.title": "Engine: all panel items while off",
+    "setting.engine.off_allow_all.help": "true = show and use every panel item even with the engine off (not only ENGINE START, CONFIG and VIEW). Axes and throttle stay stopped. false = only the allowed items (the rest can be selected but show no text and do nothing).",
     "setting.engine.keep_window.title": "Engine: window edges while off",
     "setting.engine.keep_window.help": "true = keep the HUD viewing window edges (vertical lines) while the engine is off (only the contents go). false = hide the whole HUD.",
     "setting.engine.boot_once.title": "Engine: boot sequence only once",

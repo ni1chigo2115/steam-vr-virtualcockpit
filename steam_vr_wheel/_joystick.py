@@ -7157,6 +7157,7 @@ def read_panel_definitions(raw):
 
 class PanelState(object):
     engine_filter = True                # (0.1.62) ENGINE_OFF で項目を隠すパネルか (ゲームのパネル。コンフィグのパネルは False)
+    ALLOW_ALL = [None]                  # (0.1.67) 関数を 1 つ入れる入れ物。True を返すと、エンジン停止中も全項目を見せて使える ('engine.off_allow_all')。Joystick が入れる
     ENGINE_OFF = False                  # (0.1.61) True = エンジンを止めている (Joystick.engine_set が入れる。コンフィグのパネルには効かない)
     """(0.1.29) 1 枚のパネルの今の階層 (stack) と選んでいるスロット (selected)。画面にはまだ出さない (段階 1)。
     execute() は選んでいるスロットを実行した結果を (動き, 中身) で返す:
@@ -7192,7 +7193,7 @@ class PanelState(object):
         if row is None:
             return 'error_none'
         t = str(row.get('type', '')).upper()
-        if PanelState.ENGINE_OFF and self.engine_filter and not self._engine_visible(row):
+        if PanelState.ENGINE_OFF and self.engine_filter and not self._engine_visible(row) and not PanelState.allow_all():
             if t == 'NONE' or row.get('folder') is not None:
                 return 'hidden'             # 0.1.61: エンジンを止めている間は見せない。ENGINE START を含まないフォルダと NONE は選べない (0.1.64: 実機で REST が残った)
             return 'dead'                   # 0.1.67 (本人 12-11): 項目 (REST も) は文字なしで選べるだけ。実行はしない (参考にしたワールドの仕様)
@@ -7201,6 +7202,15 @@ class PanelState(object):
         if t == 'REST':
             return 'rest'
         return 'folder' if row.get('folder') is not None else 'item'
+
+    @staticmethod
+    def allow_all():
+        """(0.1.67) 'engine.off_allow_all' が true か (本人 12-11: 止めている間も、許された項目以外のパネルを出して使えるオプション)。"""
+        try:
+            fn = PanelState.ALLOW_ALL[0]
+            return bool(fn()) if fn is not None else False
+        except Exception:
+            return False
 
     def _engine_visible(self, row, seen=None):
         """(0.1.61) エンジンを止めている間に見せる項目か: ENGINE START、CONFIG、ENGINE START を (深くても) 含むフォルダ。"""
@@ -7297,6 +7307,8 @@ ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの sett
     'engine.start_off': False,
     'engine.reboot_on_start': False,
     'engine.off_pad': False,
+    'engine.off_allow_all': False,         # (0.1.67) True = 止めている間も、パネルの全項目を見せて使える (ENGINE START / CONFIG / VIEW 以外も)。
+                                           #   ゲームへの出力の停止 (軸・スロットル 0・クルーズ切り) は変えない。False = 今までの動き (許した項目だけ。ほかは文字なしで選べるだけ)
     'engine.keep_window': True,            # (0.1.62) 止めている間も覗く窓のふち (縦線) は出す。窓は物理的にある物なので (本人 12-06)
     'engine.boot_once': False,             # (0.1.65) True = 起動の流れ (HUD_BOOT_SEQUENCE) を出すのは、エンジンが動いている状態で
                                            #   1 回目だけ。2 回目以降のエンジン始動では出さず、すぐいつもの HUD にする (本人 12-10)。
@@ -10222,6 +10234,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._hud_axes = (0.5, 0.5, 0.5)
         self.is_cece27_active = False
         self.is_pov_mode = False          # 十字キーモード中か (HUDの十字アイコン表示用)
+        PanelState.ALLOW_ALL[0] = lambda: self.engine_setting('engine.off_allow_all')   # 0.1.67
         self.engine_on = True             # 0.1.61: EngineStart (False = ゲームへの出力を止め、HUD を隠す)
         self._boot_shown = False          # 0.1.65: エンジンが動いている状態で起動の流れを出したか (engine.boot_once)
         self._engine_init = False         # 0.1.61: 'engine.start_off' を見たか
