@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.66'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.67'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -1382,6 +1382,58 @@ def vc_log_install():
     sys.stderr = _VcLogTee(sys.stderr, logfile)
 
 
+# --- (0.1.67) 二重起動の防止 ----------------------------------------------------------------------------
+# 本人 12-11: コクピットが 2 つ動くと混乱するので、新しく起動した方を閉じる (先に動いている方はそのまま)。
+# ログのファイルを空にする前 (= このモジュールを読んだ時点。SteamVR につなぐ前) に調べる。先に動いている方のログを壊さないため。
+# Windows = 名前つきの mutex (プロセスが終われば OS が放す)、それ以外 = ロックファイル (fcntl)。調べられないときは起動を止めない。
+VC_SINGLE_INSTANCE = True                  # [CONFIG] (0.1.67) True = 二重起動したら新しい方を閉じる。False = 調べない
+VC_SINGLE_INSTANCE_WAIT_SEC = 5.0          # [CONFIG] (0.1.67) 閉じる前に、メッセージを読めるよう待つ秒数 (窓がすぐ消えないように)
+_vc_instance_keep = []                     # ロックを握り続けるための入れ物 (プロセスが終わるまで放さない)
+
+
+def vc_claim_single_instance():
+    """(0.1.67) このプロセスがコクピットの「先に動いている方」なら True、もう 1 つ動いているなら False。調べられなければ True。"""
+    try:
+        if os.name == 'nt':
+            import ctypes
+            k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+            k32.CreateMutexW.restype = ctypes.c_void_p
+            h = k32.CreateMutexW(None, False, 'Local\\SteamVRVirtualCockpit')
+            if not h:
+                return True
+            _vc_instance_keep.append(h)
+            return ctypes.get_last_error() != 183        # ERROR_ALREADY_EXISTS
+        import fcntl
+        import tempfile
+        path = os.path.join(tempfile.gettempdir(), 'steamvr_virtualcockpit_{}.lock'.format(os.getuid()))
+        f = open(path, 'w')
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (IOError, OSError):
+            f.close()
+            return False
+        _vc_instance_keep.append(f)
+        return True
+    except Exception:
+        return True
+
+
+def vc_single_instance_guard():
+    """(0.1.67) 二重起動なら説明を出して、このプロセスを終わらせる。ログのファイルにはまだ触っていない。"""
+    if not VC_SINGLE_INSTANCE or vc_claim_single_instance():
+        return
+    import sys
+    print("[VC] コクピットはもう 1 つ動いています。混乱を防ぐため、あとから起動したこちらを閉じます ({} 秒後)。".format(VC_SINGLE_INSTANCE_WAIT_SEC))
+    print("[VC] A Virtual Cockpit is already running. Closing this newer one.")
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
+    time.sleep(max(0.0, VC_SINGLE_INSTANCE_WAIT_SEC))
+    os._exit(0)
+
+
+vc_single_instance_guard()
 vc_log_install()
 
 
@@ -4574,7 +4626,7 @@ class HudPlateOverlay(object):
                     if not HUD_LOG_CLIP:
                         self._draw_log_unclipped(qx0, qy0, qx1, qy1)
                     if HUD_DEBUG_CROSSHAIR and not getattr(self, '_boot_hide', False):   # 0.1.62: 起動の流れの途中は出さない
-                        self._draw_crosshair(qx0, qy0, qx1, qy1)
+                        self._draw_crosshair(qx0, qy0, qx1, qy1, clip=(x0, y0, x1, y1))   # 0.1.67: 窓の切り抜きも同じに (本人 12-11)
                 continue
             if mp is not None:
                 x0, y0, x1, y1 = self._map_rect(mp)
@@ -4619,12 +4671,24 @@ class HudPlateOverlay(object):
         except Exception:
             pass
 
-    def _draw_crosshair(self, qx0, qy0, qx1, qy1):
+    def _draw_crosshair(self, qx0, qy0, qx1, qy1, clip=None):
         """
         0.1.13 検証用: 基準の目 E0 の真正面 (HUD の絵の上の点) に十字線を描く。絵と同じ写し方 (qx0..qy1) で置くので、
         HUD の記号と同じ 20m 先に見える。頭を動かしてもここが景色に対して止まって見えれば、位置合わせが合っている。
+        0.1.67 (本人 12-11): clip = (x0, y0, x1, y1) [出力の px] を渡すと、HUD の絵と同じ覗く窓の切り抜きに収める
+        (FAR の処理に入っていなかった。窓の外に十字線の腕がはみ出していた)。
         """
         try:
+            W0, H0 = float(self.plate_w), float(self.plate_h)
+            if clip is not None:
+                cl = (clip[0] * W0 / self.out_w, clip[1] * H0 / self.out_h, clip[2] * W0 / self.out_w, clip[3] * H0 / self.out_h)   # 板の px へ
+
+            def fill(col, x0, y0, x1, y1):
+                if clip is not None:
+                    x0, y0, x1, y1 = max(x0, cl[0]), max(y0, cl[1]), min(x1, cl[2]), min(y1, cl[3])
+                    if x1 <= x0 or y1 <= y0:
+                        return
+                self._gfx.fill_rect(col, x0, y0, x1, y1)
             eo = self.depth.eye_offset
             wl, wt = self.layout.window[0], self.layout.window[1]
             if HUD_DEBUG_CROSSHAIR_AT == 'plate':
@@ -4645,16 +4709,16 @@ class HudPlateOverlay(object):
             col = HUD_DEBUG_CROSSHAIR_COLOR if HUD_DEBUG_CROSSHAIR_COLOR is not None else HUD_TEXT_COLOR
             g = max(0.0, float(HUD_CROSSHAIR_GAP_PX)) * self.ss * sx      # 0.1.64: 真ん中の空き (本人 12-09)
             if g <= 0.0:
-                self._gfx.fill_rect(col, cx - a, cy - w, cx + a, cy + w)
-                self._gfx.fill_rect(col, cx - w, cy - a, cx + w, cy + a)
+                fill(col, cx - a, cy - w, cx + a, cy + w)
+                fill(col, cx - w, cy - a, cx + w, cy + a)
             elif g < a:
-                self._gfx.fill_rect(col, cx - a, cy - w, cx - g, cy + w)   # 左
-                self._gfx.fill_rect(col, cx + g, cy - w, cx + a, cy + w)   # 右
-                self._gfx.fill_rect(col, cx - w, cy - a, cx + w, cy - g)   # 上
-                self._gfx.fill_rect(col, cx - w, cy + g, cx + w, cy + a)   # 下
+                fill(col, cx - a, cy - w, cx - g, cy + w)   # 左
+                fill(col, cx + g, cy - w, cx + a, cy + w)   # 右
+                fill(col, cx - w, cy - a, cx + w, cy - g)   # 上
+                fill(col, cx - w, cy + g, cx + w, cy + a)   # 下
             if HUD_CROSSHAIR_DOT:                                           # 0.1.64: 真ん中の点
                 d = max(1.0, float(HUD_CROSSHAIR_DOT_PX) * self.ss * sx) / 2.0
-                self._gfx.fill_rect(col, cx - d, cy - d, cx + d, cy + d)
+                fill(col, cx - d, cy - d, cx + d, cy + d)
         except Exception:
             pass
 
@@ -7105,6 +7169,7 @@ def read_panel_definitions(raw):
 
 class PanelState(object):
     engine_filter = True                # (0.1.62) ENGINE_OFF で項目を隠すパネルか (ゲームのパネル。コンフィグのパネルは False)
+    ALLOW_ALL = [None]                  # (0.1.67) 関数を 1 つ入れる入れ物。True を返すと、エンジン停止中も全項目を見せて使える ('engine.off_allow_all')。Joystick が入れる
     ENGINE_OFF = False                  # (0.1.61) True = エンジンを止めている (Joystick.engine_set が入れる。コンフィグのパネルには効かない)
     """(0.1.29) 1 枚のパネルの今の階層 (stack) と選んでいるスロット (selected)。画面にはまだ出さない (段階 1)。
     execute() は選んでいるスロットを実行した結果を (動き, 中身) で返す:
@@ -7140,16 +7205,29 @@ class PanelState(object):
         if row is None:
             return 'error_none'
         t = str(row.get('type', '')).upper()
-        if PanelState.ENGINE_OFF and self.engine_filter and not self._engine_visible(row):
-            return 'hidden'                 # 0.1.61: エンジンを止めている間は見せない (0.1.64: REST・NONE の段も。実機で REST が残った)
+        if PanelState.ENGINE_OFF and self.engine_filter and not self._engine_visible(row) and not PanelState.allow_all():
+            if t == 'NONE' or row.get('folder') is not None:
+                return 'hidden'             # 0.1.61: エンジンを止めている間は見せない。ENGINE START を含まないフォルダと NONE は選べない (0.1.64: 実機で REST が残った)
+            return 'dead'                   # 0.1.67 (本人 12-11): 項目 (REST も) は文字なしで選べるだけ。実行はしない (参考にしたワールドの仕様)
         if t == 'NONE':
             return 'none'
         if t == 'REST':
             return 'rest'
         return 'folder' if row.get('folder') is not None else 'item'
 
+    @staticmethod
+    def allow_all():
+        """(0.1.67) 'engine.off_allow_all' が true か (本人 12-11: 止めている間も、許された項目以外のパネルを出して使えるオプション)。"""
+        try:
+            fn = PanelState.ALLOW_ALL[0]
+            return bool(fn()) if fn is not None else False
+        except Exception:
+            return False
+
     def _engine_visible(self, row, seen=None):
         """(0.1.61) エンジンを止めている間に見せる項目か: ENGINE START、CONFIG、ENGINE START を (深くても) 含むフォルダ。"""
+        if row.get('engine_off') is True:       # 0.1.67 (本人 12-11): 項目ごとに「エンジン停止中も表示して使う」(パネルタブのフォームの欄)
+            return True
         if row.get('command') in ('engine_start', 'config', 'view'):   # VIEW (頭の向き) はコクピットと関係ないので使える (ユーザー 2026-12-06)
             return True
         name = row.get('folder')
@@ -7162,7 +7240,7 @@ class PanelState(object):
         return any(isinstance(r, dict) and self._engine_visible(r, seen) for r in (self.folders.get(name) or {}).values())
 
     def selectable(self, slot):
-        return self.slot_kind(slot) not in ('error_none', 'none', 'hidden')
+        return self.slot_kind(slot) not in ('error_none', 'none', 'hidden')     # 'dead' (0.1.67) は選べる
 
     def select(self, slot):
         """スロットを選ぶ。'0' と知らないスロットは、選んでいない扱いにする。"""
@@ -7179,7 +7257,7 @@ class PanelState(object):
             self.stack.pop()
             self.selected = None            # 0.1.33: 階層が変わったら選びを消す
             return ('back', None)
-        if kind in ('error_none', 'none'):
+        if kind in ('error_none', 'none', 'dead'):
             return ('none', None)
         if kind == 'rest':
             return ('rest', None)
@@ -7243,6 +7321,8 @@ ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの sett
     'engine.start_off': False,
     'engine.reboot_on_start': False,
     'engine.off_pad': False,
+    'engine.off_allow_all': False,         # (0.1.67) True = 止めている間も、パネルの全項目を見せて使える (ENGINE START / CONFIG / VIEW 以外も)。
+                                           #   ゲームへの出力の停止 (軸・スロットル 0・クルーズ切り) は変えない。False = 今までの動き (許した項目だけ。ほかは文字なしで選べるだけ)
     'engine.keep_window': True,            # (0.1.62) 止めている間も覗く窓のふち (縦線) は出す。窓は物理的にある物なので (本人 12-06)
     'engine.boot_once': False,             # (0.1.65) True = 起動の流れ (HUD_BOOT_SEQUENCE) を出すのは、エンジンが動いている状態で
                                            #   1 回目だけ。2 回目以降のエンジン始動では出さず、すぐいつもの HUD にする (本人 12-10)。
@@ -7546,6 +7626,9 @@ class InputLayer(object):
         self.panel_frozen = False         # 0.1.43: True の間 (両スティックを上に倒している) は、パネルを選ばず実行もしない
         self.thresholds = self._read_thresholds(settings)          # (半押し, 引き切り, 解除)
         self.trigger_button_from = settings.get('input.trigger_button_from', TRIGGER_BUTTON_FROM)
+        if self.trigger_button_from not in TRIGGER_BUTTON_BINDINGS:       # 0.1.67: 知らない値は割り当ても起動の表示も 'analog' にそろえる
+            print("[Input] Warning: 'input.trigger_button_from' の値 {!r} は知らない値です。'analog' にします".format(self.trigger_button_from))
+            self.trigger_button_from = 'analog'
         self.trigger_mode = settings.get('input.trigger_mode', TRIGGER_MODE)                    # 0.1.28
         if self.trigger_mode not in TRIGGER_MODES:
             print("[Input] Warning: 'input.trigger_mode' は {} のどれか (今の値 {!r})。'lock' を使います".format(
@@ -7553,7 +7636,7 @@ class InputLayer(object):
             self.trigger_mode = 'lock'
         self.trigger_lock = self.trigger_mode == 'lock'
         try:
-            self.trigger_half_delay = max(0.0, float(settings.get('input.trigger_half_delay', TRIGGER_HALF_DELAY_SEC)))
+            self.trigger_half_delay = max(0.0, min(1.0, float(settings.get('input.trigger_half_delay', TRIGGER_HALF_DELAY_SEC))))   # 0.1.67: 上限 1 秒 (GUI の範囲と同じ)
         except Exception:
             print("[Input] Warning: 'input.trigger_half_delay' を読めません。{} を使います".format(TRIGGER_HALF_DELAY_SEC))
             self.trigger_half_delay = TRIGGER_HALF_DELAY_SEC
@@ -7846,7 +7929,7 @@ class InputLayer(object):
         if ps is None or ps.selected is None:
             return False
         kind = ps.slot_kind(ps.selected)
-        if kind in ('error_none', 'none'):
+        if kind in ('error_none', 'none', 'dead'):
             return False
         if side == 'left_game':
             return True                      # 左 GAME パネルは、戻る・REST・フォルダも全部トリガー
@@ -8643,7 +8726,7 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
 
 def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None, where='settings'):
     """(0.1.42) settings[key] を読む。kind = 'float' / 'int' / 'bool' / 'choice' / 'float_or_none'。
-    書いていなければ default。おかしい値なら警告して default。"""
+    書いていなければ default。形がおかしい値なら警告して default。範囲の外は警告して端に丸める (0.1.67)。"""
     if key not in settings:
         return default
     v = settings[key]
@@ -8661,8 +8744,14 @@ def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None
         if isinstance(v, bool):
             raise ValueError('数で書く')
         v = int(v) if kind == 'int' else float(v)
-        if (lo is not None and v < lo) or (hi is not None and v > hi):
-            raise ValueError('{} 〜 {}'.format(lo, hi))
+        if (lo is not None and v < lo) or (hi is not None and v > hi):     # 0.1.67: 範囲の外は端に丸める (既定には戻さない)
+            c = v
+            if lo is not None and c < lo:
+                c = lo
+            if hi is not None and c > hi:
+                c = hi
+            print("[Assist] Warning: {} の '{}' = {!r} は範囲 ({} 〜 {}) の外です。{!r} に丸めます".format(where, key, v, lo, hi, c))
+            return c
         return v
     except Exception as e:
         print("[Assist] Warning: {} の '{}' = {!r} は使えません ({})。{!r} を使います".format(where, key, settings[key], e, default))
@@ -10018,8 +10107,8 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
             text = 'BACK'
         elif kind == 'error_none':
             text, color = 'NONE', PANEL_COLOR_ERROR
-        elif kind == 'hidden':
-            text, color = '', PANEL_COLOR_DIM     # 0.1.61: エンジンを止めている間は文字も出さない
+        elif kind in ('hidden', 'dead'):
+            text, color = '', PANEL_COLOR_DIM     # 0.1.61: エンジンを止めている間は文字も出さない (0.1.67: 'dead' は選べるだけ)
         elif kind in ('none', 'rest'):
             text, color = str(row.get('label', kind.upper())), PANEL_COLOR_DIM
         else:
@@ -10028,7 +10117,7 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
                 text = text + '\n' + 'C'          # 0.1.61: センタークルーズになる (クルーズ中でも)
         text = text.upper().replace('\\N', '\n')     # 0.1.61: 改行。JSON の "\n" (本当の改行) か、文字の \n (バックスラッシュと n) で行を分ける
         lines = [t.strip() for t in text.split('\n')][:3] or ['']   #   3 行まで
-        glyph = panel_label_glyph(ps, row) if kind not in ('back', 'error_none', 'hidden') else None   # 0.1.46: パッドの印 (0.1.64: 隠す項目は印も出さない)
+        glyph = panel_label_glyph(ps, row) if kind not in ('back', 'error_none', 'hidden', 'dead') else None   # 0.1.46: パッドの印 (0.1.64: 隠す項目は印も出さない)
         if glyph:
             tok = '{btn:' + glyph + '}'
             if getattr(ps, 'glyph_side', 'left') == 'right':
@@ -10159,6 +10248,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._hud_axes = (0.5, 0.5, 0.5)
         self.is_cece27_active = False
         self.is_pov_mode = False          # 十字キーモード中か (HUDの十字アイコン表示用)
+        PanelState.ALLOW_ALL[0] = lambda: self.engine_setting('engine.off_allow_all')   # 0.1.67
         self.engine_on = True             # 0.1.61: EngineStart (False = ゲームへの出力を止め、HUD を隠す)
         self._boot_shown = False          # 0.1.65: エンジンが動いている状態で起動の流れを出したか (engine.boot_once)
         self._engine_init = False         # 0.1.61: 'engine.start_off' を見たか
@@ -11453,17 +11543,26 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self._hud_window_sent = v
 
     def _panel_pings(self, ps):
-        """(0.1.61) ping (台形) を出す項目 {スロット: 色}。今はクルーズだけ: 'command': 'cruise' の項目に、クルーズが入っている間
-        (標準 = PANEL_PING_COLOR、センター = PANEL_PING_COLOR_CENTER)。ほかの命令のオン / オフは、まだ持っていない。"""
+        """(0.1.61) ping (台形) を出す項目 {スロット: 色}。今はクルーズとエンジン始動: 'command': 'cruise' の項目に、クルーズが入っている間
+        (標準 = PANEL_PING_COLOR、センター = PANEL_PING_COLOR_CENTER)。ほかの命令のオン / オフは、まだ持っていない。
+        0.1.67 (本人 12-11): エンジンが動いている間は 'command': 'engine_start' の項目にも (標準の色)。クルーズと同じ、トグルの状態の印。"""
         a = getattr(self, 'assist', None)
-        if a is None or not getattr(a, 'cruise_on', False) or isinstance(ps, ConfigPanelState):
+        if isinstance(ps, ConfigPanelState):
+            return {}
+        cruise = a is not None and bool(getattr(a, 'cruise_on', False))
+        engine = bool(self.engine_on)
+        if not cruise and not engine:
             return {}
         col = tuple(PANEL_PING_COLOR_CENTER if getattr(a, 'cruise_center', False) else PANEL_PING_COLOR)
         out = {}
         try:
             for slot, row in (ps.table() or {}).items():
-                if isinstance(row, dict) and row.get('command') == 'cruise':
+                if not isinstance(row, dict):
+                    continue
+                if cruise and row.get('command') == 'cruise':
                     out[str(slot)] = col
+                elif engine and row.get('command') == 'engine_start':
+                    out[str(slot)] = tuple(PANEL_PING_COLOR)
         except Exception:
             return {}
         return out
