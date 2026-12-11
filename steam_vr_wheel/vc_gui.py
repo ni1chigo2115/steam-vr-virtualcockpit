@@ -192,7 +192,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from steam_vr_wheel import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.30'
+VC_GUI_VERSION = '0.1.31'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -4647,9 +4647,12 @@ class PanelTab(wx.Panel):
         self.row_hold, self.ch_hold = self._mk_row(p, T('gui.panels.hold'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
         self.row_blocka, self.ch_blocka = self._mk_row(p, T('gui.panels.block_a'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
         self.row_latch, self.ch_latch = self._mk_row(p, T('gui.panels.item_latch'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
+        self.row_single, self.ch_single = self._mk_row(p, T('gui.panels.single'), lambda q: wx.Choice(q, choices=[T('gui.none'), T('gui.panels.single.button'), T('gui.panels.single.key')]))
+        self.txt_single = wx.TextCtrl(self.row_single, size=(160, -1))      # 0.1.31: ENGINE START の 1 回目に出すボタン番号 / キー名
+        self.row_single.GetSizer().Add(self.txt_single, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 6)
         self.row_engoff, self.ch_engoff = self._mk_row(p, T('gui.panels.engine_off'), lambda q: wx.Choice(q, choices=[T('gui.panels.default'), 'true', 'false']))
         self.row_hud, self.ch_hud = self._mk_row(p, T('gui.panels.hud'), lambda q: wx.Choice(q, choices=[T('gui.none')] + HUD_MARKS))
-        for r in (self.row_exec, self.row_hold, self.row_blocka, self.row_latch, self.row_engoff, self.row_hud):
+        for r in (self.row_single, self.row_exec, self.row_hold, self.row_blocka, self.row_latch, self.row_engoff, self.row_hud):
             v.Add(r, 0, wx.EXPAND | wx.ALL, 2)
         self.lbl_misc = _gray(wx.StaticText(
             p, label=T('gui.panels.options.help')))
@@ -4667,7 +4670,7 @@ class PanelTab(wx.Panel):
         self.ch_action.Bind(wx.EVT_CHOICE, self.on_form)
         self.ch_dbl.Bind(wx.EVT_CHOICE, self.on_form)       # 0.1.7
         self.txt_dbl.Bind(wx.EVT_TEXT, self.on_form)
-        for c in (self.ch_exec, self.ch_hold, self.ch_blocka, self.ch_latch, self.ch_engoff, self.ch_hud):
+        for c in (self.ch_single, self.ch_exec, self.ch_hold, self.ch_blocka, self.ch_latch, self.ch_engoff, self.ch_hud):
             c.Bind(wx.EVT_CHOICE, self.on_form)
         return p
 
@@ -4949,6 +4952,8 @@ class PanelTab(wx.Panel):
         self.row_blocka.Show(has)
         self.row_latch.Show(has)
         self.row_engoff.Show(has)
+        self.row_single.Show(has and cmd == 'engine_start')
+        self._load_single(item.get('single') if has else None)
         self.row_hud.Show(has)
         self.lbl_misc.Show(has)
         self._set_choice(self.ch_exec, item.get('exec') if has else None, ['tilt', 'trigger'], 1)
@@ -5101,6 +5106,7 @@ class PanelTab(wx.Panel):
                 item.pop('exec', None)
             else:
                 item['exec'] = ('tilt', 'trigger')[i - 1]
+        self._write_single(item)
         for key, ch in (('hold', self.ch_hold), ('block_a', self.ch_blocka), ('latch', self.ch_latch), ('engine_off', self.ch_engoff)):
             v = self._get_tri(ch)
             if v is None:
@@ -5169,6 +5175,46 @@ class PanelTab(wx.Panel):
             else:
                 args = collections.OrderedDict([('key', names[0])] if len(names) == 1 else [('keys', names)])
                 item['double'] = collections.OrderedDict([('command', 'key'), ('args', args)])
+
+    def _load_single(self, one):
+        """0.1.31: ENGINE START の single (1 回目の実行で出すボタン / キー) をフォームへ。"""
+        i, text = 0, ''
+        if isinstance(one, dict) and isinstance(one.get('args'), dict):
+            if one.get('command') == 'vjoy_button':
+                i = 1
+                a = one['args']
+                text = ','.join(str(b) for b in a['buttons']) if isinstance(a.get('buttons'), list) else str(a.get('button', ''))
+            elif one.get('command') == 'key':
+                i, text = 2, ','.join(key_args_names(one['args']))
+        self.ch_single.SetSelection(i)
+        self.txt_single.ChangeValue(text)
+        self.txt_single.Enable(i != 0)
+
+    def _write_single(self, item):
+        """0.1.31: フォームの single を項目へ。ENGINE START 以外では書かない (あれば消す)。"""
+        i = self.ch_single.GetSelection()
+        self.txt_single.Enable(i > 0)
+        if item.get('command') != 'engine_start' or i <= 0:
+            if item.get('command') != 'engine_start' or 'single' in item:
+                item.pop('single', None)
+            return
+        raw = self.txt_single.GetValue().replace('、', ',').replace(' ', '')
+        parts = [p for p in raw.split(',') if p]
+        if i == 1:
+            if not parts or not all(p.isdigit() and 1 <= int(p) <= 128 for p in parts):
+                self.frame.set_status(T('gui.panels.bad_buttons'))
+                return
+            nums = [int(p) for p in parts]
+            args = collections.OrderedDict([('button', nums[0])] if len(nums) == 1 else [('buttons', nums)])
+            item['single'] = collections.OrderedDict([('command', 'vjoy_button'), ('args', args)])
+        else:
+            names = [p.upper() for p in parts]
+            bad = [k for k in names if not is_key_name(k)]
+            if not names or bad:
+                self.frame.set_status(T('gui.panels.unknown_key').format(', '.join(bad) if bad else ''))
+                return
+            args = collections.OrderedDict([('key', names[0])] if len(names) == 1 else [('keys', names)])
+            item['single'] = collections.OrderedDict([('command', 'key'), ('args', args)])
 
     def _write_args(self, item):
         cmd = item.get('command')

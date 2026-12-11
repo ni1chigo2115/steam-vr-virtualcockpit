@@ -37,6 +37,12 @@ jobs:
         run: |
           python3 head/tools/check_joystick.py head/steam_vr_wheel/vc_gui.py --no-version
           python3 head/tools/check_joystick.py head/steam_vr_wheel/vc_lang.py --no-version
+          python3 head/tools/check_joystick.py head/steam_vr_wheel/VC_joystick.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC.py --no-version
+
+      - name: VC の起動が wx・numpy・使わないモードを読まないか確かめる
+        run: |
+          python3 head/tools/check_imports.py head
 
       - name: 設定の表と言語ファイルの食い違いを確かめる
         run: |
