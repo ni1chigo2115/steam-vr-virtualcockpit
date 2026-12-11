@@ -7903,7 +7903,7 @@ class InputLayer(object):
         if ps is None or ps.selected is None:
             return False
         kind = ps.slot_kind(ps.selected)
-        if kind in ('error_none', 'none'):
+        if kind in ('error_none', 'none', 'dead'):
             return False
         if side == 'left_game':
             return True                      # 左 GAME パネルは、戻る・REST・フォルダも全部トリガー
