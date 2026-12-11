@@ -4626,7 +4626,7 @@ class HudPlateOverlay(object):
                     if not HUD_LOG_CLIP:
                         self._draw_log_unclipped(qx0, qy0, qx1, qy1)
                     if HUD_DEBUG_CROSSHAIR and not getattr(self, '_boot_hide', False):   # 0.1.62: 起動の流れの途中は出さない
-                        self._draw_crosshair(qx0, qy0, qx1, qy1)
+                        self._draw_crosshair(qx0, qy0, qx1, qy1, clip=(x0, y0, x1, y1))   # 0.1.67: 窓の切り抜きも同じに (本人 12-11)
                 continue
             if mp is not None:
                 x0, y0, x1, y1 = self._map_rect(mp)
@@ -4671,12 +4671,24 @@ class HudPlateOverlay(object):
         except Exception:
             pass
 
-    def _draw_crosshair(self, qx0, qy0, qx1, qy1):
+    def _draw_crosshair(self, qx0, qy0, qx1, qy1, clip=None):
         """
         0.1.13 検証用: 基準の目 E0 の真正面 (HUD の絵の上の点) に十字線を描く。絵と同じ写し方 (qx0..qy1) で置くので、
         HUD の記号と同じ 20m 先に見える。頭を動かしてもここが景色に対して止まって見えれば、位置合わせが合っている。
+        0.1.67 (本人 12-11): clip = (x0, y0, x1, y1) [出力の px] を渡すと、HUD の絵と同じ覗く窓の切り抜きに収める
+        (FAR の処理に入っていなかった。窓の外に十字線の腕がはみ出していた)。
         """
         try:
+            W0, H0 = float(self.plate_w), float(self.plate_h)
+            if clip is not None:
+                cl = (clip[0] * W0 / self.out_w, clip[1] * H0 / self.out_h, clip[2] * W0 / self.out_w, clip[3] * H0 / self.out_h)   # 板の px へ
+
+            def fill(col, x0, y0, x1, y1):
+                if clip is not None:
+                    x0, y0, x1, y1 = max(x0, cl[0]), max(y0, cl[1]), min(x1, cl[2]), min(y1, cl[3])
+                    if x1 <= x0 or y1 <= y0:
+                        return
+                self._gfx.fill_rect(col, x0, y0, x1, y1)
             eo = self.depth.eye_offset
             wl, wt = self.layout.window[0], self.layout.window[1]
             if HUD_DEBUG_CROSSHAIR_AT == 'plate':
@@ -4697,16 +4709,16 @@ class HudPlateOverlay(object):
             col = HUD_DEBUG_CROSSHAIR_COLOR if HUD_DEBUG_CROSSHAIR_COLOR is not None else HUD_TEXT_COLOR
             g = max(0.0, float(HUD_CROSSHAIR_GAP_PX)) * self.ss * sx      # 0.1.64: 真ん中の空き (本人 12-09)
             if g <= 0.0:
-                self._gfx.fill_rect(col, cx - a, cy - w, cx + a, cy + w)
-                self._gfx.fill_rect(col, cx - w, cy - a, cx + w, cy + a)
+                fill(col, cx - a, cy - w, cx + a, cy + w)
+                fill(col, cx - w, cy - a, cx + w, cy + a)
             elif g < a:
-                self._gfx.fill_rect(col, cx - a, cy - w, cx - g, cy + w)   # 左
-                self._gfx.fill_rect(col, cx + g, cy - w, cx + a, cy + w)   # 右
-                self._gfx.fill_rect(col, cx - w, cy - a, cx + w, cy - g)   # 上
-                self._gfx.fill_rect(col, cx - w, cy + g, cx + w, cy + a)   # 下
+                fill(col, cx - a, cy - w, cx - g, cy + w)   # 左
+                fill(col, cx + g, cy - w, cx + a, cy + w)   # 右
+                fill(col, cx - w, cy - a, cx + w, cy - g)   # 上
+                fill(col, cx - w, cy + g, cx + w, cy + a)   # 下
             if HUD_CROSSHAIR_DOT:                                           # 0.1.64: 真ん中の点
                 d = max(1.0, float(HUD_CROSSHAIR_DOT_PX) * self.ss * sx) / 2.0
-                self._gfx.fill_rect(col, cx - d, cy - d, cx + d, cy + d)
+                fill(col, cx - d, cy - d, cx + d, cy + d)
         except Exception:
             pass
 
