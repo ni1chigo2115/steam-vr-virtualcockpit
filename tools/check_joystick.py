@@ -5,6 +5,7 @@ VC の _joystick.py の機械チェック (PR の自動確認用)
 
 使い方:
     python check_joystick.py <新しい _joystick.py> [<元の _joystick.py>]
+    python check_joystick.py <ファイル> --no-version     (vc_gui.py など。文法と改行だけ)
 
 見ること (02_作業ルール.md の 3 章・4 章の決まり):
   1. Python 3.5 で使えない文法がないか
@@ -91,6 +92,8 @@ def app_version(raw):
 
 
 def main(argv):
+    no_version = '--no-version' in argv          # 0.1.30: vc_gui.py など APP_VERSION を持たないファイル用 (文法と改行だけ見る)
+    argv = [a for a in argv if a != '--no-version']
     if len(argv) < 2:
         print(__doc__)
         return 2
@@ -105,6 +108,14 @@ def main(argv):
     new_text = new_raw.decode('utf-8', 'replace')
     check_py35_syntax(new_text, new_path)
     check_crlf(new_raw, new_path)
+
+    if no_version:
+        if PROBLEMS:
+            for p in PROBLEMS:
+                print('NG  ' + p)
+            return 1
+        print('OK  文法 (3.5)・改行 (CRLF) を確認: %s' % new_path)
+        return 0
 
     new_ver = app_version(new_raw)
     if new_ver is None:

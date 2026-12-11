@@ -32,3 +32,12 @@ jobs:
           python3 head/tools/check_joystick.py \
             head/steam_vr_wheel/_joystick.py \
             base/steam_vr_wheel/_joystick.py
+
+      - name: vc_gui.py と vc_lang.py の文法と改行を確かめる
+        run: |
+          python3 head/tools/check_joystick.py head/steam_vr_wheel/vc_gui.py --no-version
+          python3 head/tools/check_joystick.py head/steam_vr_wheel/vc_lang.py --no-version
+
+      - name: 設定の表と言語ファイルの食い違いを確かめる
+        run: |
+          python3 head/tools/check_settings.py head

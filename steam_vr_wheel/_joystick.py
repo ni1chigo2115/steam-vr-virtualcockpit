@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.66'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.67'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -1382,6 +1382,58 @@ def vc_log_install():
     sys.stderr = _VcLogTee(sys.stderr, logfile)
 
 
+# --- (0.1.67) 二重起動の防止 ----------------------------------------------------------------------------
+# 本人 12-11: コクピットが 2 つ動くと混乱するので、新しく起動した方を閉じる (先に動いている方はそのまま)。
+# ログのファイルを空にする前 (= このモジュールを読んだ時点。SteamVR につなぐ前) に調べる。先に動いている方のログを壊さないため。
+# Windows = 名前つきの mutex (プロセスが終われば OS が放す)、それ以外 = ロックファイル (fcntl)。調べられないときは起動を止めない。
+VC_SINGLE_INSTANCE = True                  # [CONFIG] (0.1.67) True = 二重起動したら新しい方を閉じる。False = 調べない
+VC_SINGLE_INSTANCE_WAIT_SEC = 5.0          # [CONFIG] (0.1.67) 閉じる前に、メッセージを読めるよう待つ秒数 (窓がすぐ消えないように)
+_vc_instance_keep = []                     # ロックを握り続けるための入れ物 (プロセスが終わるまで放さない)
+
+
+def vc_claim_single_instance():
+    """(0.1.67) このプロセスがコクピットの「先に動いている方」なら True、もう 1 つ動いているなら False。調べられなければ True。"""
+    try:
+        if os.name == 'nt':
+            import ctypes
+            k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+            k32.CreateMutexW.restype = ctypes.c_void_p
+            h = k32.CreateMutexW(None, False, 'Local\\SteamVRVirtualCockpit')
+            if not h:
+                return True
+            _vc_instance_keep.append(h)
+            return ctypes.get_last_error() != 183        # ERROR_ALREADY_EXISTS
+        import fcntl
+        import tempfile
+        path = os.path.join(tempfile.gettempdir(), 'steamvr_virtualcockpit_{}.lock'.format(os.getuid()))
+        f = open(path, 'w')
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (IOError, OSError):
+            f.close()
+            return False
+        _vc_instance_keep.append(f)
+        return True
+    except Exception:
+        return True
+
+
+def vc_single_instance_guard():
+    """(0.1.67) 二重起動なら説明を出して、このプロセスを終わらせる。ログのファイルにはまだ触っていない。"""
+    if not VC_SINGLE_INSTANCE or vc_claim_single_instance():
+        return
+    import sys
+    print("[VC] コクピットはもう 1 つ動いています。混乱を防ぐため、あとから起動したこちらを閉じます ({} 秒後)。".format(VC_SINGLE_INSTANCE_WAIT_SEC))
+    print("[VC] A Virtual Cockpit is already running. Closing this newer one.")
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
+    time.sleep(max(0.0, VC_SINGLE_INSTANCE_WAIT_SEC))
+    os._exit(0)
+
+
+vc_single_instance_guard()
 vc_log_install()
 
 
@@ -7546,6 +7598,9 @@ class InputLayer(object):
         self.panel_frozen = False         # 0.1.43: True の間 (両スティックを上に倒している) は、パネルを選ばず実行もしない
         self.thresholds = self._read_thresholds(settings)          # (半押し, 引き切り, 解除)
         self.trigger_button_from = settings.get('input.trigger_button_from', TRIGGER_BUTTON_FROM)
+        if self.trigger_button_from not in TRIGGER_BUTTON_BINDINGS:       # 0.1.67: 知らない値は割り当ても起動の表示も 'analog' にそろえる
+            print("[Input] Warning: 'input.trigger_button_from' の値 {!r} は知らない値です。'analog' にします".format(self.trigger_button_from))
+            self.trigger_button_from = 'analog'
         self.trigger_mode = settings.get('input.trigger_mode', TRIGGER_MODE)                    # 0.1.28
         if self.trigger_mode not in TRIGGER_MODES:
             print("[Input] Warning: 'input.trigger_mode' は {} のどれか (今の値 {!r})。'lock' を使います".format(
@@ -7553,7 +7608,7 @@ class InputLayer(object):
             self.trigger_mode = 'lock'
         self.trigger_lock = self.trigger_mode == 'lock'
         try:
-            self.trigger_half_delay = max(0.0, float(settings.get('input.trigger_half_delay', TRIGGER_HALF_DELAY_SEC)))
+            self.trigger_half_delay = max(0.0, min(1.0, float(settings.get('input.trigger_half_delay', TRIGGER_HALF_DELAY_SEC))))   # 0.1.67: 上限 1 秒 (GUI の範囲と同じ)
         except Exception:
             print("[Input] Warning: 'input.trigger_half_delay' を読めません。{} を使います".format(TRIGGER_HALF_DELAY_SEC))
             self.trigger_half_delay = TRIGGER_HALF_DELAY_SEC
@@ -8643,7 +8698,7 @@ DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類
 
 def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None, where='settings'):
     """(0.1.42) settings[key] を読む。kind = 'float' / 'int' / 'bool' / 'choice' / 'float_or_none'。
-    書いていなければ default。おかしい値なら警告して default。"""
+    書いていなければ default。形がおかしい値なら警告して default。範囲の外は警告して端に丸める (0.1.67)。"""
     if key not in settings:
         return default
     v = settings[key]
@@ -8661,8 +8716,14 @@ def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None
         if isinstance(v, bool):
             raise ValueError('数で書く')
         v = int(v) if kind == 'int' else float(v)
-        if (lo is not None and v < lo) or (hi is not None and v > hi):
-            raise ValueError('{} 〜 {}'.format(lo, hi))
+        if (lo is not None and v < lo) or (hi is not None and v > hi):     # 0.1.67: 範囲の外は端に丸める (既定には戻さない)
+            c = v
+            if lo is not None and c < lo:
+                c = lo
+            if hi is not None and c > hi:
+                c = hi
+            print("[Assist] Warning: {} の '{}' = {!r} は範囲 ({} 〜 {}) の外です。{!r} に丸めます".format(where, key, v, lo, hi, c))
+            return c
         return v
     except Exception as e:
         print("[Assist] Warning: {} の '{}' = {!r} は使えません ({})。{!r} を使います".format(where, key, settings[key], e, default))
