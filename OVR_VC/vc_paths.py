@@ -10,6 +10,9 @@ vc_paths.py (0.1.70 2026-12-12): ユーザーの設定の置き場所 users/ を
       3. OVR_VC/media/users/ (上が書けないときの予備)
   - 決め方: 最上位が無くて旧い app/users/ があるとき、最上位を作って中身を 1 回だけ写す (元は残す。写した印 .migrated_from_app_users を最上位に置く)。
     決めた結果はプロセスの中で覚える (書く先と読む先が途中でずれない)。決めた場所だけを作る。
+  - users/ の中 (0.1.70): Config/ = コンフィグのメニューで変えた値の上書き (0.1.69 までの users/profiles/)、Panel/ = プロファイル本体
+    (パネルと設定。GUI で保存する先)、vc_user.json = 全体の設定。Config と Panel を別の名前にして、取り違えて上書きするのを防ぐ。
+    コード同梱の見本のプロファイルは OVR_VC/profiles/ (読むだけ)。同じ名前があれば users/Panel/ が勝つ。
 """
 import io
 import os
@@ -17,6 +20,10 @@ import shutil
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 MIGRATED_MARK = '.migrated_from_app_users'
+
+CONFIG_NAME = 'Config'
+PANEL_NAME = 'Panel'
+CONFIG_MARK = '.migrated_from_profiles'
 
 _state = {'dir': None, 'notes': []}
 
@@ -74,6 +81,18 @@ def _migrate(top, old):
     _state['notes'].append("[Users] {} のファイル {} 個を {} へ写しました (元は残してあります)".format(old, n, top))
 
 
+def _migrate_config(base):
+    """users/profiles/ (0.1.69 まで) の中身を users/Config/ へ 1 回だけ写す (元は残す)。"""
+    old = os.path.join(base, 'profiles')
+    new = os.path.join(base, CONFIG_NAME)
+    if not os.path.isdir(old) or os.path.exists(os.path.join(new, CONFIG_MARK)):
+        return
+    n = _copy_missing(old, new)
+    with io.open(os.path.join(new, CONFIG_MARK), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(u'copied from ' + old + u'\n')
+    _state['notes'].append("[Users] {} のファイル {} 個を {} へ写しました (元は残してあります)".format(old, n, new))
+
+
 def users_dir():
     """使う users/ の場所 (無ければ作る)。どれも使えなければ None。決めた結果は覚えて、以後は同じ場所を返す。"""
     if _state['dir'] is not None:
@@ -88,6 +107,7 @@ def users_dir():
                 raise OSError('書き込めません')
             if d == top and top != old and os.path.isdir(old):
                 _migrate(top, old)
+            _migrate_config(d)
             chosen = d
             break
         except Exception as e:
@@ -107,3 +127,72 @@ def notes():
 def reset_for_test():
     _state['dir'] = None
     del _state['notes'][:]
+
+
+# --- プロファイル本体 (Panel/) と上書き (Config/) --------------------------------------------------------------------
+def config_dir():
+    """コンフィグのメニューで変えた値の上書きの置き場 (users/Config/)。users/ が使えなければ None。"""
+    d = users_dir()
+    return os.path.join(d, CONFIG_NAME) if d else None
+
+
+def panel_dir(create=False):
+    """プロファイル本体の置き場 (users/Panel/)。GUI の保存先。create = True なら作る。users/ が使えなければ None。"""
+    d = users_dir()
+    if not d:
+        return None
+    p = os.path.join(d, PANEL_NAME)
+    if create and not os.path.isdir(p):
+        os.makedirs(p)
+    return p
+
+
+def sample_dir():
+    """コード同梱の見本のプロファイルの置き場 (OVR_VC/profiles/)。読むだけ。"""
+    return os.path.join(PACKAGE_DIR, 'profiles')
+
+
+def profile_dirs():
+    """プロファイルを探す順 (users/Panel/ が先、見本が後)。"""
+    out = []
+    p = panel_dir()
+    if p:
+        out.append(p)
+    out.append(sample_dir())
+    return out
+
+
+def profile_path(name):
+    """プロファイルのファイル名 (またはフルパス) から、実際にあるファイルの場所を返す。無ければ None。"""
+    if not name:
+        return None
+    if os.path.isabs(name):
+        return name if os.path.exists(name) else None
+    base = os.path.basename(str(name))
+    for d in profile_dirs():
+        p = os.path.join(d, base)
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def profile_names():
+    """選べるプロファイルのファイル名 (Panel/ と見本の合わせ。同じ名前は 1 つ)。名前順。"""
+    seen = {}
+    for d in profile_dirs():
+        try:
+            for fn in os.listdir(d):
+                if fn.lower().endswith('.json') and fn.lower() not in seen:
+                    seen[fn.lower()] = fn
+        except Exception:
+            continue
+    return sorted(seen.values(), key=lambda x: x.lower())
+
+
+def is_profile_dir(d):
+    """d が プロファイルの置き場 (Panel/ か見本) か。"""
+    try:
+        nd = os.path.normcase(os.path.abspath(d))
+        return any(nd == os.path.normcase(os.path.abspath(x)) for x in profile_dirs())
+    except Exception:
+        return False

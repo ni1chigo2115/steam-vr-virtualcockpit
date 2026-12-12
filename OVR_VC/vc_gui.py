@@ -98,7 +98,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ 0.1.12 の足したもの (_joystick.py v0.1.55 の形に合わせた)
   - 即時反映 (ユーザー 2026-12-03): プロファイルのタブで値を変えると、そのプロファイルがコクピットの今のものなら、
     命令 {"cmd": "setting", ...} ですぐにコクピットへ送る (コクピットはその場で使うだけ。保存は今まで通り保存ボタン)。
-    逆に、コクピットのコンフィグのメニューで変えた値 (users/profiles/<名前>.json) は、1 秒ごとに見て、変わったらその場で表に出す
+    逆に、コクピットのコンフィグのメニューで変えた値 (users/Config/<名前>.json) は、1 秒ごとに見て、変わったらその場で表に出す
     (「保存していない変更」の印が付く。保存するとプロファイルに入る)。
   - 設定: hud.mode (プロファイルごとの HUD MODE)、panel.stick_deadzone / panel.stick_release (選び始めと戻り)、
     config.exec / config.flick_return_sec (コンフィグの実行)、panel.select_alpha (選んだ扇形の濃さ)。
@@ -106,7 +106,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
 ■ 0.1.11 の足したもの (_joystick.py v0.1.54 の形に合わせた)
   - 設定: panel.tilt_exec / panel.tilt_exec_min / panel.rearm_margin / panel.slide_exec (右パネルの倒し実行)、
     config.flick_min / config.flick_back (コンフィグの flick)、panel.select_shape (選んだ扇形の辺)。
-  - コクピットのコンフィグのメニューで変えた値は、本体が users/profiles/<名前>.json に保存する (プロファイルの JSON とは別のファイル)。
+  - コクピットのコンフィグのメニューで変えた値は、本体が users/Config/<名前>.json に保存する (プロファイルの JSON とは別のファイル)。
     0.1.10 までの窓はそれを読まなかったので、コクピットで変えた値が窓に出なかった。0.1.11 からは、プロファイルを読むときに重ねて出す。
     窓で保存すると、重ねた値はプロファイルに入り、users/ の同じ値は消す (窓で直した値が、users/ の古い値に負けないように)。
 
@@ -192,11 +192,11 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.33'
+VC_GUI_VERSION = '0.1.34'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
-PROFILE_DIR = os.path.join(PACKAGE_DIR, 'profiles')
+PROFILE_DIR = vc_paths.panel_dir() or os.path.join(PACKAGE_DIR, 'profiles')   # 0.1.34: プロファイル本体の保存先 = users/Panel/ (読むのは Panel/ と同梱の見本。vc_paths.py)
 STATUS_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_status.json')      # 本体が書く状態
 CMD_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_cmd.txt')             # この窓が足す命令
 ALIVE_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_gui_alive.txt')     # この窓が 1 秒ごとに書く生存の印
@@ -489,7 +489,7 @@ def same_profile_file(path, profile_file):
             return False
         if os.path.basename(path).lower() != os.path.basename(str(profile_file)).lower():
             return False
-        return os.path.normcase(os.path.abspath(os.path.dirname(path))) == os.path.normcase(os.path.abspath(PROFILE_DIR))
+        return vc_paths.is_profile_dir(os.path.dirname(path))
     except Exception:
         return False
 
@@ -947,7 +947,7 @@ def write_profile_file(path, data):
 def list_profile_files():
     """PROFILE_DIR の *.json のファイル名を名前順で返す。"""
     try:
-        return sorted(n for n in os.listdir(PROFILE_DIR) if n.lower().endswith('.json'))
+        return vc_paths.profile_names()
     except Exception:
         return []
 
@@ -1416,11 +1416,11 @@ def _mtime(path):
 
 
 def cockpit_override_path(profile_path):
-    """0.1.11: コクピットのコンフィグのメニューで変えた値のファイル (users/profiles/<名前>.json)。無ければ None。"""
+    """0.1.11: コクピットのコンフィグのメニューで変えた値のファイル (users/Config/<名前>.json)。無ければ None。"""
     if not profile_path:
         return None
     for d in USERS_DIRS:
-        p = os.path.join(d, 'profiles', os.path.basename(profile_path))
+        p = os.path.join(d, vc_paths.CONFIG_NAME, os.path.basename(profile_path))
         if os.path.exists(p):
             return p
     return None
@@ -5787,9 +5787,9 @@ class MainFrame(wx.Frame):
     # ---- プロファイルの選び ----
     def fill_profile_choice(self, select_name=None):
         names = list_profile_files()
-        self.profile_paths = [os.path.join(PROFILE_DIR, n) for n in names]
+        self.profile_paths = [vc_paths.profile_path(n) or os.path.join(PROFILE_DIR, n) for n in names]
         labels = list(names)
-        if self.model.path and os.path.abspath(os.path.dirname(self.model.path)) != os.path.abspath(PROFILE_DIR):
+        if self.model.path and not vc_paths.is_profile_dir(os.path.dirname(self.model.path)):
             self.profile_paths.append(self.model.path)
             labels.append(self.model.path)
         self.ch_profile.Clear()
@@ -5846,7 +5846,7 @@ class MainFrame(wx.Frame):
         st = self.cockpit_status
         if st is None:
             return
-        if os.path.normcase(os.path.abspath(os.path.dirname(self.model.path))) != os.path.normcase(os.path.abspath(PROFILE_DIR)):
+        if not vc_paths.is_profile_dir(os.path.dirname(self.model.path)):
             return
         if same_profile_file(self.model.path, st.get('profile_file')):
             return
@@ -5866,14 +5866,23 @@ class MainFrame(wx.Frame):
         if not self.model.path:
             self.on_save_as(event)
             return
-        ok, msg = self.model.save()
+        target = None
+        try:
+            if os.path.normcase(os.path.abspath(os.path.dirname(self.model.path))) == os.path.normcase(os.path.abspath(vc_paths.sample_dir())):
+                # 0.1.34: 同梱の見本は書き換えない。users/Panel/ に同じ名前で保存する (以後はこちらが優先)
+                target = os.path.join(vc_paths.panel_dir(create=True), os.path.basename(self.model.path))
+        except Exception:
+            target = None
+        ok, msg = self.model.save(target)
         self.set_status(msg)
         self.update_dirty_label()
         if ok:
+            if target:
+                self.fill_profile_choice()
             self.auto_reload_if_current(self.model.path)
 
     def on_save_as(self, event):
-        dlg = wx.FileDialog(self, T('gui.main.save_as'), defaultDir=PROFILE_DIR, defaultFile=os.path.basename(self.model.path or 'new_profile.json'),
+        dlg = wx.FileDialog(self, T('gui.main.save_as'), defaultDir=(vc_paths.panel_dir(create=True) or PROFILE_DIR), defaultFile=os.path.basename(self.model.path or 'new_profile.json'),
                             wildcard=T('gui.main.profile_filter'), style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT)
         try:
             if dlg.ShowModal() != wx.ID_OK:

@@ -63,7 +63,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.70'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.71'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -6901,7 +6901,7 @@ def default_input_bindings(button_from=None):
 #   - 割り当ての順 = 呼ぶ順。同じ入力に何行書いてもよい。
 #   - (0.1.38) "input": {"unbind": ["left.trigger_value", ...]} = その入力の割り当てを全部外す (既定の割り当ても)。
 #     入力そのものは名前つきの入力として残る (仮想化したまま、ゲームへの元の出力だけを止める)。
-INPUT_PROFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'profiles')   # プロファイルの置き場所
+INPUT_PROFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'profiles')   # コード同梱の見本のプロファイルの置き場所 (読むだけ)。(0.1.70) 自分のプロファイルは users/Panel/ (vc_paths.py)、同じ名前は users/Panel/ が勝つ
 INPUT_PROFILE_FILE = 'default.json'        # [CONFIG] (0.1.25) 起動時に読むプロファイル (INPUT_PROFILE_DIR の中のファイル名、またはフルパス)。None = 読まずにコードの既定
 INPUT_PROFILE_CONTINUE_LAST = True         # [CONFIG] (0.1.47) True = 前回最後に使ったプロファイル (users/vc_user.json の 'profile.last') を起動時に読む。
                                            #   そのファイルが profiles/ に無いときは INPUT_PROFILE_FILE。False = 0.1.46 まで (いつも INPUT_PROFILE_FILE)
@@ -6912,7 +6912,7 @@ def startup_profile_file():
     if INPUT_PROFILE_CONTINUE_LAST:
         try:
             last = load_user_settings(None).get('profile.last')
-            if last and os.path.exists(os.path.join(INPUT_PROFILE_DIR, os.path.basename(str(last)))):
+            if last and vc_paths.profile_path(str(last)):
                 print("[Input] 前回のプロファイル {} を読みます (users/vc_user.json の profile.last)".format(last))
                 return os.path.basename(str(last))
         except Exception as e:
@@ -6926,7 +6926,7 @@ def load_input_profile(path):
     if not path:
         return None
     if not os.path.isabs(path):
-        path = os.path.join(INPUT_PROFILE_DIR, path)
+        path = vc_paths.profile_path(path) or os.path.join(INPUT_PROFILE_DIR, path)   # (0.1.70) users/Panel/ → 見本
     if not os.path.exists(path):
         print("[Input] プロファイルがありません: {}。コードの既定の割り当てで動きます".format(path))
         return None
@@ -6963,7 +6963,7 @@ def load_input_profile(path):
         except Exception as e:
             print("[Input] Warning: {} の input.bindings の {} 行目を読めません: {}".format(os.path.basename(path), i + 1, e))
     base_settings = dict(settings)
-    over = load_user_settings(path)                       # 0.1.43: コンフィグメニューで変えた値 (users/profiles/<名前>.json)
+    over = load_user_settings(path)                       # 0.1.43: コンフィグメニューで変えた値 (users/Config/<名前>.json)
     if over:
         settings = dict(settings)
         settings.update(over)
@@ -6976,7 +6976,7 @@ def load_input_profile(path):
 
 # --- (0.1.43) ユーザーの設定ファイル (users/) ------------------------------------------------------------------
 # 01 の 3.5: 変えた設定は自動でユーザーの JSON に保存し、以後それを使う。置き場所は vc_paths.py が決める (最上位の users/、無ければ旧い app/users/ から写す、書けなければ media/users/)。
-#   users/profiles/<プロファイルのファイル名>  {"format": "vc-user-settings", "format_version": 1, "settings": {...}}
+#   users/Config/<プロファイルのファイル名>  {"format": "vc-user-settings", "format_version": 1, "settings": {...}}
 #       プロファイルの settings に重ねる (プロファイルのファイルは書き換えない)。コンフィグメニューの「既定に戻す」でキーを消す。
 #   users/vc_user.json  プロファイルによらない設定 ('hud.mode' など)。
 _users_noted = [False]   # 置き場所を決めた知らせを 1 回だけ出す
@@ -6997,7 +6997,7 @@ def _user_json_path(kind, profile_path=None):
     if d is None:
         return None
     if kind == 'profile':
-        return os.path.join(d, 'profiles', os.path.basename(profile_path or 'none.json'))
+        return os.path.join(d, vc_paths.CONFIG_NAME, os.path.basename(profile_path or 'none.json'))   # (0.1.70) users/profiles/ → users/Config/
     return os.path.join(d, 'vc_user.json')
 
 
@@ -7067,7 +7067,7 @@ def input_alias(name):
 def list_input_profiles():
     """(0.1.25) INPUT_PROFILE_DIR の中の *.json を名前順に返す (N キーの切り替え用)。"""
     try:
-        return sorted(n for n in os.listdir(INPUT_PROFILE_DIR) if n.lower().endswith('.json'))
+        return vc_paths.profile_names()
     except Exception:
         return []
 
@@ -9064,7 +9064,7 @@ class DriveAssist(object):
 #     項目は左トリガーの半押しで実行する (選択肢の項目は次の値へ、動作の項目は実行、プロファイルは切り替え)。
 #   - 右 = 補助: 左で設定の項目を選んでいる間、その値の変え方を出す。選択肢 = 1〜n に値 / 数値 = 1 +小 2 -小 3 +大 4 -大 5 既定 6 元に戻す。
 #     倒したまま CONFIG_TILT_CONFIRM_SEC で 1 回実行 (中央に戻してまた倒すと、もう 1 回)。選びは戻すと消える。
-#   - 変えた値はすぐ効かせ、users/ のファイルに自動で保存する (プロファイルの settings は users/profiles/、HUD の見せ方は users/vc_user.json)。
+#   - 変えた値はすぐ効かせ、users/ のファイルに自動で保存する (プロファイルの settings は users/Config/、HUD の見せ方は users/vc_user.json)。
 #     throttle.mode を変えたら、同じプロファイルを読み直す (元のトリガーの軸の割り当てを戻すため)。
 #   - プロファイルの一覧は自動で作る (2〜7 番、あふれたら 8 番 = 次へ)。切り替えたら PREV (直前の 1 件に戻す) が先頭に出る (Q26)。
 CONFIG_GESTURE_SEC = 1.5                   # [CONFIG] (0.1.43) 両スティックを上に保つ時間 [秒] (01 の 3.4 は 1〜2 秒)
@@ -10364,7 +10364,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         names = list_input_profiles()
         if not names:
-            print("[Input] {} にプロファイルがありません".format(INPUT_PROFILE_DIR))
+            print("[Input] プロファイルがありません ({} と {})".format(vc_paths.panel_dir(), INPUT_PROFILE_DIR))
             return
         cur = os.path.basename(self.inputs.profile_path) if self.inputs.profile_path else None
         nxt = names[(names.index(cur) + 1) % len(names)] if cur in names else names[0]
