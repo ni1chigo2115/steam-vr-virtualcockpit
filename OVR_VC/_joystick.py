@@ -36,6 +36,7 @@ try:
 except ImportError:
     msvcrt = None
 
+from OVR_VC import vc_paths
 from OVR_VC.pyvjoy.vjoydevice import (
     HID_USAGE_X, HID_USAGE_Y, HID_USAGE_Z,
     HID_USAGE_RX, HID_USAGE_RY, HID_USAGE_RZ,
@@ -62,7 +63,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.69'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.70'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -6961,23 +6962,21 @@ def load_input_profile(path):
 
 
 # --- (0.1.43) ユーザーの設定ファイル (users/) ------------------------------------------------------------------
-# 01 の 3.5: 変えた設定は自動でユーザーの JSON に保存し、以後それを使う。置き場所はリポジトリ直下の users/ (書けなければ media/users/)。
+# 01 の 3.5: 変えた設定は自動でユーザーの JSON に保存し、以後それを使う。置き場所は vc_paths.py が決める (最上位の users/、無ければ旧い app/users/ から写す、書けなければ media/users/)。
 #   users/profiles/<プロファイルのファイル名>  {"format": "vc-user-settings", "format_version": 1, "settings": {...}}
 #       プロファイルの settings に重ねる (プロファイルのファイルは書き換えない)。コンフィグメニューの「既定に戻す」でキーを消す。
 #   users/vc_user.json  プロファイルによらない設定 ('hud.mode' など)。
-USERS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'users')   # [CONFIG] (0.1.43) ユーザーの設定の置き場所
-USERS_DIR_FALLBACK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'users')
+_users_noted = [False]   # 置き場所を決めた知らせを 1 回だけ出す
 
 
 def _users_dir():
-    for d in (USERS_DIR, USERS_DIR_FALLBACK):
-        try:
-            if not os.path.isdir(d):
-                os.makedirs(d)
-            return d
-        except Exception:
-            continue
-    return None
+    """(0.1.70) users/ の置き場所。決める所は vc_paths.py の 1 か所 (VC コンソールと言語も同じ場所を使う)。"""
+    d = vc_paths.users_dir()
+    if not _users_noted[0]:
+        _users_noted[0] = True
+        for line in vc_paths.notes():
+            print(line)
+    return d
 
 
 def _user_json_path(kind, profile_path=None):
@@ -9589,7 +9588,7 @@ class ConfigMode(object):
                 js.assist.brake_cfg = js.assist.cfg
         print("[Config] {} {} → {}{} ({})".format(CONFIG_LABELS.get(key, key), config_value_text(key, old), config_value_text(key, v),
                                                    ' (既定)' if reset else '',
-                                                   ('{} に保存'.format(os.path.relpath(path, os.path.dirname(USERS_DIR)))) if path else '保存できなかった'))
+                                                   ('{} に保存'.format(os.path.relpath(path, os.path.dirname(_users_dir())))) if path else '保存できなかった'))
         self._sync_right()
 
     def _apply_right(self, row, key):

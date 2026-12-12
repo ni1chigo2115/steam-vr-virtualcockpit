@@ -13,12 +13,20 @@ import io
 import json
 import os
 
+try:
+    from OVR_VC import vc_paths
+except ImportError:                        # 直接動かしたとき
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from OVR_VC import vc_paths
+
 LANG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lang')   # [CONFIG] 言語ファイルの置き場所
 BASE_LANGUAGE = 'japanese'                 # [CONFIG] 基準の言語 (全部の id がある。足りない訳はこれで出す)
-USER_JSON_CANDIDATES = (                   # users/vc_user.json の場所 (_joystick.py の USERS_DIR / USERS_DIR_FALLBACK と同じ)
-    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'users', 'vc_user.json'),
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'users', 'vc_user.json'),
-)
+def _user_json():
+    """(0.1.70) users/vc_user.json の場所。読むのも書くのも、vc_paths.py が決めた 1 か所だけ (読む先と書く先がずれない)。無ければ None。"""
+    d = vc_paths.users_dir()
+    return os.path.join(d, 'vc_user.json') if d else None
+
 
 _state = {'name': None, 'strings': {}, 'base': {}, 'missing': set(), 'warned': set()}
 
@@ -56,9 +64,9 @@ def _read(name):
 
 def user_setting(key, default=None):
     """(VC コンソール 0.1.28) users/vc_user.json の settings の key (無ければ default)。ui.language と ui.color_preset で使う。"""
-    for p in USER_JSON_CANDIDATES:
+    for p in [_user_json()]:
         try:
-            if os.path.exists(p):
+            if p and os.path.exists(p):
                 with io.open(p, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                 st = (data or {}).get('settings') or {}
@@ -72,7 +80,7 @@ def user_setting(key, default=None):
 def save_user_setting(key, value):
     """(VC コンソール 0.1.28) users/vc_user.json の settings に key を書く (ほかのキーは残す)。返り値 = 書いたファイル (書けなければ None)。
     0.1.27 までの save_user_language の中身を、キーを選べるようにしたもの。"""
-    for p in USER_JSON_CANDIDATES:
+    for p in [_user_json()]:
         try:
             d = os.path.dirname(p)
             if not os.path.isdir(d):

@@ -186,13 +186,13 @@ except ImportError:
     wxpg = None
 
 try:                                       # 0.1.21: 言語ファイル (lang/vc_<名前>.json) から表示の文字を引く
-    from OVR_VC import vc_lang
+    from OVR_VC import vc_lang, vc_paths
 except ImportError:                        # python vc_gui.py で直接動かしたとき
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from OVR_VC import vc_lang
+    from OVR_VC import vc_lang, vc_paths
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.32'
+VC_GUI_VERSION = '0.1.33'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -201,8 +201,7 @@ STATUS_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_status.json')      # 本体
 CMD_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_cmd.txt')             # この窓が足す命令
 ALIVE_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_gui_alive.txt')     # この窓が 1 秒ごとに書く生存の印
 DEFAULT_PROFILE_FILE = 'default.json'
-USERS_DIRS = [os.path.join(os.path.dirname(PACKAGE_DIR), 'users'),     # 0.1.11: _joystick.py の USERS_DIR と
-              os.path.join(PACKAGE_DIR, 'media', 'users')]             #   USERS_DIR_FALLBACK と同じ (コンフィグのメニューで変えた値の置き場)
+USERS_DIRS = [d for d in [vc_paths.users_dir()] if d]    # 0.1.70: users/ は vc_paths.py が決めた 1 か所だけ (_joystick.py・vc_lang.py と同じ。旧い app/users/ は見ない)
 SWITCH_COCKPIT_ON_CHOOSE = True   # [CONFIG] 0.1.5: 上のプロファイル欄で選んだら、動いているコクピット (VR 内) もそのプロファイルに切り替える
 
 LOG_POLL_MS = 250                       # [CONFIG] ログを読みに行く間隔 (ミリ秒)
