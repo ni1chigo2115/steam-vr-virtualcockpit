@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-OVR_VC/vc_input.py ― 入力 → 割り当て → vJoy へ出す道 (InputLayer / TriggerState / パネルの状態 / プロファイルの読み込み / InputBus / KeyboardOut / VirtualDPad)
+OVR_VC/vc_inout.py ― 入力 → 割り当て → vJoy へ出す道 (InputLayer / TriggerState / パネルの状態 / プロファイルの読み込み / InputBus / KeyboardOut / VirtualDPad)
 
 (0.1.76) _joystick.py から動かした (中身は変えていない。軸の名前を引く globals()[...] だけ vjoy_axis_id に替えた)。
 道すじ: VR コントローラーの生のボタン (RAW_BUTTON_NAMES) → InputLayer (割り当て = プロファイルの bindings、トリガーは TriggerState) → 命令

@@ -16,7 +16,7 @@ OVR_VC/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロットル 
       0.1.21 から、コントローラーのボタン・トリガーは InputLayer を通る (生の入力 → 名前つきの入力 → 割り当て → 命令 → バス)。
       新しい入力の出し方は、命令 (InputLayer.COMMANDS) と割り当て (DEFAULT_INPUT_BINDINGS) に足す。生の値を vJoy へ直接書かないこと。
   0.1.75 から、このファイルは本体 (Joystick など) だけ。分けたもの: 設定の変数 = vc_config.py、版 = vc_version.py、users/ の設定 = vc_usersettings.py、
-    ログ = vc_log.py、HUD = vc_hud (本体) / vc_hud_parts (下回り)、入力 → 割り当て → vJoy へ出す道 = vc_input.py。import の向きは一方向 (下のものが上を読まない)。
+    ログ = vc_log.py、HUD = vc_hud (本体) / vc_hud_parts (下回り)、入力 → 割り当て → vJoy へ出す道 = vc_inout.py。import の向きは一方向 (下のものが上を読まない)。
     読み込んだときに動く処理は、このファイルの先頭の 3 行 (hud_log_install → vc_single_instance_guard → vc_log_install) だけ。
   設定:
     - ユーザーが変える変数には "# [CONFIG]" を付けてある (後で設定ファイルにまとめる予定)。新しい設定にも必ず付ける。
@@ -52,8 +52,8 @@ from OVR_VC.vc_hud_parts import HUD_GLYPH_TOKEN_RE, hud_glyph_token_name, HudFon
 from OVR_VC.vc_hud import (hud_cycle_shift_switch_vsync, hud_toggle_shift_vsync_target, hud_toggle_dpad_log, hud_toggle_pose_thread,
                            hud_toggle_fixed_ref, hud_toggle_crosshair, hud_toggle_late_shift, hud_cycle_texture_freeze, hud_toggle_jitter_csv,
                            hud_adjust_predict_extra, hud_tracking_diagnose, _read_head_pose, HudGLContext, HudPlateOverlay)
-# (0.1.76) 入力 → 割り当て → vJoy へ出す道は vc_input.py
-from OVR_VC.vc_input import (VirtualDPad, InputBus, INPUT_PROFILE_DIR, startup_profile_file, load_input_profile, list_input_profiles,
+# (0.1.76) 入力 → 割り当て → vJoy へ出す道は vc_inout.py
+from OVR_VC.vc_inout import (VirtualDPad, InputBus, INPUT_PROFILE_DIR, startup_profile_file, load_input_profile, list_input_profiles,
                              PANEL_BACK_SLOT, PanelState, ENGINE_SETTINGS, assist_cfg, panel_slot_from_stick, InputLayer, vjoy_axis_id)
 from OVR_VC.vc_usersettings import _users_dir, load_user_settings, save_user_setting   # (0.1.75) users/ の設定ファイルの読み書きは vc_usersettings.py
 from OVR_VC.vc_version import app_version_text   # (0.1.75) 版は vc_version.py

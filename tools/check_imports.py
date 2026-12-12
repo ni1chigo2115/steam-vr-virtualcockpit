@@ -19,7 +19,7 @@ FORBIDDEN_PKG = ('configurator', 'wheel', '_wheel', '_touchwheel', '_double_joys
 #   vc_hud_parts = HUD の GL を使わない下回り。vc_config / vc_version = 値だけ (標準ライブラリ以外を読まない)。
 NO_DEVICE = {
     'vc_hud_parts': ('openvr', 'OpenGL', 'glfw', 'wx', 'numpy'),
-    'vc_input': ('OpenGL', 'glfw', 'wx', 'numpy'),      # openvr は読む (RAW_BUTTON_NAMES のボタン番号の定数のため)。HUD (GL) は読まない
+    'vc_inout': ('OpenGL', 'glfw', 'wx', 'numpy'),      # openvr は読む (RAW_BUTTON_NAMES のボタン番号の定数のため)。HUD (GL) は読まない
     'vc_config': ('openvr', 'OpenGL', 'glfw', 'wx', 'numpy', 'PIL'),
     'vc_version': ('openvr', 'OpenGL', 'glfw', 'wx', 'numpy', 'PIL'),
 }

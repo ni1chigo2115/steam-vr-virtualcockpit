@@ -65,7 +65,7 @@ def check_quiet_imports(root):
     """(0.1.75) 切り出したモジュールは、import しただけでは何も起こさない (出力の差し替え・二重起動の鍵・atexit の登録)。
     _joystick.py を読む前に、1 つずつ import して確かめる。"""
     import atexit
-    names = ['vc_config', 'vc_version', 'vc_usersettings', 'vc_log', 'vc_hud_parts', 'vc_hud', 'vc_input']
+    names = ['vc_config', 'vc_version', 'vc_usersettings', 'vc_log', 'vc_hud_parts', 'vc_hud', 'vc_inout']
     for nm in names:
         if not os.path.exists(os.path.join(root, 'OVR_VC', nm + '.py')):
             continue
@@ -97,11 +97,11 @@ def check_log_wrap(J, root):
 
 
 def check_axis_names(root):
-    """(0.1.76) 軸の名前 ('HID_USAGE_X' など) を vJoy の軸の番号にする道 (vc_input.vjoy_axis_id) が生きていること。
+    """(0.1.76) 軸の名前 ('HID_USAGE_X' など) を vJoy の軸の番号にする道 (vc_inout.vjoy_axis_id) が生きていること。
     HID_USAGE_ で始まらない名前・無い名前は KeyError (呼ぶ側の try が警告にする)。"""
-    if not os.path.exists(os.path.join(root, 'OVR_VC', 'vc_input.py')):
+    if not os.path.exists(os.path.join(root, 'OVR_VC', 'vc_inout.py')):
         return
-    I = importlib.import_module('OVR_VC.vc_input')
+    I = importlib.import_module('OVR_VC.vc_inout')
     real = I.vjoydevice
     I.vjoydevice = types.SimpleNamespace(HID_USAGE_X=1, HID_USAGE_SL1=8, os='x')    # 偽物 (Mock) は何でも持っているので、本物らしい入れ物に替えて試す
     try:
