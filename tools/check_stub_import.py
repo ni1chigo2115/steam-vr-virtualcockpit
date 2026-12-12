@@ -61,16 +61,53 @@ def check_no_frozen_config(root):
                         break
 
 
+def check_quiet_imports(root):
+    """(0.1.75) 切り出したモジュールは、import しただけでは何も起こさない (出力の差し替え・二重起動の鍵・atexit の登録)。
+    _joystick.py を読む前に、1 つずつ import して確かめる。"""
+    import atexit
+    names = ['vc_config', 'vc_version', 'vc_usersettings', 'vc_log', 'vc_hud_rows', 'vc_hud_fonts', 'vc_hud']
+    for nm in names:
+        if not os.path.exists(os.path.join(root, 'OVR_VC', nm + '.py')):
+            continue
+        out0, err0 = sys.stdout, sys.stderr
+        n0 = atexit._ncallbacks() if hasattr(atexit, '_ncallbacks') else None
+        try:
+            importlib.import_module('OVR_VC.' + nm)
+        except BaseException as e:
+            problem('%s を単体で import できない: %r' % (nm, e))
+            continue
+        if sys.stdout is not out0 or sys.stderr is not err0:
+            problem('%s を import しただけで sys.stdout / sys.stderr が差し替わった' % nm)
+        if n0 is not None and atexit._ncallbacks() != n0:
+            problem('%s を import しただけで atexit が登録された' % nm)
+
+
+def check_log_wrap(J, root):
+    """_joystick を読んだ後の出力の包み方: 外 = _VcLogTee、その中 = _HudLogTee (HUD のログ)。HUD_LOG は 1 つだけ。"""
+    if not os.path.exists(os.path.join(root, 'OVR_VC', 'vc_log.py')):
+        return
+    L = importlib.import_module('OVR_VC.vc_log')
+    C = importlib.import_module('OVR_VC.vc_config')
+    if J.HUD_LOG is not L.HUD_LOG:
+        problem('_joystick.HUD_LOG と vc_log.HUD_LOG が別のもの')
+    if C.VC_LOG_FILE and not isinstance(sys.stdout, L._VcLogTee):
+        problem('sys.stdout の外側が _VcLogTee になっていない')
+    elif C.VC_LOG_FILE and C.HUD_LOG_CAPTURE_PRINT and not isinstance(sys.stdout._stream, L._HudLogTee):
+        problem('_VcLogTee の中が _HudLogTee になっていない (包む順番が違う)')
+
+
 def main():
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
     sys.path.insert(0, root)
     install_stubs()
+    check_quiet_imports(root)                        # _joystick.py より先に、1 つずつ
     try:
         J = importlib.import_module('OVR_VC._joystick')
     except BaseException as e:                       # 二重起動の防止などの SystemExit も拾う
         print('NG: OVR_VC._joystick を import できない: %r' % (e,))
         return 1
     check_no_frozen_config(root)
+    check_log_wrap(J, root)
     S = importlib.import_module('OVR_VC.vc_settings')
     holder = J
     if os.path.exists(os.path.join(root, 'OVR_VC', 'vc_config.py')):
