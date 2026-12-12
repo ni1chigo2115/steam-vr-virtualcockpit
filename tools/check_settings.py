@@ -190,8 +190,13 @@ def check_table(root, gui):
         return 0
     jtree = read_tree(os.path.join(root, 'OVR_VC', '_joystick.py'))
     jconsts = module_consts(jtree)
-    top_names = set()                                 # _joystick.py の直下で代入している名前 ([CONFIG] の変数の置き場所)
-    for node in jtree.body:
+    # (0.1.74) [CONFIG] の変数は vc_config.py にある (あれば)。無ければ従来どおり _joystick.py の直下。
+    cpath = os.path.join(root, 'OVR_VC', 'vc_config.py')
+    ctree = read_tree(cpath) if os.path.exists(cpath) else jtree
+    cname_file = 'vc_config.py' if ctree is not jtree else '_joystick.py'
+    cconsts = module_consts(ctree)
+    top_names = set()                                 # [CONFIG] の変数の置き場所の直下で代入している名前
+    for node in ctree.body:
         if isinstance(node, ast.Assign):
             for t in node.targets:
                 if isinstance(t, ast.Name):
@@ -221,7 +226,7 @@ def check_table(root, gui):
             if not same_num(lo, g['lo']) or not same_num(hi, g['hi']):
                 problem('%s: 表と GUI の範囲が違う (表 %s〜%s / GUI %s〜%s)' % (key, lo, hi, g['lo'], g['hi']))
         if var is not None and var not in top_names:
-            problem('%s: 表の var %s が _joystick.py の直下に無い ([CONFIG] の変数名が違う)' % (key, var))
+            problem('%s: 表の var %s が %s の直下に無い ([CONFIG] の変数名が違う)' % (key, var, cname_file))
         if where in ('startup', 'startup_live', 'drive') and var is None:
             problem('%s: where = %s なのに var が無い' % (key, where))
         if key == 'view.double_key' and isinstance(jconsts.get('KEY_SCANCODES'), dict):
@@ -240,13 +245,13 @@ def check_table(root, gui):
                 problem('%s: 表と本体の選べる値が違う' % key)
         elif code and where not in ('profile',):
             problem('%s: 本体の表に無いのに where = %s' % (key, where))
-        if var is not None and var in jconsts and kind != 'text' and not isinstance(jconsts[var], (tuple, list)):
-            d = jconsts[var]
+        if var is not None and var in cconsts and kind != 'text' and not isinstance(cconsts[var], (tuple, list)):
+            d = cconsts[var]
             ok = (d == default) if (isinstance(d, bool) or isinstance(default, bool) or d is None or default is None) else same_num(d, default)
             if not ok:
                 problem('%s: 表の既定値が [CONFIG] %s の初期値と違う (表 %r / 本体 %r)' % (key, var, default, d))
-        elif var is not None and var not in jconsts:
-            NOTES.append('%s: 表の var %s は _joystick.py の直下のリテラルでない (照合しない)' % (key, var))
+        elif var is not None and var not in cconsts:
+            NOTES.append('%s: 表の var %s は %s の直下のリテラルでない (照合しない)' % (key, var, cname_file))
     ldir = os.path.join(root, 'OVR_VC', 'lang')
     for name in ('vc_japanese.json', 'vc_english.json'):
         with open(os.path.join(ldir, name), 'rb') as f:
@@ -278,7 +283,7 @@ def check_lang(root):
         if holes(ja[k]) != holes(en[k]):
             problem('言語: %s の {} の穴が日本語と英語で違う (%s / %s)' % (k, holes(ja[k]), holes(en[k])))
     used = set()
-    for fname in ('vc_gui.py', 'vc_lang.py', '_joystick.py'):
+    for fname in ('vc_gui.py', 'vc_lang.py', '_joystick.py', 'vc_config.py'):
         path = os.path.join(root, 'OVR_VC', fname)
         if not os.path.exists(path):
             continue
