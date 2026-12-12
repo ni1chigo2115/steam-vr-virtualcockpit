@@ -50,3 +50,7 @@ jobs:
       - name: 設定の表と言語ファイルの食い違いを確かめる
         run: |
           python3 head/tools/check_settings.py head
+
+      - name: 本体を偽物の部品で import し、設定の通り道を確かめる
+        run: |
+          python3 head/tools/check_stub_import.py head
