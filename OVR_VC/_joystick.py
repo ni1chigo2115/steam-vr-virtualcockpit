@@ -36,6 +36,7 @@ try:
 except ImportError:
     msvcrt = None
 
+from OVR_VC import vc_paths
 from OVR_VC.pyvjoy.vjoydevice import (
     HID_USAGE_X, HID_USAGE_Y, HID_USAGE_Z,
     HID_USAGE_RX, HID_USAGE_RY, HID_USAGE_RZ,
@@ -62,7 +63,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.69'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.71'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -6343,19 +6344,32 @@ THROTTLE_PIVOT_OFFSET = (0.0, -0.03, 0.0)   # (x, y, z) メートル。(0,0,0) =
 
 # SteamVR のレンダーモデル部品 (コントローラー原点からの各部品の位置) から
 # 「握り(handgrip)の中心」を自動取得してオフセットに使う。None = 使わない。
-# 優先順位: 計測結果ファイル > レンダーモデル部品 > 上の THROTTLE_PIVOT_OFFSET
+# 優先順位: 計測結果 (設定の throttle.pivot) > レンダーモデル部品 > 上の THROTTLE_PIVOT_OFFSET
 THROTTLE_REF_COMPONENT = 'handgrip'
-def pivot_file_writable():
-    """(0.1.61 2026-12-06) throttle_pivot.json に書けるか。読み取り専用 (計測した値を固定したいとき) なら False で、計測を始めない。"""
-    try:
-        if os.path.exists(THROTTLE_PIVOT_FILE):
-            return os.access(THROTTLE_PIVOT_FILE, os.W_OK)
-        return os.access(os.path.dirname(THROTTLE_PIVOT_FILE), os.W_OK)
-    except Exception:
-        return True
-
-
+THROTTLE_PIVOT_KEY = 'throttle.pivot'                  # (0.1.70) users/vc_user.json の settings: 計測したオフセット [x, y, z]
+THROTTLE_PIVOT_LOCK_KEY = 'throttle.pivot_locked'        # (0.1.70) true = 値を固定する (C キーの計測をしない)。旧い throttle_pivot.json が読み取り専用だった人は移行で true になる
+# 旧い置き場所 (0.1.69 まで): パッケージの中の throttle_pivot.json。起動のとき 1 回だけ設定へ移し、ファイルは .migrated に名前を変えて残す
 THROTTLE_PIVOT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'throttle_pivot.json')
+
+
+def pivot_locked():
+    """(0.1.70) ピボットの値を固定してあるか (固定 = 計測を始めない)。0.1.69 までの「throttle_pivot.json が読み取り専用」の代わり。"""
+    try:
+        return load_user_settings(None).get(THROTTLE_PIVOT_LOCK_KEY) is True
+    except Exception:
+        return False
+
+
+def _pivot_from_value(v):
+    """設定の値 ([x, y, z]) を (x, y, z) の float に。形が違えば None。"""
+    try:
+        if isinstance(v, (list, tuple)) and len(v) == 3:
+            return (float(v[0]), float(v[1]), float(v[2]))
+    except Exception:
+        pass
+    return None
+
+
 # コンソールで C キー → 3秒後(振動1回)から5秒間計測 → 完了(振動2回)で保存・適用
 PIVOT_CAL_DELAY_SEC = 3.0
 PIVOT_CAL_RECORD_SEC = 5.0
@@ -6887,7 +6901,7 @@ def default_input_bindings(button_from=None):
 #   - 割り当ての順 = 呼ぶ順。同じ入力に何行書いてもよい。
 #   - (0.1.38) "input": {"unbind": ["left.trigger_value", ...]} = その入力の割り当てを全部外す (既定の割り当ても)。
 #     入力そのものは名前つきの入力として残る (仮想化したまま、ゲームへの元の出力だけを止める)。
-INPUT_PROFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'profiles')   # プロファイルの置き場所
+INPUT_PROFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'profiles')   # コード同梱の見本のプロファイルの置き場所 (読むだけ)。(0.1.70) 自分のプロファイルは users/Panel/ (vc_paths.py)、同じ名前は users/Panel/ が勝つ
 INPUT_PROFILE_FILE = 'default.json'        # [CONFIG] (0.1.25) 起動時に読むプロファイル (INPUT_PROFILE_DIR の中のファイル名、またはフルパス)。None = 読まずにコードの既定
 INPUT_PROFILE_CONTINUE_LAST = True         # [CONFIG] (0.1.47) True = 前回最後に使ったプロファイル (users/vc_user.json の 'profile.last') を起動時に読む。
                                            #   そのファイルが profiles/ に無いときは INPUT_PROFILE_FILE。False = 0.1.46 まで (いつも INPUT_PROFILE_FILE)
@@ -6898,7 +6912,7 @@ def startup_profile_file():
     if INPUT_PROFILE_CONTINUE_LAST:
         try:
             last = load_user_settings(None).get('profile.last')
-            if last and os.path.exists(os.path.join(INPUT_PROFILE_DIR, os.path.basename(str(last)))):
+            if last and vc_paths.profile_path(str(last)):
                 print("[Input] 前回のプロファイル {} を読みます (users/vc_user.json の profile.last)".format(last))
                 return os.path.basename(str(last))
         except Exception as e:
@@ -6912,7 +6926,7 @@ def load_input_profile(path):
     if not path:
         return None
     if not os.path.isabs(path):
-        path = os.path.join(INPUT_PROFILE_DIR, path)
+        path = vc_paths.profile_path(path) or os.path.join(INPUT_PROFILE_DIR, path)   # (0.1.70) users/Panel/ → 見本
     if not os.path.exists(path):
         print("[Input] プロファイルがありません: {}。コードの既定の割り当てで動きます".format(path))
         return None
@@ -6949,7 +6963,7 @@ def load_input_profile(path):
         except Exception as e:
             print("[Input] Warning: {} の input.bindings の {} 行目を読めません: {}".format(os.path.basename(path), i + 1, e))
     base_settings = dict(settings)
-    over = load_user_settings(path)                       # 0.1.43: コンフィグメニューで変えた値 (users/profiles/<名前>.json)
+    over = load_user_settings(path)                       # 0.1.43: コンフィグメニューで変えた値 (users/Config/<名前>.json)
     if over:
         settings = dict(settings)
         settings.update(over)
@@ -6961,23 +6975,21 @@ def load_input_profile(path):
 
 
 # --- (0.1.43) ユーザーの設定ファイル (users/) ------------------------------------------------------------------
-# 01 の 3.5: 変えた設定は自動でユーザーの JSON に保存し、以後それを使う。置き場所はリポジトリ直下の users/ (書けなければ media/users/)。
-#   users/profiles/<プロファイルのファイル名>  {"format": "vc-user-settings", "format_version": 1, "settings": {...}}
+# 01 の 3.5: 変えた設定は自動でユーザーの JSON に保存し、以後それを使う。置き場所は vc_paths.py が決める (最上位の users/、無ければ旧い app/users/ から写す、書けなければ media/users/)。
+#   users/Config/<プロファイルのファイル名>  {"format": "vc-user-settings", "format_version": 1, "settings": {...}}
 #       プロファイルの settings に重ねる (プロファイルのファイルは書き換えない)。コンフィグメニューの「既定に戻す」でキーを消す。
 #   users/vc_user.json  プロファイルによらない設定 ('hud.mode' など)。
-USERS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'users')   # [CONFIG] (0.1.43) ユーザーの設定の置き場所
-USERS_DIR_FALLBACK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'users')
+_users_noted = [False]   # 置き場所を決めた知らせを 1 回だけ出す
 
 
 def _users_dir():
-    for d in (USERS_DIR, USERS_DIR_FALLBACK):
-        try:
-            if not os.path.isdir(d):
-                os.makedirs(d)
-            return d
-        except Exception:
-            continue
-    return None
+    """(0.1.70) users/ の置き場所。決める所は vc_paths.py の 1 か所 (VC コンソールと言語も同じ場所を使う)。"""
+    d = vc_paths.users_dir()
+    if not _users_noted[0]:
+        _users_noted[0] = True
+        for line in vc_paths.notes():
+            print(line)
+    return d
 
 
 def _user_json_path(kind, profile_path=None):
@@ -6985,7 +6997,7 @@ def _user_json_path(kind, profile_path=None):
     if d is None:
         return None
     if kind == 'profile':
-        return os.path.join(d, 'profiles', os.path.basename(profile_path or 'none.json'))
+        return os.path.join(d, vc_paths.CONFIG_NAME, os.path.basename(profile_path or 'none.json'))   # (0.1.70) users/profiles/ → users/Config/
     return os.path.join(d, 'vc_user.json')
 
 
@@ -7055,7 +7067,7 @@ def input_alias(name):
 def list_input_profiles():
     """(0.1.25) INPUT_PROFILE_DIR の中の *.json を名前順に返す (N キーの切り替え用)。"""
     try:
-        return sorted(n for n in os.listdir(INPUT_PROFILE_DIR) if n.lower().endswith('.json'))
+        return vc_paths.profile_names()
     except Exception:
         return []
 
@@ -9052,7 +9064,7 @@ class DriveAssist(object):
 #     項目は左トリガーの半押しで実行する (選択肢の項目は次の値へ、動作の項目は実行、プロファイルは切り替え)。
 #   - 右 = 補助: 左で設定の項目を選んでいる間、その値の変え方を出す。選択肢 = 1〜n に値 / 数値 = 1 +小 2 -小 3 +大 4 -大 5 既定 6 元に戻す。
 #     倒したまま CONFIG_TILT_CONFIRM_SEC で 1 回実行 (中央に戻してまた倒すと、もう 1 回)。選びは戻すと消える。
-#   - 変えた値はすぐ効かせ、users/ のファイルに自動で保存する (プロファイルの settings は users/profiles/、HUD の見せ方は users/vc_user.json)。
+#   - 変えた値はすぐ効かせ、users/ のファイルに自動で保存する (プロファイルの settings は users/Config/、HUD の見せ方は users/vc_user.json)。
 #     throttle.mode を変えたら、同じプロファイルを読み直す (元のトリガーの軸の割り当てを戻すため)。
 #   - プロファイルの一覧は自動で作る (2〜7 番、あふれたら 8 番 = 次へ)。切り替えたら PREV (直前の 1 件に戻す) が先頭に出る (Q26)。
 CONFIG_GESTURE_SEC = 1.5                   # [CONFIG] (0.1.43) 両スティックを上に保つ時間 [秒] (01 の 3.4 は 1〜2 秒)
@@ -9589,7 +9601,7 @@ class ConfigMode(object):
                 js.assist.brake_cfg = js.assist.cfg
         print("[Config] {} {} → {}{} ({})".format(CONFIG_LABELS.get(key, key), config_value_text(key, old), config_value_text(key, v),
                                                    ' (既定)' if reset else '',
-                                                   ('{} に保存'.format(os.path.relpath(path, os.path.dirname(USERS_DIR)))) if path else '保存できなかった'))
+                                                   ('{} に保存'.format(os.path.relpath(path, os.path.dirname(_users_dir())))) if path else '保存できなかった'))
         self._sync_right()
 
     def _apply_right(self, row, key):
@@ -10352,7 +10364,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         names = list_input_profiles()
         if not names:
-            print("[Input] {} にプロファイルがありません".format(INPUT_PROFILE_DIR))
+            print("[Input] プロファイルがありません ({} と {})".format(vc_paths.panel_dir(), INPUT_PROFILE_DIR))
             return
         cur = os.path.basename(self.inputs.profile_path) if self.inputs.profile_path else None
         nxt = names[(names.index(cur) + 1) % len(names)] if cur in names else names[0]
@@ -11123,22 +11135,35 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self._out_button(b_id, b_id in active_buttons, source)
 
     def _load_pivot_file(self):
+        """(0.1.70) ピボットの計測値を設定 (users/vc_user.json の throttle.pivot) から読む。無くて旧い throttle_pivot.json があれば、
+        設定へ移す (読み取り専用だったら固定の印も付ける) → ファイルは .migrated に名前を変えて残す。"""
         try:
-            if os.path.exists(THROTTLE_PIVOT_FILE):
+            o = _pivot_from_value(load_user_settings(None).get(THROTTLE_PIVOT_KEY))
+            if o is None and os.path.exists(THROTTLE_PIVOT_FILE):
                 with open(THROTTLE_PIVOT_FILE, 'r', encoding='utf-8') as f:
-                    o = json.load(f)['offset']
-                self.throttle_pivot_offset = (float(o[0]), float(o[1]), float(o[2]))
+                    o = _pivot_from_value(json.load(f)['offset'])
+                if o is not None:
+                    fixed = not os.access(THROTTLE_PIVOT_FILE, os.W_OK)
+                    ok = save_user_setting(THROTTLE_PIVOT_KEY, list(o)) is not None
+                    if ok and fixed:
+                        save_user_setting(THROTTLE_PIVOT_LOCK_KEY, True)
+                    if ok:
+                        print("[Throttle] throttle_pivot.json の値を設定 ({}) へ移しました{}".format(THROTTLE_PIVOT_KEY, ' (読み取り専用だったので固定)' if fixed else ''))
+                        try:
+                            os.rename(THROTTLE_PIVOT_FILE, THROTTLE_PIVOT_FILE + '.migrated')
+                        except Exception as e:
+                            print("[Throttle] Warning: throttle_pivot.json の名前を変えられません (値は移し済みで、以後は設定が優先): {}".format(e))
+            if o is not None:
+                self.throttle_pivot_offset = o
                 self._pivot_source = 'file'
                 print("[Throttle] 計測済みオフセットを読込: {}".format(self.throttle_pivot_offset))
         except Exception as e:
-            print("[Throttle] throttle_pivot.json の読込に失敗: {}".format(e))
+            print("[Throttle] ピボットの計測値の読込に失敗: {}".format(e))
 
     def _save_pivot_file(self):
-        try:
-            with open(THROTTLE_PIVOT_FILE, 'w', encoding='utf-8') as f:
-                json.dump({'offset': list(self.throttle_pivot_offset)}, f)
-        except Exception as e:
-            print("[Throttle] throttle_pivot.json の保存に失敗: {}".format(e))
+        """(0.1.70) 計測値を設定 (throttle.pivot) へ書く。"""
+        if save_user_setting(THROTTLE_PIVOT_KEY, list(self.throttle_pivot_offset)) is None:
+            print("[Throttle] Warning: 計測値を保存できませんでした ({})".format(THROTTLE_PIVOT_KEY))
 
     def _haptic_pulse(self, ctr, strength, pulses=1, interval=0.012):
         """(0.1.26) トリガーの半押しの合図の振動。0.1.27: pulses 回続けて出す (2 回目以降はタイマー)。失敗しても止めない。"""
@@ -11185,7 +11210,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         ('hud_predict_down', "頭の位置の予測に足す時間を -2ms"),
         ('hud_predict_up', "頭の位置の予測に足す時間を +2ms"),
         ('hud_predict_reset', "頭の位置の予測に足す時間を 0 に戻す"),
-        ('pivot_calibration', "左手首のピボット計測を予約 / 取り消し (throttle_pivot.json に保存)"),
+        ('pivot_calibration', "左手首のピボット計測を予約 / 取り消し (設定 throttle.pivot に保存)"),
         ('hud_log_cycle', "HUD のデバッグログ (操作インジゲータの上) を 普通 → 大きく → 隠す の順に切り替える"),
         ('hud_log_toggle', "HUD のデバッグログを隠す / 出す (出すときは隠す前の大きさ)"),
         ('hud_log_clear', "HUD のデバッグログを消す (コンソールの表示はそのまま)"),
@@ -11241,8 +11266,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         elif name == 'hud_predict_reset':
             hud_adjust_predict_extra(None)
         elif name == 'pivot_calibration':
-            if self._cal_phase is None and not pivot_file_writable():
-                print("[Throttle] throttle_pivot.json は読み取り専用です。ピボットの計測はしません")   # 2026-12-06 ユーザーの依頼
+            if self._cal_phase is None and pivot_locked():
+                print("[Throttle] ピボットの値は固定してあります ({} = true)。計測はしません".format(THROTTLE_PIVOT_LOCK_KEY))   # 2026-12-06 ユーザーの依頼
             elif self._cal_phase is None:
                 self._cal_phase = 'wait'
                 self._cal_t = time.time()
