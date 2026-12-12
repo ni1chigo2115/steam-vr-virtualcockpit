@@ -40,6 +40,7 @@ jobs:
           python3 head/tools/check_joystick.py head/OVR_VC/vc_lang.py --no-version
           python3 head/tools/check_joystick.py head/OVR_VC/vc_paths.py --no-version
           python3 head/tools/check_joystick.py head/OVR_VC/vc_settings.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/vc_config.py --no-version
           python3 head/tools/check_joystick.py head/OVR_VC/VC_joystick.py --no-version
           python3 head/tools/check_joystick.py head/run_vc.py --no-version
 
@@ -50,3 +51,7 @@ jobs:
       - name: 設定の表と言語ファイルの食い違いを確かめる
         run: |
           python3 head/tools/check_settings.py head
+
+      - name: 本体を偽物の部品で import し、設定の通り道を確かめる
+        run: |
+          python3 head/tools/check_stub_import.py head
