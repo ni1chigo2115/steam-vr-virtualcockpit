@@ -34,10 +34,12 @@ jobs:
           [ -f "$BASE" ] || BASE=base/steam_vr_wheel/_joystick.py
           python3 head/tools/check_joystick.py head/OVR_VC/_joystick.py "$BASE"
 
-      - name: vc_gui.py と vc_lang.py の文法と改行を確かめる
+      - name: vc_gui.py・vc_lang.py・vc_paths.py・vc_settings.py の文法と改行を確かめる
         run: |
           python3 head/tools/check_joystick.py head/OVR_VC/vc_gui.py --no-version
           python3 head/tools/check_joystick.py head/OVR_VC/vc_lang.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/vc_paths.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/vc_settings.py --no-version
           python3 head/tools/check_joystick.py head/OVR_VC/VC_joystick.py --no-version
           python3 head/tools/check_joystick.py head/run_vc.py --no-version
 
