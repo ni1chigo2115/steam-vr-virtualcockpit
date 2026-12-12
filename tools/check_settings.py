@@ -61,13 +61,22 @@ def assigned(tree, name):
     return None
 
 
-def gui_specs(tree):
+def gui_specs(tree, root=None):
     """vc_gui.py の SETTING_SPECS を {key: {kind, default, choices, lo, hi, step}} にする。
     名前 (VJOY_AXES など) は vc_gui.py の中の定数から引く。読めない行は問題として知らせる (0.1.72 から。前は黙って飛ばしていた)。"""
     node = assigned(tree, 'SETTING_SPECS')
     out = {}
     if node is None:
         problem('vc_gui.py: SETTING_SPECS が見つからない')
+        return out
+    if not isinstance(node, ast.List):
+        # 0.1.35: vc_gui.py は一覧を表 (vc_settings.py) から作る (SETTING_SPECS = _specs_from_table())。表の行を GUI の一覧として扱う
+        tab = read_settings_table(root) if root else None
+        if tab is None:
+            problem('vc_gui.py: SETTING_SPECS が表から作る形なのに vc_settings.py が無い')
+            return out
+        for key, row in tab.items():
+            out[key] = {'kind': row[2], 'default': row[3], 'choices': row[6], 'lo': row[4], 'hi': row[5], 'step': row[7]}
         return out
     gconsts = module_consts(tree)
     for call in node.elts:
@@ -137,7 +146,7 @@ def compare(src, key, kind, lo, hi, choices, cname, gui, jconsts):
 
 
 def check_settings(root):
-    gui = gui_specs(read_tree(os.path.join(root, 'OVR_VC', 'vc_gui.py')))
+    gui = gui_specs(read_tree(os.path.join(root, 'OVR_VC', 'vc_gui.py')), root)
     jtree = read_tree(os.path.join(root, 'OVR_VC', '_joystick.py'))
     jconsts = module_consts(jtree)
     for key, cname, kind, lo, hi in table(jtree, 'STARTUP_SETTINGS', jconsts):
@@ -203,6 +212,9 @@ def check_table(root, gui):
                     problem('%s: 表と GUI の %s が違う (表 %r / GUI %r)' % (key, name, tv, gv))
             if not same_num(lo, g['lo']) or not same_num(hi, g['hi']):
                 problem('%s: 表と GUI の範囲が違う (表 %s〜%s / GUI %s〜%s)' % (key, lo, hi, g['lo'], g['hi']))
+        if key == 'view.double_key' and isinstance(jconsts.get('KEY_SCANCODES'), dict):
+            if list(choices or []) != sorted(jconsts['KEY_SCANCODES'].keys()):
+                problem('%s: 表の選べる値が KEY_SCANCODES のキーの並びと違う' % key)
         c = code.get(key)
         if c is not None:
             cw, cvar, ckind, clo, chi, cch = c
