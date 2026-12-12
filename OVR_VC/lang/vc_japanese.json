@@ -318,7 +318,7 @@
     "gui.log.folder_failed": "フォルダを開けません: {}",
     "gui.config.head": "古い設定 (media/config.json、変えるとすぐ保存)",
     "gui.config.reload": "設定を読み直す",
-    "gui.config.import_failed": "steam_vr_wheel を読み込めません: {}",
+    "gui.config.import_failed": "OVR_VC を読み込めません: {}",
     "gui.config.file_error": "設定ファイルのエラー: {}",
     "gui.config.file_error.rebuild": "設定ファイルのエラー: {}\n既定値で作り直しますか?",
     "gui.config.rebuild_failed": "既定値で作り直せません: {}",

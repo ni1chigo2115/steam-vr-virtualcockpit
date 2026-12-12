@@ -8,9 +8,9 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
   - Python 3.5 / wxPython 4.0.x で動く書き方だけを使う (f 文字列・型注釈・:= は使わない)。
 
 ■ 起動
-  - リポジトリの直下で:  python -m steam_vr_wheel.vc_gui [--profile ファイル名] [--log ログのパス]
+  - リポジトリの直下で:  python -m OVR_VC.vc_gui [--profile ファイル名] [--log ログのパス]
   - または:             python vc_gui.py [--profile ファイル名] [--log ログのパス]
-  - _joystick.py が pythonw -m steam_vr_wheel.vc_gui で起動する (その部分は _joystick.py 側。[CONFIG] のフラグが True のとき)。
+  - _joystick.py が pythonw -m OVR_VC.vc_gui で起動する (その部分は _joystick.py 側。[CONFIG] のフラグが True のとき)。
   - 二重起動はしない (wx.SingleInstanceChecker)。もう 1 つ動いていたら、何も言わずに終わる。
   - --profile: プロファイルのタブで最初に選ぶファイル (省略時は default.json)。ファイル名だけの引数も同じ意味 (古い書き方)。
   - --log: 読むログのパス (省略時は <このフォルダ>/media/vc_log.txt)。
@@ -22,7 +22,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
   0. コクピット  動いているコクピットの操作 (プロファイルの切り替え・読み直し・コンソールの出し隠し・デバッグ命令)。
   1. ログ       media/vc_log.txt を 250 ms ごとに読み足して出す。絞り込み・一時停止・消す・フォルダを開く。
                 0.1.27: タブが裏・最小化の間は読むだけで覚えておき、見えたときに 1 回で出す。
-  2. 設定       古い configurator と同じ項目。steam_vr_wheel.PadConfig 経由で読み書きし、変えたらすぐ保存する。
+  2. 設定       古い configurator と同じ項目。OVR_VC.PadConfig 経由で読み書きし、変えたらすぐ保存する。
   3. プロファイル  profiles/*.json の "profile" (id / name / note) と "settings" を編集する。書かないキーは書かないまま (= コードの既定)。
                 0.1.27: settings は表 (wx.propgrid、SettingsGridTab) で編集する。灰色の行 = 書かない。
                 0.1.30: 前の行の形 (1 行に部品が 8〜10 個。窓を動かすのが重かった) と SETTINGS_TAB_STYLE は消した。表だけ。
@@ -186,13 +186,13 @@ except ImportError:
     wxpg = None
 
 try:                                       # 0.1.21: 言語ファイル (lang/vc_<名前>.json) から表示の文字を引く
-    from steam_vr_wheel import vc_lang
+    from OVR_VC import vc_lang
 except ImportError:                        # python vc_gui.py で直接動かしたとき
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from steam_vr_wheel import vc_lang
+    from OVR_VC import vc_lang
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.31'
+VC_GUI_VERSION = '0.1.32'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -2597,7 +2597,7 @@ class ConfigTab(wx.Panel):
         """PadConfig を作って値を出す。壊れていたら古い configurator と同じく、既定値で作り直すかを聞く。"""
         if self.config is None:
             try:
-                from steam_vr_wheel import PadConfig, ConfigException
+                from OVR_VC import PadConfig, ConfigException
             except Exception as e:
                 self.msg.SetLabel(T('gui.config.import_failed').format(e))
                 self._set_enabled(False)
@@ -6025,7 +6025,7 @@ def _run(argv=None):
 
 
 if __name__ == '__main__':
-    # python vc_gui.py で起動したときも steam_vr_wheel を読めるように、親フォルダを探す道に足す
+    # python vc_gui.py で起動したときも OVR_VC を読めるように、親フォルダを探す道に足す
     _parent = os.path.dirname(PACKAGE_DIR)
     if _parent not in sys.path:
         sys.path.insert(0, _parent)

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-VC_joystick.py (0.1.68, #27 コード分割): VC (Virtual Cockpit) の起動の本体。入口は OVR_VC.py。
+VC_joystick.py (0.1.68, #27 コード分割): VC (Virtual Cockpit) の起動の本体。入口は run_vc.py。
 
-  OVR_VC.py  ->  VC_joystick.main()  ->  _joystick.Joystick (HUD・パネル・入力・エンジン)  ->  _virtualpad など
+  run_vc.py  ->  VC_joystick.main()  ->  _joystick.Joystick (HUD・パネル・入力・エンジン)  ->  _virtualpad など
 
 wheel.py (元の steam-vr-wheel の入口) は、使わないモード (wheel・touchwheel・double・gamepad) と wx と numpy も読む。
 VC はそこを通さずに、ここから始める。ここが読むのは openvr と _joystick と vrcontroller だけ。
@@ -15,8 +15,8 @@ import time
 
 import openvr
 
-from steam_vr_wheel._joystick import Joystick
-from steam_vr_wheel.vrcontroller import Controller
+from OVR_VC._joystick import Joystick
+from OVR_VC.vrcontroller import Controller
 
 FREQUENCY = 60
 

@@ -16,7 +16,7 @@ if 'py2exe' in sys.argv:
     import py2exe
 
 setup(
-    name='steam_vr_wheel',
+    name='OVR_VC',
 
 
     # Choose your license
@@ -34,7 +34,7 @@ setup(
     include_package_data=True,
     zip_safe=False,
     package_data={
-        'steam_vr_wheel': ['steam_vr_wheel/pyvjoy/vJoyInterface.dll', 'steam_vr_wheel/pyvjoy/vJoyInterface.lib'],
+        'OVR_VC': ['OVR_VC/pyvjoy/vJoyInterface.dll', 'OVR_VC/pyvjoy/vJoyInterface.lib'],
     },
 
     data_files=[('.', glob.glob('*.dll')),
@@ -45,11 +45,11 @@ setup(
     # pip to create the appropriate form of executable for the target platform.
     entry_points={
         'console_scripts': [
-            'vrwheel=steam_vr_wheel.wheel:main',
-            'vrjoystick=steam_vr_wheel.joystick:main_j',
-            'vrdoublejoystick=steam_vr_wheel.doublejoystick:main_dj',
-            'vrpad=steam_vr_wheel.pad:main_p',
-            'vrpadconfig=steam_vr_wheel.configurator:run',
+            'vrwheel=OVR_VC.wheel:main',
+            'vrjoystick=OVR_VC.joystick:main_j',
+            'vrdoublejoystick=OVR_VC.doublejoystick:main_dj',
+            'vrpad=OVR_VC.pad:main_p',
+            'vrpadconfig=OVR_VC.configurator:run',
         ],
     },
 )

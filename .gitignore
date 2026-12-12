@@ -6,10 +6,10 @@ build
 dist
 .idea/
 *.idea/
-steam_vr_wheel/media/vc_log.txt
+OVR_VC/media/vc_log.txt
 users/
-steam_vr_wheel/media/users/
-steam_vr_wheel/media/vc_status.json
-steam_vr_wheel/media/vc_status.json.tmp
-steam_vr_wheel/media/vc_cmd.txt
-steam_vr_wheel/media/vc_gui_alive.txt
+OVR_VC/media/users/
+OVR_VC/media/vc_status.json
+OVR_VC/media/vc_status.json.tmp
+OVR_VC/media/vc_cmd.txt
+OVR_VC/media/vc_gui_alive.txt

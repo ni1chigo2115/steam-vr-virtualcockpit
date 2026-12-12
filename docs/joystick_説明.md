@@ -1,6 +1,6 @@
 # _joystick.py の説明 (後でこのファイルを触る人 / 他の LLM・チャット向け)
 
-`steam_vr_wheel/_joystick.py` の先頭の説明 (docstring) から、2026-12-05 に移したもの。動作環境の決まり (Python 3.5・pyopenvr の版・
+`OVR_VC/_joystick.py` の先頭の説明 (docstring) から、2026-12-05 に移したもの。動作環境の決まり (Python 3.5・pyopenvr の版・
 vJoy への出し方・[CONFIG]) は、今も _joystick.py の先頭にある。版を上げたら、変更をここの「版ごとの変更」に書き足す。
 
 ```text
@@ -43,7 +43,7 @@ vJoy への出し方・[CONFIG]) は、今も _joystick.py の先頭にある。
             ref_x_mm / ref_y_mm (その絵を作った目), eye_x_mm / eye_y_mm (shift: 予測した目), dx_mm / dy_mm (shift: ずらし量),
             lead_ms (shift: 予測の先読み)。目の位置は seated の座標 (両目の真ん中)。
   0.1.6: 上の DPAD1～JIT1 (調査用の段とキー、AC風の見た目) をまとめて master に入れた。十字キーのアイコンもミント版
-    (cross_pov_aa_mint.png) にして、ほかの HUD の色とそろえた。*_mint.png は make_mint_png.py (リポジトリの一番上。steam_vr_wheel の1つ上で実行) で作ったもの。
+    (cross_pov_aa_mint.png) にして、ほかの HUD の色とそろえた。*_mint.png は make_mint_png.py (リポジトリの一番上。OVR_VC の1つ上で実行) で作ったもの。
     デバッグのキーと CSV の仕様は docs/デバッグ機能.md にもまとめてある。
   0.1.7: 通知の段に現在時刻 (時:分:秒、PC の時計) の段を足した (HUD_CLOCK_*)。動画や CSV と見比べるため。
   0.1.8: X キーの段階に 240 / 120 / 80 / 60 / 40 / 20 回/秒を足した (HUD_TEXTURE_FREEZE_STEPS)。
@@ -106,7 +106,7 @@ vJoy への出し方・[CONFIG]) は、今も _joystick.py の先頭にある。
     TRIGGER_BUTTON_FROM = 'steamvr' で 0.1.23 までの出し方に戻る。軸 SL0 / SL1 と触れた 31 / 32 は今までどおり
     (どちらも割り当て経由。SL0 / SL1 はスロットル B モードを作るときに、31 / 32 は使い道が決まったときに割り当てを変える)。
     R キーの「半押しと引き切り」は、半押しに仮の割り当てを付けるので、その間はロックで 1 / 9 番が出なくなる (GEAR を選んでいる間と同じ動き)。
-  0.1.25: 入力の仮想化の段階 5。割り当てとトリガーの設定を、プロファイルの JSON (steam_vr_wheel/profiles/*.json) から読む。
+  0.1.25: 入力の仮想化の段階 5。割り当てとトリガーの設定を、プロファイルの JSON (OVR_VC/profiles/*.json) から読む。
     起動時は INPUT_PROFILE_FILE を読む。N キー ('input_profile_next') で profiles/ の中の次のファイルに切り替える。
     JSON が無い・壊れている・形が違うときは、警告を出してコードの既定値 (0.1.24 と同じ) で動く。
     同梱: profiles/default.json (0.1.24 と同じ割り当てを全部 JSON で書いたもの) と

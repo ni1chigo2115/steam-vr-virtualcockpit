@@ -6,8 +6,8 @@ import openvr
 import os
 import copy
 
-from steam_vr_wheel._virtualpad import VirtualPad, RightTrackpadAxisDisablerMixin
-from steam_vr_wheel.pyvjoy import HID_USAGE_X
+from OVR_VC._virtualpad import VirtualPad, RightTrackpadAxisDisablerMixin
+from OVR_VC.pyvjoy import HID_USAGE_X
 
 
 def check_result(result):

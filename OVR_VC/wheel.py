@@ -6,16 +6,16 @@ import time
 import openvr
 import sys
 
-from steam_vr_wheel._double_joystick import DoubleJoystick
-from steam_vr_wheel._joystick import Joystick
-from steam_vr_wheel._touchwheel import TouchWheel
-from steam_vr_wheel._virtualpad import VirtualPad
-from steam_vr_wheel._wheel import Wheel
-from steam_vr_wheel.vrcontroller import Controller
-from steam_vr_wheel.configurator import run
+from OVR_VC._double_joystick import DoubleJoystick
+from OVR_VC._joystick import Joystick
+from OVR_VC._touchwheel import TouchWheel
+from OVR_VC._virtualpad import VirtualPad
+from OVR_VC._wheel import Wheel
+from OVR_VC.vrcontroller import Controller
+from OVR_VC.configurator import run
 
 # 0.1.68 (#27): VC に要る部分 (FREQUENCY・DEBUG・do_work・get_controller_ids など) は VC_joystick.py に移した。ここはそれを使う (循環させない: VC_joystick は wheel を import しない)
-from steam_vr_wheel.VC_joystick import FREQUENCY, DEBUG, do_work, get_controller_ids, poll_controller_state
+from OVR_VC.VC_joystick import FREQUENCY, DEBUG, do_work, get_controller_ids, poll_controller_state
 
 
 def main(type='wheel'):

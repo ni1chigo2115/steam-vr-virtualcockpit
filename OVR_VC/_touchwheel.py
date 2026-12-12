@@ -1,7 +1,7 @@
 from math import atan2
 
-from steam_vr_wheel._virtualpad import VirtualPad, LeftTrackpadAxisDisablerMixin
-from steam_vr_wheel._wheel import Wheel
+from OVR_VC._virtualpad import VirtualPad, LeftTrackpadAxisDisablerMixin
+from OVR_VC._wheel import Wheel
 
 
 class TouchWheel(LeftTrackpadAxisDisablerMixin, Wheel):

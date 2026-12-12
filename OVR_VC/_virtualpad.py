@@ -3,8 +3,8 @@ import sys
 import openvr
 import time
 
-from steam_vr_wheel.pyvjoy.vjoydevice import VJoyDevice, HID_USAGE_SL0, HID_USAGE_SL1, HID_USAGE_X, HID_USAGE_Y, HID_USAGE_RX, HID_USAGE_RY
-from steam_vr_wheel.vrcontroller import Controller
+from OVR_VC.pyvjoy.vjoydevice import VJoyDevice, HID_USAGE_SL0, HID_USAGE_SL1, HID_USAGE_X, HID_USAGE_Y, HID_USAGE_RX, HID_USAGE_RY
+from OVR_VC.vrcontroller import Controller
 from . import PadConfig, ConfigException
 import multiprocessing
 
@@ -25,7 +25,7 @@ class RightTrackpadAxisDisablerMixin:
 
 
 def run_configurator():
-    from steam_vr_wheel.configurator import ConfiguratorApp     # 0.1.68 (#27): wx は設定ファイルが読めずに設定の窓を出すときだけ読む (VC の起動では読まない)
+    from OVR_VC.configurator import ConfiguratorApp     # 0.1.68 (#27): wx は設定ファイルが読めずに設定の窓を出すときだけ読む (VC の起動では読まない)
     ConfiguratorApp().run()
 
 

@@ -29,16 +29,17 @@ jobs:
 
       - name: _joystick.py を確かめる
         run: |
-          python3 head/tools/check_joystick.py \
-            head/steam_vr_wheel/_joystick.py \
-            base/steam_vr_wheel/_joystick.py
+          # パッケージ名を steam_vr_wheel から OVR_VC に変えた PR のときは、元 (base) がまだ古い名前
+          BASE=base/OVR_VC/_joystick.py
+          [ -f "$BASE" ] || BASE=base/steam_vr_wheel/_joystick.py
+          python3 head/tools/check_joystick.py head/OVR_VC/_joystick.py "$BASE"
 
       - name: vc_gui.py と vc_lang.py の文法と改行を確かめる
         run: |
-          python3 head/tools/check_joystick.py head/steam_vr_wheel/vc_gui.py --no-version
-          python3 head/tools/check_joystick.py head/steam_vr_wheel/vc_lang.py --no-version
-          python3 head/tools/check_joystick.py head/steam_vr_wheel/VC_joystick.py --no-version
-          python3 head/tools/check_joystick.py head/OVR_VC.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/vc_gui.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/vc_lang.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/VC_joystick.py --no-version
+          python3 head/tools/check_joystick.py head/run_vc.py --no-version
 
       - name: VC の起動が wx・numpy・使わないモードを読まないか確かめる
         run: |
