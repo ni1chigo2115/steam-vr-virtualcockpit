@@ -37,6 +37,30 @@ def install_stubs():
     sys.modules['OVR_VC._virtualpad'] = vpm
 
 
+def check_no_frozen_config(root):
+    """(0.1.74) vc_config の値を凍らせる書き方を探す: from vc_config import 名前 / import *、モジュール直下の NAME = C.NAME。"""
+    import ast
+    pkg = os.path.join(root, 'OVR_VC')
+    for fn in sorted(os.listdir(pkg)):
+        if not fn.endswith('.py') or fn == 'vc_config.py':
+            continue
+        with open(os.path.join(pkg, fn), 'rb') as f:
+            tree = ast.parse(f.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                mod = node.module or ''
+                if mod.split('.')[-1] == 'vc_config':
+                    problem('%s:%d: from vc_config import は禁止 (値が凍る)。使う場所で C.名前 と書く' % (fn, node.lineno))
+                elif mod in ('OVR_VC', '') and any(a.name == 'vc_config' for a in node.names):
+                    pass                                   # from OVR_VC import vc_config as C は正しい形
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                for x in ast.walk(node.value):
+                    if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name) and x.value.id == 'C':
+                        problem('%s:%d: モジュール直下で C.%s を写している (値が凍る)' % (fn, node.lineno, x.attr))
+                        break
+
+
 def main():
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
     sys.path.insert(0, root)
@@ -46,6 +70,7 @@ def main():
     except BaseException as e:                       # 二重起動の防止などの SystemExit も拾う
         print('NG: OVR_VC._joystick を import できない: %r' % (e,))
         return 1
+    check_no_frozen_config(root)
     S = importlib.import_module('OVR_VC.vc_settings')
     holder = J
     if os.path.exists(os.path.join(root, 'OVR_VC', 'vc_config.py')):
