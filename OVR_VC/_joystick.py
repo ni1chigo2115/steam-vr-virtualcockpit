@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロットル (vJoy 出力) と SACC 風 HUD
+OVR_VC/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロットル (vJoy 出力) と SACC 風 HUD
 
 ■ この説明は、後でこのファイルを触る人 / 他の LLM・チャット向け
   動作環境 (変えないこと):
@@ -9,7 +9,7 @@ steam_vr_wheel/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロ�
     - pyopenvr 1.0.0701 (同梱の古い版)  → 新しい版と関数の引数が違うものがある (try/except TypeError で両対応している)。
         getDeviceToAbsoluteTrackingPose(universe, predict, count) / getComponentState(name, comp) など。
     - Pillow, glfw, PyOpenGL (HUD 用)。GPU は RTX 3060、ヘッドセットは Quest 3。
-    - 呼び出し元: steam_vr_wheel/wheel.py が Joystick() を引数なしで作り、毎フレーム update(left_ctr, right_ctr)。
+    - 呼び出し元: OVR_VC/wheel.py が Joystick() を引数なしで作り、毎フレーム update(left_ctr, right_ctr)。
       self.device (vJoy), self.config は親クラス VirtualPad (_virtualpad.py) が用意する。継承順は変えないこと。
       0.1.19 から、Joystick は self.device を InputBus (出力のバス) で包む。vJoy へは必ず self.device の
       set_button / set_axis / set_cont_pov で出す (self.device._sdk を直接呼ぶと、バスを通らず OR も見張りも効かない)。
@@ -36,12 +36,12 @@ try:
 except ImportError:
     msvcrt = None
 
-from steam_vr_wheel.pyvjoy.vjoydevice import (
+from OVR_VC.pyvjoy.vjoydevice import (
     HID_USAGE_X, HID_USAGE_Y, HID_USAGE_Z,
     HID_USAGE_RX, HID_USAGE_RY, HID_USAGE_RZ,
     HID_USAGE_SL0, HID_USAGE_SL1             # 0.1.21: トリガーの軸 (InputLayer の 'vjoy_axis' が使う)
 )
-from steam_vr_wheel._virtualpad import VirtualPad, RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin
+from OVR_VC._virtualpad import VirtualPad, RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin
 
 
 # ==============================================================================
@@ -62,7 +62,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.68'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.69'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -1309,7 +1309,7 @@ hud_log_install()
 VC_LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'vc_log.txt')   # [CONFIG] (0.1.42) ログを書くファイル。None = 書かない
 VC_LOG_FILE_MAX_BYTES = 8 * 1024 * 1024    # [CONFIG] (0.1.42) この大きさを超えたら空にし直す [バイト]
 VC_GUI_AUTOSTART = True                    # [CONFIG] (0.1.42) Joystick を作るときに VC コンソール (vc_gui.py) を別のプロセスで開く。
-                                           #   False = 開かない (手で開くときは steam_vr_wheel の 1 つ上のフォルダで python -m steam_vr_wheel.vc_gui)
+                                           #   False = 開かない (手で開くときは OVR_VC の 1 つ上のフォルダで python -m OVR_VC.vc_gui)
 
 
 class _VcLogFile(object):
@@ -1631,7 +1631,7 @@ def vc_gui_start():
     w = os.path.join(os.path.dirname(exe), 'pythonw.exe')
     if os.name == 'nt' and os.path.exists(w):
         exe = w
-    cmd = [exe, '-m', 'steam_vr_wheel.vc_gui']
+    cmd = [exe, '-m', 'OVR_VC.vc_gui']
     if VC_LOG_FILE:
         cmd += ['--log', VC_LOG_FILE]
     cmd += ['--status', VC_STATUS_FILE, '--cmd', VC_CMD_FILE, '--alive', VC_GUI_ALIVE_FILE]   # 0.1.44
@@ -10316,7 +10316,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self.inputs = InputLayer(self, self.bus, profile=load_input_profile(startup_profile_file()))   # 0.1.47: 前回のものを引き継ぐ
             # 割り当ての既定値が _virtualpad.py の BUTTONS と食い違っていないか (どちらかを直したとき用)
             try:
-                from steam_vr_wheel._virtualpad import BUTTONS as _vp_buttons
+                from OVR_VC._virtualpad import BUTTONS as _vp_buttons
                 for hand in ('left', 'right'):
                     for button, b_id in _vp_buttons[hand].items():
                         want = 'vjoy_zone_button' if b_id in (-1, -2) else 'vjoy_button'

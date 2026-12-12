@@ -26,7 +26,7 @@ Ctrl+C in the console to stop.
 - Right grip: grab the stick
 - Left grip: grab the throttle
 - Touch left touchpad / app menu: POV (d-pad)
-- Console keys: `C` wrist calibration, `H` HUD recenter, `F` HUD mode, `L` log view (others: top of `steam_vr_wheel/_joystick.py`)
+- Console keys: `C` wrist calibration, `H` HUD recenter, `F` HUD mode, `L` log view (others: top of `OVR_VC/_joystick.py`)
 
 ## License
 
@@ -64,7 +64,7 @@ vrjoystick
 - 右グリップでつかむ → 操縦桿
 - 左グリップでつかむ → スロットル
 - 左のタッチパッド / アプリメニューに触れる → 十字キー (POV)
-- コンソールのキー: `C` 手首の計測、`H` HUD の位置合わせ、`F` HUD の見せ方切り替え、`L` ログ表示切り替え (ほかは `steam_vr_wheel/_joystick.py` の先頭)
+- コンソールのキー: `C` 手首の計測、`H` HUD の位置合わせ、`F` HUD の見せ方切り替え、`L` ログ表示切り替え (ほかは `OVR_VC/_joystick.py` の先頭)
 
 ## ライセンス
 

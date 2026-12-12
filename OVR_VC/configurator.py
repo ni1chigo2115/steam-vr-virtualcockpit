@@ -1,7 +1,7 @@
 import sys
 import wx
 
-from steam_vr_wheel import PadConfig, ConfigException
+from OVR_VC import PadConfig, ConfigException
 
 
 class ConfiguratorApp:

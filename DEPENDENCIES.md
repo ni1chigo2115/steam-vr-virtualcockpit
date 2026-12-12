@@ -22,7 +22,7 @@
 ### glfw と PyOpenGL について
 
 HUD は SteamVR のオーバーレイに OpenGL のテクスチャを渡して表示しています。
-そのため `steam_vr_wheel/_joystick.py` の `HudGLContext` が `glfw` と `OpenGL.GL` を読み込みます。
+そのため `OVR_VC/_joystick.py` の `HudGLContext` が `glfw` と `OpenGL.GL` を読み込みます。
 元の steam-vr-wheel には含まれていないので、別途入れる必要があります。
 
 - 読み込むのは HUD を作る時だけです (`HudGLContext.__init__` の中で import)。
@@ -33,7 +33,7 @@ HUD は SteamVR のオーバーレイに OpenGL のテクスチャを渡して�
 ### 不要そうなもの
 
 pip / setuptools / wheel (と付属の `pkg_resources`, `_distutils_hack`) はプログラムからは使っていません。
-ただし `pip install .` で steam_vr_wheel 自体をインストールし直すときには setuptools が要ります。
+ただし `pip install .` で OVR_VC 自体をインストールし直すときには setuptools が要ります。
 pip で何か追加する予定があるなら、残しておくのが無難です。
 
 ## 2. 環境構築時に入れる必要があるもの (`Lib.zip` には入っていない)
@@ -54,10 +54,10 @@ pyopenvr は、メンテナンスの段階で新しい版への更新を検討�
 更新するときは API の違いに合わせてコードの修正が要ります。それまでは 1.0.0701 から変えないでください。
 
 このほか、ゲームへの出力に **vJoy (ドライバ)** が要ります。
-`steam_vr_wheel/pyvjoy/vJoyInterface.dll` は同梱済みですが、ドライバ本体は別途インストールしてください。
+`OVR_VC/pyvjoy/vJoyInterface.dll` は同梱済みですが、ドライバ本体は別途インストールしてください。
 
 pyvjoy (pip の `pyvjoy`) は入れなくて構いません。
-リポジトリの `steam_vr_wheel/pyvjoy/` に同梱した版を使っており (`steam_vr_wheel.pyvjoy` として import)、pip 版は読み込まれません。
+リポジトリの `OVR_VC/pyvjoy/` に同梱した版を使っており (`OVR_VC.pyvjoy` として import)、pip 版は読み込まれません。
 
 ## 3. 入れ方
 

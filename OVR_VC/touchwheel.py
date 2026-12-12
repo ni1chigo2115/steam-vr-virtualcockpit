@@ -1,4 +1,4 @@
-from steam_vr_wheel.wheel import main
+from OVR_VC.wheel import main
 
 def main_tw():
     main(type='touchwheel')

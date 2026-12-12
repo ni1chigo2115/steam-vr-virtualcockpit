@@ -2,7 +2,7 @@
 from .constants import *
 from .exceptions import *
 
-import steam_vr_wheel.pyvjoy._sdk as _sdk
+import OVR_VC.pyvjoy._sdk as _sdk
 
 
 class VJoyDevice(object):

@@ -131,8 +131,8 @@ def compare(src, key, kind, lo, hi, choices, cname, gui, jconsts):
 
 
 def check_settings(root):
-    gui = gui_specs(read_tree(os.path.join(root, 'steam_vr_wheel', 'vc_gui.py')))
-    jtree = read_tree(os.path.join(root, 'steam_vr_wheel', '_joystick.py'))
+    gui = gui_specs(read_tree(os.path.join(root, 'OVR_VC', 'vc_gui.py')))
+    jtree = read_tree(os.path.join(root, 'OVR_VC', '_joystick.py'))
     jconsts = module_consts(jtree)
     for key, cname, kind, lo, hi in table(jtree, 'STARTUP_SETTINGS', jconsts):
         compare('STARTUP_SETTINGS', key, kind, lo, hi, None, cname, gui, jconsts)
@@ -154,7 +154,7 @@ def holes(s):
 
 
 def check_lang(root):
-    ldir = os.path.join(root, 'steam_vr_wheel', 'lang')
+    ldir = os.path.join(root, 'OVR_VC', 'lang')
     langs = {}
     for name in ('vc_japanese.json', 'vc_english.json'):
         with open(os.path.join(ldir, name), 'rb') as f:
@@ -169,7 +169,7 @@ def check_lang(root):
             problem('言語: %s の {} の穴が日本語と英語で違う (%s / %s)' % (k, holes(ja[k]), holes(en[k])))
     used = set()
     for fname in ('vc_gui.py', 'vc_lang.py', '_joystick.py'):
-        path = os.path.join(root, 'steam_vr_wheel', fname)
+        path = os.path.join(root, 'OVR_VC', fname)
         if not os.path.exists(path):
             continue
         for node in ast.walk(read_tree(path)):

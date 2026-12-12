@@ -318,7 +318,7 @@
     "gui.log.folder_failed": "Cannot open the folder: {}",
     "gui.config.head": "Legacy settings (media/config.json, saved on every change)",
     "gui.config.reload": "Reload settings",
-    "gui.config.import_failed": "Cannot import steam_vr_wheel: {}",
+    "gui.config.import_failed": "Cannot import OVR_VC: {}",
     "gui.config.file_error": "Settings file error: {}",
     "gui.config.file_error.rebuild": "Settings file error: {}\nRebuild it with defaults?",
     "gui.config.rebuild_failed": "Cannot rebuild with defaults: {}",

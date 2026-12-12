@@ -5,8 +5,8 @@ VC の起動が wx・numpy・使わないモードを読んでいないかを調
 
 使い方:  python check_imports.py [リポジトリの直下 (省略時はこのファイルの 1 つ上)]
 
-OVR_VC.py から import をたどり (ファイルの先頭の import だけ。関数の中の遅延 import は読み込み時に走らないので数えない)、
-禁止の名前 (wx、numpy、steam_vr_wheel の configurator / wheel / _wheel / _touchwheel / _double_joystick) に着いたら NG。
+run_vc.py から import をたどり (ファイルの先頭の import だけ。関数の中の遅延 import は読み込み時に走らないので数えない)、
+禁止の名前 (wx、numpy、OVR_VC の configurator / wheel / _wheel / _touchwheel / _double_joystick) に着いたら NG。
 コードは読み込まない (ast だけ。openvr や wx が無くても動く)。終了コード: 問題なし 0 / あり 1。
 """
 import ast
@@ -42,22 +42,22 @@ def top_level_imports(path, pkg_name):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-    pkg_dir = os.path.join(root, 'steam_vr_wheel')
-    start = os.path.join(root, 'OVR_VC.py')
-    seen, queue, bad = {}, [('OVR_VC', start)], []
+    pkg_dir = os.path.join(root, 'OVR_VC')
+    start = os.path.join(root, 'run_vc.py')
+    seen, queue, bad = {}, [('run_vc', start)], []
     while queue:
         name, path = queue.pop()
         if name in seen:
             continue
         seen[name] = path
-        for mod in top_level_imports(path, 'steam_vr_wheel'):
+        for mod in top_level_imports(path, 'OVR_VC'):
             if mod is None:
                 continue
             top = mod.split('.')[0]
             if top in FORBIDDEN_TOP:
                 bad.append('%s が %s を読む' % (name, mod))
                 continue
-            if top != 'steam_vr_wheel':
+            if top != 'OVR_VC':
                 continue
             parts = mod.split('.')
             if len(parts) >= 2 and parts[1] in FORBIDDEN_PKG:
@@ -72,7 +72,7 @@ def main():
         print('NG: ' + b)
     if bad:
         return 1
-    print('OK: OVR_VC.py からたどった %d 個のファイルは、wx・numpy・使わないモードを読まない' % len(seen))
+    print('OK: run_vc.py からたどった %d 個のファイルは、wx・numpy・使わないモードを読まない' % len(seen))
     return 0
 
 

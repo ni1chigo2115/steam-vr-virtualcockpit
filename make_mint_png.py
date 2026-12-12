@@ -3,7 +3,7 @@
 AC風テスト用: HUD の緑の画像 (操作インジゲータなど) をミント色に塗り替えた別名コピーを作る。
 元の画像は変更しない。Python 3.5 + Pillow で動く。
 
-使い方 (steam_vr_wheel フォルダの1つ上で):
+使い方 (OVR_VC フォルダの1つ上で):
     python make_mint_png.py
     python make_mint_png.py 150 255 190     (色を変えたいとき r g b)
 作られるファイル (media/hotas_sacc/ の中):
@@ -20,7 +20,7 @@ COLOR = (130, 255, 180)      # 既定のミント。パッチの HUD_COLOR_GREEN
 
 def find_dir():
     here = os.path.dirname(os.path.abspath(__file__))
-    for d in [os.path.join(here, 'steam_vr_wheel', 'media', 'hotas_sacc'),
+    for d in [os.path.join(here, 'OVR_VC', 'media', 'hotas_sacc'),
               os.path.join(here, 'media', 'hotas_sacc'),
               here]:
         if os.path.isfile(os.path.join(d, 'input_hud.png')):
@@ -41,7 +41,7 @@ def main():
         rgb = tuple(int(v) for v in sys.argv[1:4])
     d = find_dir()
     if d is None:
-        print('media/hotas_sacc が見つかりません。steam_vr_wheel フォルダの1つ上に置いて実行してください。')
+        print('media/hotas_sacc が見つかりません。OVR_VC フォルダの1つ上に置いて実行してください。')
         return
     for name in FILES:
         src = os.path.join(d, name)

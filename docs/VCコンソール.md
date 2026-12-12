@@ -7,12 +7,12 @@ wxPython 4.0 と Python 3.5 の書き方だけを使っています。
 
 リポジトリの直下で次を実行します。
 
-    python -m steam_vr_wheel.vc_gui
-    python -m steam_vr_wheel.vc_gui --profile test_panels.json --log C:\path\vc_log.txt
+    python -m OVR_VC.vc_gui
+    python -m OVR_VC.vc_gui --profile test_panels.json --log C:\path\vc_log.txt
 
 - `--profile` は、プロファイルのタブで最初に選ぶファイルです (省略すると default.json)。
-- `--log` は読むログのパスです (省略すると `steam_vr_wheel/media/vc_log.txt`)。
-- `--status` / `--cmd` / `--alive` は、コクピット本体との受け渡しファイルです (省略すると `steam_vr_wheel/media/` の `vc_status.json` / `vc_cmd.txt` / `vc_gui_alive.txt`)。本体が自動で付けます。
+- `--log` は読むログのパスです (省略すると `OVR_VC/media/vc_log.txt`)。
+- `--status` / `--cmd` / `--alive` は、コクピット本体との受け渡しファイルです (省略すると `OVR_VC/media/` の `vc_status.json` / `vc_cmd.txt` / `vc_gui_alive.txt`)。本体が自動で付けます。
 - すでに 1 つ動いているときは、何も言わずに終わります (二重起動しません)。
 - ジョイスティックの起動時に自動で立ち上げる処理は `_joystick.py` 側にあります。
 
@@ -43,7 +43,7 @@ wxPython 4.0 と Python 3.5 の書き方だけを使っています。
 `PadConfig` を通して読み書きします。
 
 ### プロファイル
-`steam_vr_wheel/profiles/*.json` を選び、`settings` の主なキーを編集します。
+`OVR_VC/profiles/*.json` を選び、`settings` の主なキーを編集します。
 キーごとに「プロファイルに書く」のチェックがあり、外したキーはファイルに書きません (コードの既定で動きます)。
 表にないキー (`input.trigger_*` など) は、読むだけで、そのまま保存されます。
 
@@ -51,7 +51,7 @@ wxPython 4.0 と Python 3.5 の書き方だけを使っています。
 パネルの項目の input には `left.x` / `left.y` / `right.a` / `right.b` も書けます (この窓は input 名を検べないので、そのまま通ります)。
 
 ### 言語と見やすさ (0.1.21 / 0.1.22、本体 v0.1.63)
-- 言語: 設定のタブの「言語」で日本語 / English を選びます (`users/vc_user.json` の `ui.language`。次に開いたときから)。文字は `steam_vr_wheel/lang/vc_<言語>.json` に id で入っています。言語を足すときは、このファイルをまねて `strings` を訳します。無い id は日本語、それも無ければコードの文になります。
+- 言語: 設定のタブの「言語」で日本語 / English を選びます (`users/vc_user.json` の `ui.language`。次に開いたときから)。文字は `OVR_VC/lang/vc_<言語>.json` に id で入っています。言語を足すときは、このファイルをまねて `strings` を訳します。無い id は日本語、それも無ければコードの文になります。
 - 文字の色 (0.1.28): 設定のタブの「文字の色」で、いつもの色 / くっきり (コントラスト 4.5:1) を選びます (`users/vc_user.json` の `ui.color_preset`。次に開いたときから)。選んでいないときは `vc_gui.py` の `GUI_COLOR_PRESET` (既定 classic)。
 - 設定の名前と説明の id は `setting.<キー>.title` / `setting.<キー>.help`、見出しは `setting.group.<頭>` です。
 - プロファイルのタブの一番上 (スクロールの外) に「移動」と「よく使うものだけ」があります。「よく使うものだけ」は `SIMPLE_SETTING_KEYS` の項目だけを出します (隠した設定もファイルには残ります)。

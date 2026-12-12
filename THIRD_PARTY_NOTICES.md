@@ -6,8 +6,8 @@ included under their own terms.
 
 ## Hornet Display font
 
-- Files: `steam_vr_wheel/media/hotas_sacc/HornetDisplay-Regular.ttf`,
-  `steam_vr_wheel/media/hotas_sacc/HornetDisplay-Bold.ttf`
+- Files: `OVR_VC/media/hotas_sacc/HornetDisplay-Regular.ttf`,
+  `OVR_VC/media/hotas_sacc/HornetDisplay-Bold.ttf`
 - Author: Mørkvitnir
 - Source: https://github.com/0x408/hornet-display
 - License: MIT License (full text below, copied from the source repository)
@@ -38,7 +38,7 @@ SOFTWARE.
 
 ## Controller Font: Microsoft Xbox One
 
-- File: `steam_vr_wheel/media/hotas_sacc/gamepad_xboxone.otf`
+- File: `OVR_VC/media/hotas_sacc/gamepad_xboxone.otf`
   (font name "Controller: Microsoft Xbox One")
 - Author: Dean Tersigni
 - Source: https://www.thealmightyguru.com/Wiki/index.php?title=Controller_Font
