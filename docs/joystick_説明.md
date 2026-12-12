@@ -5,7 +5,7 @@ vJoy への出し方・[CONFIG]) は、今も _joystick.py の先頭にある。
 
 ```text
   コンソールのキー (DEBUG_KEYMAP で変えられる。中身は Joystick.debug_command('名前') なので、キー以外からも呼べる):
-    - C : 左手首のピボット計測 (スロットルが手首の回転で動かないようにする) → throttle_pivot.json に保存
+    - C : 左手首のピボット計測 (スロットルが手首の回転で動かないようにする) → 設定 throttle.pivot (users/vc_user.json) に保存
     - H : 今の頭の位置を HUD 奥行き表示の「基準の目の位置」にする (このセッションだけ。値が表示される)
     - F : HUD の見せ方を 'fakefar' (通常) → 'far' (最高の見え方) → 'plate' (互換) の順に切り替える (このセッションだけ)
           プログラムからは hud.set_mode('fakefar' / 'far' / 'plate')、hud.get_mode()
