@@ -16,7 +16,7 @@ OVR_VC/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロットル 
       0.1.21 から、コントローラーのボタン・トリガーは InputLayer を通る (生の入力 → 名前つきの入力 → 割り当て → 命令 → バス)。
       新しい入力の出し方は、命令 (InputLayer.COMMANDS) と割り当て (DEFAULT_INPUT_BINDINGS) に足す。生の値を vJoy へ直接書かないこと。
   0.1.75 から、このファイルは本体 (Joystick など) だけ。分けたもの: 設定の変数 = vc_config.py、版 = vc_version.py、users/ の設定 = vc_usersettings.py、
-    ログ = vc_log.py、HUD = vc_hud_image / vc_hud_fonts / vc_hud_rows / vc_hud_layout / vc_hud。import の向きは一方向 (下のものが上を読まない)。
+    ログ = vc_log.py、HUD = vc_hud (本体) / vc_hud_parts (下回り)。import の向きは一方向 (下のものが上を読まない)。
     読み込んだときに動く処理は、このファイルの先頭の 3 行 (hud_log_install → vc_single_instance_guard → vc_log_install) だけ。
   設定:
     - ユーザーが変える変数には "# [CONFIG]" を付けてある (後で設定ファイルにまとめる予定)。新しい設定にも必ず付ける。
@@ -48,9 +48,8 @@ hud_log_install()
 vc_single_instance_guard()
 vc_log_install()
 
-# (0.1.75) HUD は vc_hud*.py に分けた (vc_hud_image / vc_hud_fonts / vc_hud_rows / vc_hud_layout / vc_hud)
-from OVR_VC.vc_hud_fonts import HUD_GLYPH_TOKEN_RE, hud_glyph_token_name, HudFonts
-from OVR_VC.vc_hud_rows import hud_indicator_defs, _DPAD_DIR_NAMES, hud_build_notice_rows
+# (0.1.75) HUD は vc_hud.py (本体) と vc_hud_parts.py (GL を使わない下回り) に分けた
+from OVR_VC.vc_hud_parts import HUD_GLYPH_TOKEN_RE, hud_glyph_token_name, HudFonts, hud_indicator_defs, _DPAD_DIR_NAMES, hud_build_notice_rows
 from OVR_VC.vc_hud import (hud_cycle_shift_switch_vsync, hud_toggle_shift_vsync_target, hud_toggle_dpad_log, hud_toggle_pose_thread,
                            hud_toggle_fixed_ref, hud_toggle_crosshair, hud_toggle_late_shift, hud_cycle_texture_freeze, hud_toggle_jitter_csv,
                            hud_adjust_predict_extra, hud_tracking_diagnose, _read_head_pose, HudGLContext, HudPlateOverlay)

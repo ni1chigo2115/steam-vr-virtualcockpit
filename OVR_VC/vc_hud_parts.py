@@ -1,17 +1,825 @@
 # -*- coding: utf-8 -*-
 """
-OVR_VC/vc_hud_layout.py ― HUD の素材の読み込みと 2D の配置 (HudAssets / HudLayout。GL と OpenVR を使わない)
+OVR_VC/vc_hud_parts.py ― HUD の下回り (GL と OpenVR を使わない部分)。本体は vc_hud.py。
 
-(0.1.75) _joystick.py から動かした (中身は変えていない)。
+(0.1.75) _joystick.py から動かした (中身は変えていない)。中身の順番 (上のものが下のものを読まない。関数の中で呼ぶだけのものは例外):
+  1. 通知の段の定義 (hud_row_* / hud_text_* / hud_build_notice_rows)  ← 段を足すときに書き換える所。"# [CONFIG] 通知の段" で探す
+  2. 絵の小道具 (画像の読み込み・にじみ・合成・イージング)
+  3. 文字 (HudFonts)
+  4. 素材の読み込みと 2D の配置 (HudAssets / HudLayout)
 """
 import math
-from PIL import Image, ImageDraw
+import os
+import re
+import time
+
+from PIL import Image, ImageDraw, ImageFont
 
 from OVR_VC import vc_config as C
 from OVR_VC.vc_version import APP_NAME, APP_VERSION, APP_BASE_VERSION, app_version_short
-from OVR_VC.vc_hud_fonts import HudFonts
-from OVR_VC.vc_hud_image import (_Bag, hud_load_image, _hud_scaled, hud_ss, hud_glow_pad, hud_glow, _hud_recolor, _hud_blit_ko, _hud_clamp,
-                                 _hud_split_frame)
+
+
+# ==============================================================================
+# [CONFIG] 通知の段 ― 利用者が段を足す・直す所 (この見出しから「1. 通知の段の定義」が始まる)
+# ==============================================================================
+
+
+
+# 通知の段の定義 ―― 段は1つずつ「段を作る関数」(hud_row_...) で作り、HUD_NOTICE_ROWS に並べた順に上から出す。
+#   中身を書き換えるときはその関数だけ直す。並び替えは HUD_NOTICE_ROWS の中の順番を入れ替えるだけ。
+#   新しい段を作るときは、下の関数をまねて hud_row_なにか() を作り、HUD_NOTICE_ROWS に足す。
+#
+# 段 (dict) に書けるキー:
+#   'id'          名前 (自由。段ごとに別の名前にする)
+#   'on'          この段を出す条件。下の「信号」の名前のリスト (どれか1つでも ON なら出る)
+#   'hold_sec'    条件が消えたあとも残す秒数。0 = 押している間だけ。既定 0
+#   'color'       通常の色 (文字・recolor画像用)。既定は緑 HUD_COLOR_GREEN
+#   'color_rules' 色を変える条件。[{'when': [信号...], 'color': 色}, ...] 上から順に最初に合ったものを使う
+#   'panel'       この段に半透明の薄板を付けるか。既定 True (HUD_PANEL_ENABLED が True のとき)
+#   'height'      この段だけ高さ [px] を変える (既定 HUD_NOTICE_ROW_HEIGHT_PX)
+#   'space_after_px' この段の下に足す空き [px] (段のすき間とは別)。既定 0
+#   'parts'       段の中身。左から順に並べる部品のリスト (間は HUD_NOTICE_PART_GAP_PX)。部品に書けるキー:
+#       'image'      画像ファイル名 (media/hotas_sacc/ か media/)。'recolor': True で 'color' の色に塗る
+#       'text'       文字。{btn:名前} は仮想ボタン記号 (HUD_BUTTON_GLYPHS)。'font' 'size' 'btn_scale' も使える
+#       'text_fn'    文字を毎回作る関数 (下の hud_text_... のようなもの)。値の辞書を受け取り、文字列を返す
+#       'reserve'    この文字列が入るだけの幅を最初から取っておく (例 '100%')。数字が変わっても幅が増減しない
+#       'align'      'reserve' の幅の中での寄せ方: 'right' (既定) / 'left' / 'center'
+#       'box'        True で部品全体を □ の枠で囲む (SACC の LIMIT のような表示)
+#       'on'         (0.1.42) 信号の名前のリスト。どれかが ON の間だけこの部品を見せる (OFF の間も場所は空けておく。
+#                    薄板は見えている部品の幅だけ)。書かなければいつも見せる。段の 'on' には部品の信号も入れておくこと
+#   ('parts' を書かずに 'image' や 'text' 'box' を段に直接書くと、部品1つの段になる)
+#
+# 信号の名前 ('on' や 'color_rules' に書く):
+#   'sig:always'           いつも ON
+#   'sig:font_test'        HUD_FONT_TEST が True の間 ON (確認用に段を出しておく)
+#   'sig:cruise'           クルーズ中 (0.1.42 DriveAssist。0.1.41 までは予約)
+#   'sig:mnvr'             (0.1.42) パネルの項目で "hud": "mnvr" のボタンを押している間 (+ HUD_MNVR_HOLD_SEC)
+#   'sig:brake'            (0.1.42) ブレーキが効いている間 (+ HUD_BRAKE_HOLD_SEC)、または "hud": "brake" の項目のボタン
+#   'vbtn:22'              vJoy の仮想ボタン 22 番が押されている (番号は自由。出力した vJoy ボタンを自動で見張る)
+#   'sig:left_app_menu'    左コントローラーのアプリメニュー
+#   'sig:pov_mode'         十字キーモード中
+#   'sig:cece27'           set_cece27(True) で入る状態
+#   'sig:throttle_over_limit' スロットルがリミッターの制限値(80%)を超えている
+#   'sig:stick_grab'       右グリップでスティックをつかんでいる
+#   'sig:throttle_grab'    左グリップでスロットルをつかんでいる
+#   'sig:trigger_zone'     (0.1.26) どちらかのトリガーが戻り (TRIGGER_RELEASE) より引かれている (TRIGGER_HUD)
+# 'text_fn' が受け取る値 (Joystick.update() が毎フレーム渡す):
+#   'throttle' 0.0～1.0 / 'cruise_power' 0.0～1.0 (クルーズで保つ値。クルーズ中でなければスロットルの値) / 'cruise_center' True/False
+
+
+def hud_text_cruise_power(v):
+    """CRUISE の横に出す値。センタークルーズなら 'C'、それ以外は '55%' のような百分率。"""
+    if v.get('cruise_center'):
+        return 'C'
+    p = v.get('cruise_power')
+    if p is None:
+        return '--%'
+    return '{}%'.format(int(round(max(0.0, min(1.0, float(p))) * 100)))
+
+
+HUD_IND_MODES = ('pulse', 'toggle')        # (0.1.61) 'pulse' = 押している間 + sec 秒 / 'toggle' = 押すたびに出す・消すを切り替える
+
+
+def hud_indicator_defs(settings):
+    """(0.1.61) 'hud.indicators' (無ければ HUD_INDICATORS) を読み、[{'key', 'label', 'buttons', 'mode', 'sec'}] にする。
+    おかしい行は飛ばして警告の文を返す。返り値 = (一覧, 警告のリスト)。key = id か label を大文字にしたもの (パネルの "hud" と比べる)。"""
+    raw = (settings or {}).get('hud.indicators', C.HUD_INDICATORS)
+    out, warns = [], []
+    if raw is None:
+        return out, warns
+    if not isinstance(raw, list):
+        return out, ["hud.indicators は一覧 ([...]) です ({})".format(type(raw).__name__)]
+    for i, d in enumerate(raw):
+        if not isinstance(d, dict):
+            warns.append("hud.indicators の {} 番目は {{...}} ではないので飛ばします".format(i + 1))
+            continue
+        label = str(d.get('label') or '').replace('\\n', ' ').replace('\n', ' ').strip().upper()
+        if not label:
+            warns.append("hud.indicators の {} 番目に label が無いので飛ばします".format(i + 1))
+            continue
+        btns = d.get('buttons', [])
+        if isinstance(btns, int) and not isinstance(btns, bool):
+            btns = [btns]
+        if not isinstance(btns, list):
+            btns = []
+        btns = [b for b in btns if isinstance(b, int) and not isinstance(b, bool) and 1 <= b <= 128]
+        mode = d.get('mode', 'pulse')
+        if mode not in HUD_IND_MODES:
+            warns.append("hud.indicators の {} の mode は {} のどれか ({!r})。pulse にします".format(label, ' / '.join(HUD_IND_MODES), mode))
+            mode = 'pulse'
+        try:
+            sec = max(0.0, min(60.0, float(d.get('sec', C.HUD_IND_SEC))))
+        except (TypeError, ValueError):
+            sec = float(C.HUD_IND_SEC)
+        key = str(d.get('id') or label).strip().upper()
+        out.append({'key': key, 'label': label, 'buttons': btns, 'mode': mode, 'sec': sec})
+    if len(out) > int(C.HUD_IND_SLOTS):
+        warns.append("hud.indicators は {} 個まで出せます (HUD_IND_SLOTS)。{} 個目からは出ません".format(int(C.HUD_IND_SLOTS), int(C.HUD_IND_SLOTS) + 1))
+    return out, warns
+
+
+def hud_rows_indicators():
+    """(0.1.61) 自分で決める通知の段 (ind1 〜)。枠付きの緑の文字。中身は values['ind'] (段ごとの文字)、出すかは 'sig:ind<番号>'。"""
+    rows = []
+    for k in range(int(C.HUD_IND_SLOTS)):
+        rows.append({'id': 'ind{}'.format(k + 1), 'on': ['sig:ind{}'.format(k + 1)], 'panel_fit': True,
+                     'parts': [{'text_fn': (lambda v, k=k: ((v.get('ind') or [])[k:k + 1] or [' '])[0] or ' '),
+                                'box': True, 'reserve': C.HUD_IND_RESERVE, 'align': 'left'}]})
+    return rows
+
+
+def hud_row_bmark():
+    """1段目: 特殊機動 (MNVR) とブレーキ (BRAKE) の印 (01 の 3.7: 別々にオンオフ、パネルから操作したときだけ出す)。
+    (0.1.40) HUD_BMARK_TEXT に文字があれば、絵の代わりにその文字を出す (フォントに無い字は出ない。Hornet は英大文字と数字が安全)。
+    (0.1.42) MNVR と BRAKE を 1 つの段の 2 つの部品にした。部品の 'on' で別々に出る (出ていない方の場所は空けておく)。
+      'sig:mnvr'  パネルの項目で "hud": "mnvr" と書いた項目のボタンを押している間。左パネルが無いプロファイルでは
+                  左のアプリメニュー (HUD_BMARK_APP_MENU_FALLBACK)。
+      'sig:brake' ブレーキ (DriveAssist) が効いている間、または "hud": "brake" と書いた項目のボタンを押している間。
+    消えるまでの残り時間 (HUD_MNVR_HOLD_SEC / HUD_BRAKE_HOLD_SEC) は Joystick.update() が信号に入れる (部品ごとに違うので、段の 'hold_sec' は 0)。
+    HUD_BMARK_TEXT = None なら 0.1.39 までの絵 (Bmark.png) を 'sig:mnvr' の間だけ出す。"""
+    row = {'id': 'B', 'on': ['sig:mnvr', 'sig:brake'], 'color': C.HUD_BMARK_COLOR,
+           'space_after_px': C.HUD_NOTICE_ROW_HEIGHT_PX}      # SACC の BRAKE のように、下の段との間を1段分あける
+    if not C.HUD_BMARK_TEXT:
+        row['on'] = ['sig:mnvr']
+        row['image'] = 'Bmark.png'
+        return row
+    words = {'mnvr': C.HUD_BMARK_TEXT, 'brake': C.HUD_BRAKE_TEXT}
+    parts = []
+    for key in C.HUD_BMARK_ORDER:
+        if words.get(key):
+            parts.append({'text': str(words[key]), 'box': bool(C.HUD_BMARK_BOX), 'on': ['sig:' + key]})
+    if not parts:
+        parts = [{'text': str(C.HUD_BMARK_TEXT), 'box': bool(C.HUD_BMARK_BOX), 'on': ['sig:mnvr']}]
+    row['parts'] = parts
+    return row
+
+
+def hud_row_cruise():
+    """クルーズ表示: 枠付き CRUISE + 枠なしの値 (幅は '100%' 分を確保して右寄せ)"""
+    return {'id': 'cruise', 'on': ['sig:cruise', 'sig:font_test'],
+            'parts': [{'text': 'CRUISE', 'box': True},
+                      {'text_fn': hud_text_cruise_power, 'reserve': '100%', 'align': 'right'}]}
+
+
+def hud_text_clock(v):
+    """現在時刻 (HUD_CLOCK_FORMAT)。秒が変わったときだけ文字が変わるので、描き直しは 1 秒に 1 回増えるだけ。"""
+    now = time.time()
+    t = time.strftime(C.HUD_CLOCK_FORMAT, time.localtime(now))
+    if C.HUD_CLOCK_TENTHS:
+        t += '.{}'.format(int((now % 1.0) * 10.0) % 10)
+    return t
+
+
+def hud_row_clock():
+    """現在時刻の段 (いつも出す)。幅は '00:00:00' 分で固定。"""
+    return {'id': 'clock', 'on': ['sig:always'],
+            'parts': [{'text_fn': hud_text_clock, 'reserve': '00:00:00.0' if C.HUD_CLOCK_TENTHS else '00:00:00',
+                       'align': 'left'}]}
+
+
+def hud_rows_font_test():
+    """フォント確認用の段 (HUD_FONT_TEST が True のときだけ出す)。"""
+    on = ['sig:font_test']
+    btn_h = int(round(C.HUD_NOTICE_ROW_HEIGHT_PX * 1.15))     # 記号は少し大きめ
+    return [
+        {'id': 'font_text', 'text': 'M 0.00  G 1.0', 'on': on},    # 枠なし文字 (今後使う予定)
+        {'id': 'font_btn1', 'box': True, 'on': on, 'height': btn_h,
+         'text': '{btn:A}{btn:B}{btn:X}{btn:Y}{btn:LB}{btn:RB}{btn:LT}{btn:RT}{btn:XBOX}{btn:MENU}{btn:VIEW}'},
+        {'id': 'font_btn2', 'box': True, 'on': on, 'height': btn_h,
+         'text': '{btn:DPAD}{btn:DPAD_UP}{btn:DPAD_RIGHT}{btn:DPAD_DOWN}{btn:DPAD_LEFT}'
+                 '{btn:DPAD_UL}{btn:DPAD_UR}{btn:DPAD_DR}{btn:DPAD_DL}'},
+        {'id': 'font_btn3', 'box': True, 'on': on, 'height': btn_h,
+         'text': '{btn:STICK}{btn:STICK_UP}{btn:STICK_RIGHT}{btn:STICK_DOWN}{btn:STICK_LEFT}'
+                 '{btn:STICK_UL}{btn:STICK_UR}{btn:STICK_DR}{btn:STICK_DL}{btn:LS}{btn:RS}',
+         'color_rules': [{'when': ['sig:pov_mode'], 'color': C.HUD_COLOR_YELLOW}]},   # 十字キーモード中は黄色 (色ルールの確認)
+    ]
+
+
+_DPAD_DIR_NAMES = {5: 'N', 8: 'U', 9: 'UR', 6: 'R', 3: 'DR', 2: 'D', 1: 'DL', 4: 'L', 7: 'UL'}
+
+
+def _dbg_f(v, fmt='{:+.2f}'):
+    try:
+        return fmt.format(float(v))
+    except Exception:
+        return '--'
+
+
+def hud_text_dbg_ls(v):
+    """左スティックの生の値 (rAxis[0])。R = 中心からの距離。"""
+    d = v.get('dbg') or {}
+    return 'LS X {} Y {} R {}'.format(_dbg_f(d.get('lx')), _dbg_f(d.get('ly')), _dbg_f(d.get('lr'), '{:.2f}'))
+
+
+def hud_text_dbg_rs(v):
+    """右スティックの生の値 (rAxis[0]。VirtualDPad に入る値)。A = 角度 (右 0、上 +90、左 180、下 -90)。"""
+    d = v.get('dbg') or {}
+    return 'RS X {} Y {} R {} A {}'.format(_dbg_f(d.get('rx')), _dbg_f(d.get('ry')), _dbg_f(d.get('rr'), '{:.2f}'),
+                                          _dbg_f(d.get('ra'), '{:+04.0f}'))
+
+
+def hud_text_dbg_avg(v):
+    """VirtualDPad が判定に使う 3 回平均の距離と角度。E = いちばん近い区画の境目までの角度。"""
+    d = v.get('dbg') or {}
+    return 'AVG R {} A {} E {}'.format(_dbg_f(d.get('dist'), '{:.2f}'), _dbg_f(d.get('ang'), '{:+06.1f}'),
+                                       _dbg_f(d.get('edge'), '{:04.1f}'))
+
+
+def hud_text_dbg_dir(v):
+    """判定結果。TH = 今使っているしきい値 (中立なら入る 0.60、方向中なら出る 0.45)。POV / BTN = 出力の方式。"""
+    d = v.get('dbg') or {}
+    di = d.get('dir', 5)
+    return 'DIR {} {} TH {} {} {}'.format(di, _DPAD_DIR_NAMES.get(di, '-'), _dbg_f(d.get('th'), '{:.2f}'),
+                                          d.get('mode', '-'), d.get('out', '-'))
+
+
+def hud_text_dbg_chg(v):
+    """方向が変わった回数 (中立を含む) と、今の方向になってからの時間 [ms]。"""
+    d = v.get('dbg') or {}
+    return 'CHG {:04d} MS {:05d}'.format(int(d.get('chg', 0)) % 10000, min(99999, int(d.get('ms', 0))))
+
+
+def hud_rows_dpad_debug():
+    """数値の段 (左寄せ、幅は最大の文字列で固定)。'sig:dpad_debug' の間だけ出す。"""
+    on = ['sig:dpad_debug']
+    return [
+        {'id': 'dbg_ls', 'on': on, 'parts': [{'text_fn': hud_text_dbg_ls, 'reserve': 'LS X -0.00 Y -0.00 R 0.00', 'align': 'left'}]},
+        {'id': 'dbg_rs', 'on': on, 'parts': [{'text_fn': hud_text_dbg_rs, 'reserve': 'RS X -0.00 Y -0.00 R 0.00 A -180', 'align': 'left'}]},
+        {'id': 'dbg_avg', 'on': on, 'parts': [{'text_fn': hud_text_dbg_avg, 'reserve': 'AVG R 0.00 A -180.0 E 22.5', 'align': 'left'}]},
+        {'id': 'dbg_dir', 'on': on, 'parts': [{'text_fn': hud_text_dbg_dir, 'reserve': 'DIR 5 UR TH 0.00 POV 31500', 'align': 'left'}]},
+        {'id': 'dbg_chg', 'on': on, 'parts': [{'text_fn': hud_text_dbg_chg, 'reserve': 'CHG 0000 MS 00000', 'align': 'left'}]},
+    ]
+
+
+_TRG_ZONE_WORDS = {'none': '----', 'half': 'HALF', 'full': 'FULL'}
+
+
+def hud_text_trigger(v):
+    t = v.get('trg') or {}
+    out = []
+    for hand, mark in (('left', 'L'), ('right', 'R')):
+        zone, fired = t.get(hand, ('none', None))
+        out.append('{} {}{}'.format(mark, _TRG_ZONE_WORDS.get(zone, '----'), '+' if fired else ''))
+    return ' '.join(out)
+
+
+def hud_row_trigger():
+    """(0.1.26) トリガーの区間の段。'sig:trigger_zone' (どちらかのトリガーが引かれている) の間だけ出す。"""
+    return {'id': 'dbg_trg', 'on': ['sig:trigger_zone'], 'hold_sec': C.TRIGGER_HUD_HOLD_SEC,
+            'parts': [{'text_fn': hud_text_trigger, 'reserve': 'L HALF+ R HALF+', 'align': 'left'}]}
+
+
+def hud_text_panel(v):
+    p = v.get('pnl') or {}
+    return 'L {}   R {}'.format(p.get('L', '-'), p.get('R', '-'))
+
+
+def hud_row_panel():
+    """(0.1.31) パネルの段。'sig:panel' (プロファイルに panels がある) の間だけ出す。"""
+    return {'id': 'dbg_pnl', 'on': ['sig:panel'],
+            'parts': [{'text_fn': hud_text_panel, 'reserve': 'L main/cruise sel 8   R main sel 8', 'align': 'left'}]}
+
+
+def hud_text_config(v):
+    return v.get('cfg') or ''
+
+
+def hud_row_config():
+    """(0.1.43) コンフィグの段。出入りの操作の間は進み具合 (黄色)、コンフィグ中は今の項目と値。
+    (0.1.60) クロスヘアの下に置く (HUD_PART_POS_DEG['cfg'])。文字は段の真ん中にそろえる。コンフィグ中は頭の 'CONFIG' を外して
+    幅を詰めた (ユーザー 2026-12-03: 場所でコンフィグ中だと分かる)。項目を選んでいないときだけ 'CONFIG' を出す。"""
+    return {'id': 'cfg', 'on': ['sig:config', 'sig:config_gesture'],
+            'color_rules': [{'when': ['sig:config_gesture'], 'color': C.HUD_COLOR_YELLOW}],
+            'parts': [{'text_fn': hud_text_config, 'reserve': 'BRAKE SMOOTH 0.00S', 'align': 'center'}]}
+
+
+def hud_build_notice_rows():
+    """(0.1.61) 通知の段の並び (上から)。起動時の設定 (apply_startup_settings) で文字や出す段が変わったら作り直す。"""
+    return [
+        hud_row_bmark(),
+        hud_row_cruise(),
+    ] + hud_rows_indicators() + [          # 0.1.61: 自分で決める通知の段 (CRUISE のすぐ下)
+        hud_row_config(),
+    ] + ([hud_row_clock()] if C.HUD_CLOCK_ENABLED else []) + ([hud_row_trigger()] if C.TRIGGER_HUD else []) + ([hud_row_panel()] if C.PANEL_HUD else []) + hud_rows_dpad_debug() + (hud_rows_font_test() if C.HUD_FONT_TEST else [])   # 数値の段をアイコンの段より上に (DPAD2)
+
+
+
+# HUD 1枚板方式 ― 構成
+#   HudAssets       素材(画像・フォント)の読込
+#   HudLayout       2Dレイアウト専用。部品の大きさと位置[px]だけを決める (奥行きもOpenVRも知らない)
+#   HudDepth        奥行き(視差)専用。HUD全体で1つの距離と頭の位置から「オーバーレイを置く位置と幅」だけを返す (画像は触らない)
+#   HudNoticeBoard  システム通知インジゲータ専用。段の構造・仮想ボタン番号のトリガー・色ルール (描画を知らない)
+#   HudPlateOverlay 上の4つを使って1枚の動的テクスチャに描き、SteamVRへ送る (GL/OpenVRはここだけ)
+# 設定は上の [CONFIG] ブロック。Python 3.5 で動く書き方 (f文字列などを使わない) にしてある。
+# ==============================================================================
+class _Bag(object):
+    """属性を自由に持たせるだけの入れ物"""
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+def _hud_media_dirs():
+    this_dir = os.path.abspath(os.path.dirname(__file__))
+    return [os.path.join(this_dir, 'media', 'hotas_sacc'), os.path.join(this_dir, 'media')]
+
+
+def hud_load_image(filename, crop=True, quiet=False):
+    """media/hotas_sacc/ → media/ の順に探して読む。crop=True は透明な余白を切り詰める。"""
+    for d in _hud_media_dirs():
+        path = os.path.join(d, filename)
+        if os.path.exists(path):
+            try:
+                img = Image.open(path).convert('RGBA')
+                if crop:
+                    bbox = img.getchannel('A').getbbox()
+                    if bbox is not None:
+                        img = img.crop(bbox)
+                return img
+            except Exception as e:
+                print("[HUD Warning] Failed to load {}: {}".format(filename, e))
+                return None
+    if not quiet:
+        print("[HUD Warning] {} not found".format(filename))
+    return None
+
+
+def _hud_scaled(img, mult):
+    if img is None or abs(mult - 1.0) < 1e-6:
+        return img
+    w = max(1, int(round(img.width * mult)))
+    h = max(1, int(round(img.height * mult)))
+    return img.resize((w, h), Image.LANCZOS)
+
+
+def _hud_main_color(img):
+    """画像の見えている部分の平均色 (にじみの色に使う)。"""
+    from PIL import ImageStat
+    a = img.getchannel('A')
+    if a.getbbox() is None:
+        return (0, 255, 42)
+    st = ImageStat.Stat(img.convert('RGB'), mask=a.point(lambda v: 255 if v > 64 else 0))
+    if not st.count or st.count[0] == 0:
+        return (0, 255, 42)
+    return tuple(int(round(v)) for v in st.mean[:3])
+
+
+def hud_ss():
+    """内部の絵の細かさの倍率 (HUD_RENDER_SCALE)。px で書いた設定はこれを掛けて使う。"""
+    return max(0.5, min(4.0, float(C.HUD_RENDER_SCALE)))
+
+
+def hud_glow_pad():
+    """にじみで絵が広がる幅 [px]。"""
+    r = max(0.0, float(C.HUD_GLOW_RADIUS_PX)) * hud_ss()
+    s = max(0.0, float(C.HUD_SOFTEN_PX)) * hud_ss()
+    if r <= 0.0 and s <= 0.0:
+        return 0
+    return int(math.ceil(2.5 * max(r, s))) + 1
+
+
+def hud_glow(img, opacity=None):
+    """
+    にじみを付けた絵を返す (上下左右に hud_glow_pad() だけ大きくなる)。
+      ・HUD_SOFTEN_PX    : 線そのものの輪郭を少しぼかす
+      ・HUD_GLOW_RADIUS_PX / HUD_GLOW_STRENGTH : 同じ色の光を周りににじませる (下に敷く)
+    """
+    from PIL import ImageFilter
+    pad = hud_glow_pad()
+    if img is None:
+        return img
+    if pad == 0:
+        return hud_fade(img, opacity)
+    color = _hud_main_color(img)
+    w, h = img.width + 2 * pad, img.height + 2 * pad
+    a = Image.new('L', (w, h), 0)
+    a.paste(img.getchannel('A'), (pad, pad))
+    # 透明部分の色を主な色で埋めておく (ぼかしたときに縁が黒ずまないように)
+    rgb = Image.new('RGB', (w, h), color)
+    rgb.paste(img.convert('RGB'), (pad, pad), img.getchannel('A').point(lambda v: 255 if v > 0 else 0))
+    soft = max(0.0, float(C.HUD_SOFTEN_PX)) * hud_ss()
+    if soft > 0.0:
+        a = a.filter(ImageFilter.GaussianBlur(soft))
+    body = rgb.convert('RGBA')
+    body.putalpha(a)
+    radius = max(0.0, float(C.HUD_GLOW_RADIUS_PX)) * hud_ss()
+    strength = _hud_clamp(C.HUD_GLOW_STRENGTH, 0.0, 1.0)
+    if radius <= 0.0 or strength <= 0.0:
+        return hud_fade(body, opacity)
+    ga = a.filter(ImageFilter.GaussianBlur(radius)).point(lambda v: int(min(255, v * strength * 1.6)))
+    out = Image.new('RGBA', (w, h), tuple(color) + (0,))
+    out.putalpha(ga)
+    out.alpha_composite(body)
+    return hud_fade(out, opacity)
+
+
+def hud_fade(img, opacity=None):
+    """HUD_OPACITY (opacity を渡せばその値) だけ透かす (線・文字・記号用。薄板や縦線には使わない)。"""
+    op = _hud_clamp(C.HUD_OPACITY if opacity is None else opacity, 0.0, 1.0)
+    if img is None or op >= 0.999:
+        return img
+    if img.mode != 'RGBA':
+        img = img.convert('RGBA')
+    out = img.copy()
+    out.putalpha(img.getchannel('A').point(lambda v: int(v * op + 0.5)))
+    return out
+
+
+def hud_fade_by(img, a):
+    """絵全体を a (0～1) 倍の濃さにする (起動時の表示を消すとき)。"""
+    out = img.copy()
+    out.putalpha(img.getchannel('A').point(lambda v: int(v * a + 0.5)))
+    return out
+
+
+def _hud_recolor(img, rgb):
+    """画像の形(アルファ)はそのままで、色だけ rgb に塗り替える。"""
+    solid = Image.new('RGBA', img.size, tuple(rgb[:3]) + (255,))
+    solid.putalpha(img.getchannel('A'))
+    return solid
+
+
+def _hud_blit(canvas, img, pos):
+    """アルファ合成。キャンバスの外へはみ出してもクリップする。"""
+    x, y = int(pos[0]), int(pos[1])
+    cw, ch = canvas.size
+    sx0 = max(0, -x)
+    sy0 = max(0, -y)
+    sx1 = min(img.width, cw - x)
+    sy1 = min(img.height, ch - y)
+    if sx1 <= sx0 or sy1 <= sy0:
+        return
+    canvas.alpha_composite(img.crop((sx0, sy0, sx1, sy1)), dest=(x + sx0, y + sy0))
+
+
+def _hud_knockout_lut(top):
+    """
+    絵の不透明度 a → 下の薄板を抜く割合 (0～255)。top = その絵の線の本体の不透明度 (いちばん濃いところ)。
+    本体 (a が top の 9 割以上) は全部抜き、薄いにじみ (top の 45% 以下) は抜かない。間はなめらかに。
+    """
+    top = max(1, int(top))
+    lo, hi = 0.45 * top, 0.9 * top
+    return [0 if v <= lo else (255 if v >= hi else int(255 * (v - lo) / (hi - lo))) for v in range(256)]
+
+
+def _hud_blit_ko(canvas, img, pos):
+    """
+    _hud_blit と同じだが、先に canvas (下の薄板) の、img の線・文字の形の所だけ透明にする (HUD_PANEL_KNOCKOUT)。
+    薄板の灰色と線の色が混ざらず、線は景色の上に直接重なる。薄板が無い所には何も起きない。
+    """
+    if C.HUD_PANEL_KNOCKOUT and img is not None:
+        from PIL import ImageChops
+        x, y = int(pos[0]), int(pos[1])
+        cw, ch = canvas.size
+        sx0, sy0 = max(0, -x), max(0, -y)
+        sx1, sy1 = min(img.width, cw - x), min(img.height, ch - y)
+        if sx1 > sx0 and sy1 > sy0:
+            a = img.getchannel('A').crop((sx0, sy0, sx1, sy1))
+            top = a.getextrema()[1]
+            if top > 0:
+                k = a.point(_hud_knockout_lut(top))
+                box = (x + sx0, y + sy0, x + sx1, y + sy1)
+                region = canvas.crop(box)
+                region.putalpha(ImageChops.multiply(region.getchannel('A'), ImageChops.invert(k)))
+                canvas.paste(region, box)
+    _hud_blit(canvas, img, pos)
+
+
+def _hud_clamp(v, lo, hi):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    if v != v or v in (float('inf'), float('-inf')):
+        return 0.0
+    return max(lo, min(hi, v))
+
+
+def hud_ease(x, curve=None):
+    """(0.1.65) 0〜1 の x を、HUD_BOOT_EASE の曲線 (cubic-bezier の x1, y1, x2, y2) で 0〜1 に写す。
+    curve が None か形が違うときは直線 (x のまま)。CSS の cubic-bezier と同じ意味 (始点 (0, 0)、終点 (1, 1))。
+    x から曲線の媒介変数 t を二分法で求める (単調なので 30 回で十分。60 Hz の描画でも軽い)。"""
+    x = 0.0 if x < 0.0 else (1.0 if x > 1.0 else float(x))
+    if curve is None:
+        return x
+    try:
+        x1, y1, x2, y2 = [float(v) for v in curve]
+    except Exception:
+        return x
+    if x <= 0.0 or x >= 1.0:
+        return x
+    cx = 3.0 * x1
+    bx = 3.0 * (x2 - x1) - cx
+    ax = 1.0 - cx - bx
+    cy = 3.0 * y1
+    by = 3.0 * (y2 - y1) - cy
+    ay = 1.0 - cy - by
+    lo, hi, t = 0.0, 1.0, x
+    for _ in range(30):
+        t = (lo + hi) * 0.5
+        if ((ax * t + bx) * t + cx) * t < x:
+            lo = t
+        else:
+            hi = t
+    return max(0.0, min(1.0, ((ay * t + by) * t + cy) * t))
+
+
+def _hud_split_frame(frame):
+    """ゲージ+ボックス一体画像から、ゲージ(左)とボックス(右)の矩形 (l,t,r,b) と枠線の太さを求める。"""
+    a = frame.getchannel('A')
+    filled = [a.crop((x, 0, x + 1, frame.height)).getbbox() is not None for x in range(frame.width)]
+    runs = []
+    start = None
+    for x, on in enumerate(filled + [False]):
+        if on and start is None:
+            start = x
+        elif not on and start is not None:
+            runs.append((start, x))
+            start = None
+    if len(runs) < 2:
+        cut = max(1, int(frame.width * 0.17))
+        runs = [(0, cut), (cut, frame.width)]
+    rects = []
+    for x0, x1 in (runs[0], runs[-1]):
+        l, t, r, b = a.crop((x0, 0, x1, frame.height)).getbbox() or (0, 0, x1 - x0, frame.height)
+        rects.append((x0 + l, t, x0 + r, b))
+
+    def border(rect):
+        l, t, r, b = rect
+        y = t + (b - t) // 4      # 中央の十字仕切りを避ける
+        n = 0
+        for x in range(l, r):
+            if a.getpixel((x, y)) > 0:
+                n += 1
+            else:
+                break
+        return max(1, n)
+
+    return rects[0], rects[1], border(rects[0]), border(rects[1])
+
+
+
+# HUD の文字 ― フォント読込と文字アイテム (ユーザーが編集する設定)
+# ==============================================================================
+
+
+HUD_GLYPH_TOKEN_RE = r'(\{[Bb][Tt][Nn]:[^}]*\}|\{[A-Za-z_]+\})'   # (0.1.46) 印の書き方: {btn:A} (前から) と {A} (短い書き方)
+
+
+def hud_glyph_token_name(part):
+    """(0.1.46) '{btn:A}' / '{A}' なら印の名前 ('A'、大文字にする)、印の書き方でなければ None。
+    短い書き方 {A} は HUD_BUTTON_GLYPHS にある名前だけを印とみなす (知らない {FOO} は普通の文字)。"""
+    m = re.match(r'^\{[Bb][Tt][Nn]:([^}]*)\}$', part)
+    if m:
+        return m.group(1).strip().upper()
+    m = re.match(r'^\{([A-Za-z_]+)\}$', part)
+    if m and m.group(1).upper() in C.HUD_BUTTON_GLYPHS:
+        return m.group(1).upper()
+    return None
+
+
+def _text_size(font, text):
+    """文字列の大きさ (描画原点(0,0)から右下まで)。Pillow の版による API の違いを吸収。"""
+    if not text:
+        return 0, 0
+    if hasattr(font, 'getbbox'):
+        l, t, r, b = font.getbbox(text)
+        return int(r), int(b)
+    return font.getsize(text)
+
+
+class HudFonts:
+    BOX_LINE = 1.0 / 14.0     # 枠線の太さ (文字の高さに対する割合)
+    BOX_PAD = 0.22            # 文字と枠のすき間 (同)
+    BOX_HEIGHT_RATIO = 1.0 + 2.0 * (BOX_PAD + BOX_LINE)   # 枠全体の高さ / 文字の高さ
+    def __init__(self):
+        this_dir = os.path.abspath(os.path.dirname(__file__))
+        self._dirs = [os.path.join(this_dir, 'media', 'hotas_sacc'), os.path.join(this_dir, 'media'),
+                      os.path.join(os.environ.get('WINDIR', 'C:\\Windows'), 'Fonts')]
+        self._cache = {}
+        self.missing = set()
+        self._glyph_fonts = set()    # ボタン記号のフォント (太らせない)
+        self._cw = {}                # (フォント, 文字) -> 幅 [px] (ログの折り返し用)
+
+    def _find(self, filename):
+        """filename はファイル名かフルパス、またはそのリスト (先に見つかったもの)。"""
+        names = filename if isinstance(filename, (list, tuple)) else [filename]
+        for n in names:
+            if os.path.isabs(n) and os.path.exists(n):
+                return n
+            for d in self._dirs:
+                p = os.path.join(d, n)
+                if os.path.exists(p):
+                    return p
+        return None
+
+    def get(self, name, size):
+        size = max(1, int(round(size)))
+        key = (name, size)
+        if key in self._cache:
+            return self._cache[key]
+        font = None
+        path = self._find(C.HUD_FONT_FILES.get(name, name))
+        if path is not None:
+            try:
+                font = ImageFont.truetype(path, size)
+            except Exception as e:
+                print("[HUD Warning] font {} could not be loaded: {}".format(path, e))
+        if font is None:
+            if name not in self.missing:
+                print("[HUD Warning] font '{}' not found; using the default font".format(name))
+            self.missing.add(name)
+            font = ImageFont.load_default()
+        self._cache[key] = font
+        if name == 'gamepad':
+            self._glyph_fonts.add(id(font))
+        return font
+
+    def _runs(self, item):
+        """文字列を (文字列, フォント) の並びにする。{btn:名前} は gamepad フォントの記号。"""
+        size = item.get('size', 16)
+        base_font = self.get(item.get('font', C.HUD_TEXT_FONT), size)
+        btn_font = self.get('gamepad', size * item.get('btn_scale', 1.0))
+        runs = []
+        for part in re.split(HUD_GLYPH_TOKEN_RE, str(item.get('text', ''))):
+            if not part:
+                continue
+            name = hud_glyph_token_name(part)
+            if name is None:
+                runs.append((part, base_font))
+                continue
+            glyph = C.HUD_BUTTON_GLYPHS.get(name)
+            if glyph:
+                runs.append((glyph, btn_font))
+            elif part[:5].lower() == '{btn:':
+                runs.append(('[' + name + ']', base_font))
+            else:
+                runs.append((part, base_font))          # 0.1.46: {名前} の短い書き方で、知らない名前はそのままの文字
+        return runs
+
+    def render(self, item):
+        """
+        文字アイテム(dict)を RGBA 画像にして返す。{btn:名前} は gamepad フォントの記号にする。
+        item['box'] = True なら全体を □ の枠で囲む。
+        """
+        color = tuple(item.get('color', C.HUD_TEXT_COLOR))
+        runs = item['_runs'] if '_runs' in item else self._runs(item)
+        if item.get('box'):
+            return self._render_boxed(runs, color)
+        sizes = [_text_size(f, t) for t, f in runs]
+        sw = int(round(max(0.0, float(C.HUD_TEXT_BOLDEN_PX)) * hud_ss()))     # 太らせる幅 (内部の細かさに合わせる)
+        w = max(1, sum(s[0] for s in sizes)) + 2 * sw
+        h = max([s[1] for s in sizes] + [1]) + 2 * sw
+        img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        x = sw
+        for (t, f), (tw, th) in zip(runs, sizes):
+            pos = (x, (h - th) // 2)
+            if sw > 0 and id(f) not in self._glyph_fonts:
+                try:
+                    d.text(pos, t, font=f, fill=color, stroke_width=sw, stroke_fill=color)   # Pillow 6.2 以降
+                except TypeError:
+                    for ox in range(-sw, sw + 1):                                              # 古い Pillow: ずらして重ね描き
+                        for oy in range(-sw, sw + 1):
+                            d.text((pos[0] + ox, pos[1] + oy), t, font=f, fill=color)
+            else:
+                d.text(pos, t, font=f, fill=color)
+            x += tw
+        bbox = img.getchannel('A').getbbox()          # 上下の空白を切る (高さをそろえやすくする)
+        if bbox is not None:
+            img = img.crop((0, bbox[1], w, bbox[3]))
+        return img
+
+    def _render_boxed(self, runs, color):
+        """段(単語)全体を □ の枠で囲む。枠の太さと余白は文字の高さに合わせる。"""
+        inner = self.render({'_runs': runs, 'color': color})
+        h = inner.height
+        lw = max(2, int(round(h * self.BOX_LINE)))     # 枠線の太さ
+        pad = max(3, int(round(h * self.BOX_PAD)))     # 文字と枠のすき間
+        w2, h2 = inner.width + 2 * (pad + lw), h + 2 * (pad + lw)
+        img = Image.new('RGBA', (w2, h2), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        for k in range(lw):
+            d.rectangle([k, k, w2 - 1 - k, h2 - 1 - k], outline=color)
+        img.alpha_composite(inner, dest=(pad + lw, pad + lw))
+        return img
+
+    # ---- デバッグログの1行 (英数字 = HUD_LOG_FONT、それ以外 = HUD_LOG_FONT_JP。高さと文字の並ぶ線をそろえる) ----
+    def has_glyph(self, font, ch):
+        """フォントにその文字の形があるか (Hornet は '[' ']' などが空白になる)。"""
+        if ch == ' ':
+            return True
+        key = (id(font), ch, 'g')
+        r = self._cw.get(key)
+        if r is None:
+            try:
+                r = font.getmask(ch).getbbox() is not None
+            except Exception:
+                r = False
+            self._cw[key] = r
+        return r
+
+    def font_for_char(self, ch, size):
+        """ログの1文字に使うフォント: 英数字のフォントに形があればそれ、無ければ日本語のフォント。"""
+        base = self.get(C.HUD_LOG_FONT, size)
+        if ord(ch) < 128 and self.has_glyph(base, ch):
+            return base
+        return self.get(C.HUD_LOG_FONT_JP, size * float(C.HUD_LOG_JP_SCALE))
+
+    def line_runs(self, text, size):
+        """文字列を (文字列, フォント) の並びにする (font_for_char で文字ごとに選ぶ)。"""
+        runs = []
+        for ch in text:
+            f = self.font_for_char(ch, size)
+            if runs and runs[-1][1] is f:
+                runs[-1][0] += ch
+            else:
+                runs.append([ch, f])
+        return [(t, f) for t, f in runs]
+
+    @staticmethod
+    def _advance(font, text):
+        if hasattr(font, 'getlength'):
+            return float(font.getlength(text))
+        return float(font.getsize(text)[0])
+
+    def char_width(self, ch, size):
+        f = self.font_for_char(ch, size)
+        key = (id(f), ch)
+        w = self._cw.get(key)
+        if w is None:
+            try:
+                w = self._advance(f, ch)
+            except Exception:
+                w = float(size) * 0.6
+            if len(self._cw) > 4096:
+                self._cw.clear()
+            self._cw[key] = w
+        return w
+
+    def wrap_line(self, text, size, width, max_lines):
+        """幅 width [px] に収まるよう折り返した行のリスト。max_lines を超えたら最後の行を '...' で切る。"""
+        out = []
+        cur = []
+        cw = 0.0
+        for ch in text:
+            w = self.char_width(ch, size)
+            if cur and cw + w > width:
+                sp = -1
+                for k in range(len(cur) - 1, 0, -1):         # なるべく空白で切る
+                    if cur[k] == ' ':
+                        sp = k
+                        break
+                if sp > 0 and sp >= len(cur) // 3:
+                    out.append(''.join(cur[:sp]).rstrip())
+                    cur = cur[sp + 1:]
+                else:
+                    out.append(''.join(cur))
+                    cur = []
+                cw = sum(self.char_width(c, size) for c in cur)
+                if len(out) > max_lines:
+                    break
+            cur.append(ch)
+            cw += w
+        if cur and len(out) <= max_lines:
+            out.append(''.join(cur))
+        out = out or ['']
+        if len(out) > max_lines:
+            out = out[:max_lines]
+            last = out[-1]
+            dots = '...'
+            limit = width - sum(self.char_width(c, size) for c in dots)
+            while last and sum(self.char_width(c, size) for c in last) > limit:
+                last = last[:-1]
+            out[-1] = last.rstrip() + dots
+        return out
+
+    def render_line(self, text, color, size, height):
+        """1行を、高さ height [px] の画像にする (英数字と日本語の、文字の並ぶ線をそろえる)。"""
+        runs = self.line_runs(text, size)
+        base = self.get(C.HUD_LOG_FONT, size)
+
+        def metrics(f):
+            try:
+                a, d = f.getmetrics()
+                return int(a), int(d)
+            except Exception:
+                return int(size), 0
+        ab, db = metrics(base)
+        baseline = (height - (ab + db)) // 2 + ab
+        widths = []
+        for t, f in runs:
+            try:
+                widths.append(int(math.ceil(self._advance(f, t))))
+            except Exception:
+                widths.append(int(size * 0.6 * len(t)))
+        img = Image.new('RGBA', (max(1, sum(widths) + 2), int(height)), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        x = 0
+        for (t, f), w in zip(runs, widths):
+            d.text((int(x), int(baseline - metrics(f)[0])), t, font=f, fill=tuple(color))
+            x += w
+        return img
+
 
 
 _HUD_PART_KEYS = ('image', 'text', 'text_fn', 'reserve', 'align', 'box', 'font', 'size', 'btn_scale', 'recolor')
