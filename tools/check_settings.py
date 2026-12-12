@@ -62,21 +62,25 @@ def assigned(tree, name):
 
 
 def gui_specs(tree):
-    """vc_gui.py の SETTING_SPECS を {key: {kind, default, choices, lo, hi}} にする。"""
+    """vc_gui.py の SETTING_SPECS を {key: {kind, default, choices, lo, hi, step}} にする。
+    名前 (VJOY_AXES など) は vc_gui.py の中の定数から引く。読めない行は問題として知らせる (0.1.72 から。前は黙って飛ばしていた)。"""
     node = assigned(tree, 'SETTING_SPECS')
     out = {}
     if node is None:
         problem('vc_gui.py: SETTING_SPECS が見つからない')
         return out
+    gconsts = module_consts(tree)
     for call in node.elts:
         if not (isinstance(call, ast.Call) and getattr(call.func, 'id', '') == '_spec'):
             continue
         try:
-            a = [ast.literal_eval(x) for x in call.args[:4]]
-            kw = dict((k.arg, ast.literal_eval(k.value)) for k in call.keywords if k.arg in ('choices', 'lo', 'hi'))
-        except Exception:
+            a = [lit(x, gconsts) for x in call.args[:4]]
+            kw = dict((k.arg, lit(k.value, gconsts)) for k in call.keywords if k.arg in ('choices', 'lo', 'hi', 'step'))
+        except Exception as e:
+            problem('vc_gui.py: SETTING_SPECS の行 %s を読めない: %s' % (getattr(call, 'lineno', '?'), e))
             continue
-        out[a[0]] = {'kind': a[2], 'default': a[3], 'choices': kw.get('choices'), 'lo': kw.get('lo'), 'hi': kw.get('hi')}
+        out[a[0]] = {'kind': a[2], 'default': a[3], 'choices': kw.get('choices'), 'lo': kw.get('lo'), 'hi': kw.get('hi'),
+                     'step': kw.get('step')}
     return out
 
 
@@ -97,6 +101,8 @@ def table(tree, name, consts):
 def same_num(a, b):
     if a is None or b is None:
         return a is None and b is None
+    if isinstance(a, str) or isinstance(b, str):         # 選べる値 (文字) の既定値
+        return a == b
     return abs(float(a) - float(b)) < 1e-9
 
 
@@ -149,6 +155,86 @@ def check_settings(root):
     return gui
 
 
+def read_settings_table(root):
+    """vc_settings.py の SETTINGS を {key: 行} にする (ast で読むだけ)。"""
+    path = os.path.join(root, 'OVR_VC', 'vc_settings.py')
+    if not os.path.exists(path):
+        return None
+    tree = read_tree(path)
+    node = assigned(tree, 'SETTINGS')
+    out = {}
+    for el in node.elts:
+        row = ast.literal_eval(el)
+        if row[0] in out:
+            problem('vc_settings.py: キー %s が 2 回ある' % row[0])
+        out[row[0]] = row
+    return out
+
+
+def check_table(root, gui):
+    """(0.1.72) vc_settings.py の表を、本体の表・既定値 [CONFIG]・VC コンソールの SETTING_SPECS・言語ファイルと突き合わせる。"""
+    tab = read_settings_table(root)
+    if tab is None:
+        NOTES.append('vc_settings.py がまだ無い (表の照合は飛ばした)')
+        return 0
+    jtree = read_tree(os.path.join(root, 'OVR_VC', '_joystick.py'))
+    jconsts = module_consts(jtree)
+    code = {}                                         # key -> (where, var, kind, lo, hi, choices)
+    live = set(jconsts.get('STARTUP_LIVE_KEYS', ()))
+    for key, var, kind, lo, hi in table(jtree, 'STARTUP_SETTINGS', jconsts):
+        code[key] = ('startup_live' if key in live else 'startup', var, kind, lo, hi, None)
+    for key, var, kind, lo, hi, ch in table(jtree, 'DRIVE_ASSIST_SETTINGS', jconsts):
+        code[key] = ('drive', var, kind, lo, hi, ch)
+    for key in (jconsts.get('ENGINE_SETTINGS') or {}):
+        code[key] = ('engine', None, 'bool', None, None, None)
+    for key in sorted(set(code) | set(gui)):
+        if key not in tab:
+            problem('vc_settings.py: 表にキー %s が無い (本体 / GUI にはある)' % key)
+    for key in sorted(tab):
+        if key not in code and key not in gui:
+            problem('vc_settings.py: 表のキー %s が本体にも GUI にも無い' % key)
+    for key, row in sorted(tab.items()):
+        _k, var, kind, default, lo, hi, choices, step, where = row
+        g = gui.get(key)
+        if g is not None:
+            for name, tv, gv in (('種類', kind, g['kind']), ('既定値', default, g['default']), ('選べる値', choices, g['choices']),
+                                 ('刻み', step, g['step'])):
+                if tv != gv and not (isinstance(tv, (int, float)) and isinstance(gv, (int, float)) and same_num(tv, gv)):
+                    problem('%s: 表と GUI の %s が違う (表 %r / GUI %r)' % (key, name, tv, gv))
+            if not same_num(lo, g['lo']) or not same_num(hi, g['hi']):
+                problem('%s: 表と GUI の範囲が違う (表 %s〜%s / GUI %s〜%s)' % (key, lo, hi, g['lo'], g['hi']))
+        c = code.get(key)
+        if c is not None:
+            cw, cvar, ckind, clo, chi, cch = c
+            if cw != where:
+                problem('%s: 表の where が違う (表 %s / 本体 %s)' % (key, where, cw))
+            if cvar is not None and cvar != var:
+                problem('%s: 表の var が違う (表 %s / 本体 %s)' % (key, var, cvar))
+            if ckind in ('float', 'int', 'float_or_none') and (not same_num(lo, clo) or not same_num(hi, chi)):
+                problem('%s: 表と本体の範囲が違う (表 %s〜%s / 本体 %s〜%s)' % (key, lo, hi, clo, chi))
+            if cch is not None and choices is not None and list(cch) != list(choices):
+                problem('%s: 表と本体の選べる値が違う' % key)
+        elif where not in ('profile',):
+            problem('%s: 本体の表に無いのに where = %s' % (key, where))
+        if var is not None and var in jconsts and kind != 'text' and not isinstance(jconsts[var], (tuple, list)):
+            d = jconsts[var]
+            ok = (d == default) if (isinstance(d, bool) or isinstance(default, bool) or d is None or default is None) else same_num(d, default)
+            if not ok:
+                problem('%s: 表の既定値が [CONFIG] %s の初期値と違う (表 %r / 本体 %r)' % (key, var, default, d))
+        elif var is not None and var not in jconsts:
+            NOTES.append('%s: 表の var %s は _joystick.py の直下のリテラルでない (照合しない)' % (key, var))
+    ldir = os.path.join(root, 'OVR_VC', 'lang')
+    for name in ('vc_japanese.json', 'vc_english.json'):
+        with open(os.path.join(ldir, name), 'rb') as f:
+            st = json.loads(f.read().decode('utf-8'))['strings']
+        for key in sorted(tab):
+            for part in ('title', 'help'):
+                if 'setting.%s.%s' % (key, part) not in st:
+                    problem('言語 %s: setting.%s.%s が無い (表のキー)' % (name, key, part))
+    return len(tab)
+
+
+
 def holes(s):
     return sorted(re.findall(r'\{[A-Za-z0-9_.]*(?::[^{}\s"]*)?\}', s))
 
@@ -193,8 +279,11 @@ def check_lang(root):
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
     gui = check_settings(root)
+    n = check_table(root, gui)
     check_lang(root)
     print('GUI の設定 %d 個を本体の表と突き合わせました' % len(gui))
+    if n:
+        print('vc_settings.py の表 %d 行を本体・GUI・言語ファイルと突き合わせました' % n)
     for n in NOTES:
         print('メモ: ' + n)
     if PROBLEMS:
