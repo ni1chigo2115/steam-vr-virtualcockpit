@@ -39,6 +39,8 @@ except ImportError:
 from OVR_VC import vc_config as C       # (0.1.74) [CONFIG] の変数はここ。C.名前 で読み書きする (from import は禁止: 値が凍る)
 from OVR_VC import vc_paths
 from OVR_VC import vc_settings
+from OVR_VC.vc_usersettings import _users_dir, load_user_settings, save_user_setting   # (0.1.75) users/ の設定ファイルの読み書きは vc_usersettings.py
+from OVR_VC.vc_version import APP_NAME, APP_VERSION, APP_BASE_VERSION, app_version_text, app_version_short   # (0.1.75) 版は vc_version.py
 from OVR_VC.pyvjoy.vjoydevice import (
     HID_USAGE_X, HID_USAGE_Y, HID_USAGE_Z,
     HID_USAGE_RX, HID_USAGE_RY, HID_USAGE_RZ,
@@ -53,27 +55,6 @@ from OVR_VC._virtualpad import VirtualPad, RightTrackpadAxisDisablerMixin, LeftT
 # ==============================================================================
 HUD_SWAP_YAW_ROLL = False
 
-
-# ==============================================================================
-# システム名とバージョン ― 起動時にコンソール (CMD) へ表示。HUD は起動時に中央へ大きく出して消し (HUD_SPLASH_*)、
-#   小さなバージョン表記を通知の段 (Bマーク) の数段上 = HUD の右上の端に常に出す (HUD_VERSION_*)
-#   変更を配るたびに APP_VERSION を上げる (他の LLM・チャットで作業したときも上げること)。
-#   HUD は Hornet フォント (英数字のみ) で描くので、英数字と記号だけで書く。
-# ==============================================================================
-APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
-                                           #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.74'                     # このプログラムの版 (変更を配るたびに上げる)
-APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
-
-
-def app_version_text():
-    """'SteamVR Virtual Cockpit v0.1.0 (steam-vr-wheel 2.5.4a)' のような1行 (コンソール用)。"""
-    return '{} v{} (steam-vr-wheel {})'.format(APP_NAME, APP_VERSION, APP_BASE_VERSION)
-
-
-def app_version_short():
-    """'V0.1.1' (HUD の右上の表記用。システム名は起動時の表示にだけ出す)。"""
-    return 'V{}'.format(APP_VERSION)
 
 # ==============================================================================
 # [CONFIG] HUD ユーザー設定 ― ユーザーが触る変数はここに集めてある ("# [CONFIG]" で検索)
@@ -6341,81 +6322,6 @@ def load_input_profile(path):
     return {'name': name, 'bindings': bindings, 'settings': settings, 'path': path, 'settings_base': base_settings,
             'id': str(prof.get('id') or os.path.basename(path)),
             'panels': read_panel_definitions(data.get('panels'))}   # 0.1.29
-
-
-# --- (0.1.43) ユーザーの設定ファイル (users/) ------------------------------------------------------------------
-# 01 の 3.5: 変えた設定は自動でユーザーの JSON に保存し、以後それを使う。置き場所は vc_paths.py が決める (最上位の users/、無ければ旧い app/users/ から写す、書けなければ media/users/)。
-#   users/Config/<プロファイルのファイル名>  {"format": "vc-user-settings", "format_version": 1, "settings": {...}}
-#       プロファイルの settings に重ねる (プロファイルのファイルは書き換えない)。コンフィグメニューの「既定に戻す」でキーを消す。
-#   users/vc_user.json  プロファイルによらない設定 ('hud.mode' など)。
-_users_noted = [False]   # 置き場所を決めた知らせを 1 回だけ出す
-
-
-def _users_dir():
-    """(0.1.70) users/ の置き場所。決める所は vc_paths.py の 1 か所 (VC コンソールと言語も同じ場所を使う)。"""
-    d = vc_paths.users_dir()
-    if not _users_noted[0]:
-        _users_noted[0] = True
-        for line in vc_paths.notes():
-            print(line)
-    return d
-
-
-def _user_json_path(kind, profile_path=None):
-    d = _users_dir()
-    if d is None:
-        return None
-    if kind == 'profile':
-        return os.path.join(d, vc_paths.CONFIG_NAME, os.path.basename(profile_path or 'none.json'))   # (0.1.70) users/profiles/ → users/Config/
-    return os.path.join(d, 'vc_user.json')
-
-
-def _read_user_json(path):
-    try:
-        if path and os.path.exists(path):
-            with open(path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-            if isinstance(data, dict) and isinstance(data.get('settings'), dict):
-                return dict(data['settings'])
-    except Exception as e:
-        print("[Config] Warning: {} を読めません: {}".format(path, e))
-    return {}
-
-
-def _write_user_json(path, settings):
-    try:
-        d = os.path.dirname(path)
-        if not os.path.isdir(d):
-            os.makedirs(d)
-        tmp = path + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump({'format': 'vc-user-settings', 'format_version': 1, 'settings': settings}, f,
-                      ensure_ascii=False, indent=2, sort_keys=True)
-        if os.path.exists(path):
-            os.remove(path)
-        os.rename(tmp, path)
-        return True
-    except Exception as e:
-        print("[Config] Warning: {} に書けません: {}".format(path, e))
-        return False
-
-
-def load_user_settings(profile_path=None):
-    """(0.1.43) profile_path があればそのプロファイルの上書き、無ければ vc_user.json の settings。"""
-    return _read_user_json(_user_json_path('profile' if profile_path else 'user', profile_path))
-
-
-def save_user_setting(key, value, profile_path=None, remove=False):
-    """(0.1.43) 1 つの値を保存する (remove = True ならキーを消す)。返り値 = 書いたファイル (書けなければ None)。"""
-    path = _user_json_path('profile' if profile_path else 'user', profile_path)
-    if path is None:
-        return None
-    s = _read_user_json(path)
-    if remove:
-        s.pop(key, None)
-    else:
-        s[key] = value
-    return path if _write_user_json(path, s) else None
 
 
 def input_alias(name):
