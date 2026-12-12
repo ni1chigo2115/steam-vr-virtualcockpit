@@ -37,6 +37,7 @@ except ImportError:
     msvcrt = None
 
 from OVR_VC import vc_paths
+from OVR_VC import vc_settings
 from OVR_VC.pyvjoy.vjoydevice import (
     HID_USAGE_X, HID_USAGE_Y, HID_USAGE_Z,
     HID_USAGE_RX, HID_USAGE_RY, HID_USAGE_RZ,
@@ -63,7 +64,7 @@ JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントロ�
 # ==============================================================================
 APP_NAME = 'SteamVR Virtual Cockpit'       # システム名 (steam-vr-wheel を元にした操縦桿 + スロットル + HUD)。
                                            #   SACC が設計の元。仮想の物理スイッチを押すような仕組みは (今のところ) 無い
-APP_VERSION = '0.1.72'                     # このプログラムの版 (変更を配るたびに上げる)
+APP_VERSION = '0.1.73'                     # このプログラムの版 (変更を配るたびに上げる)
 APP_BASE_VERSION = '2.5.4a'                # 元にした steam-vr-wheel の版
 
 
@@ -7329,17 +7330,19 @@ PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view'
 #   - 起動時: 'engine.start_off' = true なら止めた状態から始まる。プロファイルを読み込んだときも、その値に合わせる (0.1.62)。
 #   - 'engine.keep_window' = true (既定) なら、HUD の中身だけ消して、覗く窓のふち (HUD_DEBUG_EDGE_PX の縦線) は残す。
 ENGINE_DOUBLE_SEC = 0.6                    # [CONFIG] (0.1.62) ENGINE START の 2 回の実行をダブルとみなす間 [秒]
-ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの settings のキー → 既定
-    'engine.start_off': False,
-    'engine.reboot_on_start': False,
-    'engine.off_pad': False,
-    'engine.off_allow_all': False,         # (0.1.67) True = 止めている間も、パネルの全項目を見せて使える (ENGINE START / CONFIG / VIEW 以外も)。
-                                           #   ゲームへの出力の停止 (軸・スロットル 0・クルーズ切り) は変えない。False = 今までの動き (許した項目だけ。ほかは文字なしで選べるだけ)
-    'engine.keep_window': True,            # (0.1.62) 止めている間も覗く窓のふち (縦線) は出す。窓は物理的にある物なので (本人 12-06)
-    'engine.boot_once': False,             # (0.1.65) True = 起動の流れ (HUD_BOOT_SEQUENCE) を出すのは、エンジンが動いている状態で
-                                           #   1 回目だけ。2 回目以降のエンジン始動では出さず、すぐいつもの HUD にする (本人 12-10)。
-                                           #   False = かけるたびに出す (0.1.62 から)。HUD REBOOT とプロファイルの読み込みの作り直しは別で、出す。
-}
+# (0.1.73) エンジンの設定の既定は vc_settings.py の表から作る (where = engine の行)。0.1.72 までの手書きの説明は次のとおり:
+#   ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの settings のキー → 既定
+#   'engine.start_off': False,
+#   'engine.reboot_on_start': False,
+#   'engine.off_pad': False,
+#   'engine.off_allow_all': False,         # (0.1.67) True = 止めている間も、パネルの全項目を見せて使える (ENGINE START / CONFIG / VIEW 以外も)。
+#   #   ゲームへの出力の停止 (軸・スロットル 0・クルーズ切り) は変えない。False = 今までの動き (許した項目だけ。ほかは文字なしで選べるだけ)
+#   'engine.keep_window': True,            # (0.1.62) 止めている間も覗く窓のふち (縦線) は出す。窓は物理的にある物なので (本人 12-06)
+#   'engine.boot_once': False,             # (0.1.65) True = 起動の流れ (HUD_BOOT_SEQUENCE) を出すのは、エンジンが動いている状態で
+#   #   1 回目だけ。2 回目以降のエンジン始動では出さず、すぐいつもの HUD にする (本人 12-10)。
+#   #   False = かけるたびに出す (0.1.62 から)。HUD REBOOT とプロファイルの読み込みの作り直しは別で、出す。
+#   }
+ENGINE_SETTINGS = dict((r[vc_settings.KEY], r[vc_settings.DEFAULT]) for r in vc_settings.SETTINGS if r[vc_settings.WHERE] == 'engine')
 PANEL_ITEM_HUD_MARKS = ('mnvr', 'brake')  # (0.1.42) 項目の "hud" に書ける印 (そのボタンを押している間 'sig:<印>' が入る)
 
 
@@ -8533,57 +8536,14 @@ CRUISE_ADJUSTS = ('temporary', 'set', 'locked')
 # 変数を GUI からも変えたい)。2026-12-06: 再起動は要らない。STARTUP_LIVE_KEYS はその場で、ほかは HUD REBOOT (HUD だけ作り直す) で効く。
 # (settings の名前, 変数の名前, 種類 'bool' / 'float' / 'text', 下限, 上限)。'hud.board_dist_m' は HUD_PLATE_POS の z (奥行き)。
 # 'exp.' は実験・デバッグ用 (VC コンソールの「実験・デバッグ」の見出し)。
-STARTUP_SETTINGS = [
-    ('hud.board_dist_m', 'HUD_PLATE_POS', 'float', 0.3, 2.0),            # 板の距離 [m] (目から板まで。部品の角度は保つ)
-    ('hud.mnvr_text', 'HUD_BMARK_TEXT', 'text', None, None),             # MNVR の印の文字
-    ('hud.brake_text', 'HUD_BRAKE_TEXT', 'text', None, None),            # BRAKE の印の文字
-    ('hud.mnvr_hold_sec', 'HUD_MNVR_HOLD_SEC', 'float', 0.0, 10.0),
-    ('hud.brake_hold_sec', 'HUD_BRAKE_HOLD_SEC', 'float', 0.0, 10.0),
-    ('hud.depth_distance_m', 'HUD_DEPTH_DISTANCE_M', 'float', 0.0, 200.0),   # FAR / FAKEFAR で見せる遠さ [m]
-    ('hud.fakefar_dist_m', 'HUD_FAKEFAR_DIST_M', 'float', 0.0, 5.0),     # FAKEFAR のオーバーレイを板から奥に置く距離 [m]
-    ('hud.far_window_clip', 'HUD_FAR_WINDOW_CLIP', 'bool', None, None),  # FAR で覗く窓の形に切り抜く
-    ('hud.part_angle_scale', 'HUD_PART_ANGLE_SCALE', 'float', 0.3, 1.5), # 部品の密度 (配置表の角度に掛ける倍率)
-    ('hud.scale', 'HUD_SCALE', 'float', 0.4, 1.5),                       # 部品の大きさ
-    ('hud.row_bg_alpha', 'HUD_PANEL_ALPHA', 'float', 0.0, 1.0),          # 通知の段などの黒い薄板の濃さ
-    ('hud.clock', 'HUD_CLOCK_ENABLED', 'bool', None, None),
-    ('hud.clock_tenths', 'HUD_CLOCK_TENTHS', 'bool', None, None),
-    ('hud.version_show', 'HUD_VERSION_SHOW', 'bool', None, None),
-    ('hud.splash_sec', 'HUD_SPLASH_SEC', 'float', 0.0, 30.0),
-    ('hud.log', 'HUD_LOG_ENABLED', 'bool', None, None),
-    ('hud.ind_sec', 'HUD_IND_SEC', 'float', 0.0, 60.0),                 # 通知の段 (pulse) を残す秒数の既定 (項目の sec が優先)
-    ('hud.bank_scale', 'HUD_BANK_SCALE', 'bool', None, None),            # クロスヘアの下のバンク角の目盛り
-    ('hud.bank_wide', 'HUD_BANK_WIDE', 'bool', None, None),              # 目盛りを 45° まで広げる (ほかの部品にかかってもよい)
-    ('hud.bank_center', 'HUD_BANK_CENTER', 'bool', None, None),          # 真ん中 (真下) の 3 本線
-    ('hud.bank_radius_deg', 'HUD_BANK_RADIUS_DEG', 'float', 5.0, 25.0),  # 0.1.64: 弧の半径 [度] (本人 12-09: 自分で詰める)
-    ('hud.indicator_wide_x_deg', 'HUD_INDICATOR_WIDE_X_DEG', 'float', -30.0, 0.0),   # 0.1.64: 45° モードの操作インジゲータ 横 [度]
-    ('hud.indicator_wide_y_deg', 'HUD_INDICATOR_WIDE_Y_DEG', 'float', -30.0, 10.0),  # 0.1.64: 同 縦 [度]
-    ('hud.debug_crosshair', 'HUD_DEBUG_CROSSHAIR', 'bool', None, None),  # 基準の目の真正面の十字線 (U キーでも切り替え)
-    ('hud.crosshair_gap_px', 'HUD_CROSSHAIR_GAP_PX', 'float', 0.0, 50.0),  # 0.1.64: 十字線の真ん中の空き [px]
-    ('hud.crosshair_dot', 'HUD_CROSSHAIR_DOT', 'bool', None, None),        # 0.1.64: 十字線の真ん中の点
-    ('hud.crosshair_dot_px', 'HUD_CROSSHAIR_DOT_PX', 'float', 1.0, 20.0),  # 0.1.64: 点の大きさ [px]
-    ('exp.cruise', 'CRUISE_MODE_ENABLED', 'bool', None, None),
-    ('exp.panel_press_sec', 'PANEL_PRESS_SEC', 'float', 0.02, 1.0),
-    ('exp.config_gesture_sec', 'CONFIG_GESTURE_SEC', 'float', 0.5, 5.0),
-    ('exp.joy_legacy_scaling', 'JOY_LEGACY_SCALING', 'bool', None, None),
-    ('exp.joy_align_to_grab_heading', 'JOY_ALIGN_TO_GRAB_HEADING', 'bool', None, None),
-    ('exp.hud_opacity', 'HUD_OPACITY', 'float', 0.1, 1.0),
-    ('exp.hud_softness', 'HUD_SOFTNESS', 'float', 0.0, 1.0),
-    ('exp.hud_render_scale', 'HUD_RENDER_SCALE', 'float', 0.5, 3.0),
-    ('exp.hud_glow_strength', 'HUD_GLOW_STRENGTH', 'float', 0.0, 1.0),
-    ('exp.hud_font_test', 'HUD_FONT_TEST', 'bool', None, None),
-    ('exp.throttle_limiter', 'THROTTLE_ACCELERATOR_LIMITTER', 'bool', None, None),
-    ('exp.throttle_limit_ratio', 'THROTTLE_ACCEL_LIMIT_RATIO', 'float', 0.1, 1.0),
-    ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', None, None),
-    ('hud.boot_sequence', 'HUD_BOOT_SEQUENCE', 'bool', None, None),     # 0.1.63: 起動の流れ (バーとロゴ) を使うか (HUD REBOOT)
-]
+# (0.1.73) 一覧は vc_settings.py の表から作る (where が startup / startup_live の行)。(設定の名前, [CONFIG] の変数名, 種類, 下限, 上限)。
+#   各設定の説明は言語ファイル (setting.<キー>.help)。HUD REBOOT で効くものと、その場で効くもの (STARTUP_LIVE_KEYS) がある。
+STARTUP_SETTINGS = [(r[vc_settings.KEY], r[vc_settings.VAR], r[vc_settings.KIND], r[vc_settings.LO], r[vc_settings.HI])
+                    for r in vc_settings.SETTINGS if r[vc_settings.WHERE] in ('startup', 'startup_live')]
 HUD_TEXT_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # (0.1.61) HUD の文字 (Hornet) で安全に描ける字
 # (0.1.61 2026-12-06) その場で効く起動時の設定 (毎フレーム読む値)。ほかは HUD を作るときに使うので、HUD REBOOT
 # (コンフィグの POSITION ▸ HUD ▸ HUD REBOOT、VC コンソールのボタン、コマンド hud_reboot) で効く。プログラムの再起動は要らない。
-STARTUP_LIVE_KEYS = ('hud.mnvr_hold_sec', 'hud.brake_hold_sec', 'hud.ind_sec', 'hud.debug_crosshair', 'hud.fakefar_dist_m',
-                     'hud.crosshair_gap_px', 'hud.crosshair_dot', 'hud.crosshair_dot_px',
-                     'hud.far_window_clip', 'exp.cruise', 'exp.panel_press_sec', 'exp.config_gesture_sec',
-                     'exp.joy_legacy_scaling', 'exp.joy_align_to_grab_heading', 'exp.throttle_limiter',
-                     'exp.throttle_limit_ratio', 'exp.panel_hide_right_in_pov')
+STARTUP_LIVE_KEYS = tuple(vc_settings.keys_where('startup_live'))   # (0.1.73) 表の where = startup_live の行
 _STARTUP_BASE = {}                         # 起動時の設定を入れる前の [CONFIG] の値 (設定を消したときに戻す。2 回目に掛け算しない)
 
 
@@ -8659,81 +8619,11 @@ def apply_startup_settings(settings):
     return done
 
 
-DRIVE_ASSIST_SETTINGS = [   # (settings の名前, [CONFIG] の変数名, 種類, 下限, 上限, 選べる値)
-    ('throttle.mode', 'THROTTLE_MODE', 'choice', None, None, THROTTLE_MODES),
-    ('throttle.b_center_neutral', 'THROTTLE_B_CENTER_NEUTRAL', 'bool', None, None, None),
-    ('brake.method', 'BRAKE_METHOD', 'choice', None, None, BRAKE_METHODS),
-    ('brake.max', 'BRAKE_MAX', 'float', 0.0, 1.0, None),
-    ('brake.curve', 'BRAKE_CURVE', 'float', 0.2, 5.0, None),
-    ('brake.smooth_sec', 'BRAKE_SMOOTH_SEC', 'float', 0.0, 1.0, None),
-    ('brake.start', 'BRAKE_START', 'float', 0.0, 0.9, None),
-    ('brake.full', 'BRAKE_FULL', 'float', 0.1, 1.0, None),
-    ('brake.axis', 'BRAKE_AXIS', 'choice', None, None, BRAKE_AXES),
-    ('brake.button', 'BRAKE_BUTTON', 'int', 1, 128, None),
-    ('brake.button_on', 'BRAKE_BUTTON_ON', 'float', 0.0, 1.0, None),
-    ('panel.double_click_sec', 'PANEL_DOUBLE_CLICK_SEC', 'float', 0.1, 1.5, None),     # 0.1.48: 改名 (旧 cruise.double_click_sec)
-    ('cruise.double_tilt_sec', 'CRUISE_DOUBLE_TILT_SEC', 'float', 0.1, 1.5, None),
-    ('cruise.exit_on_move', 'CRUISE_EXIT_ON_MOVE', 'float_or_none', 0.0, 1.0, None),
-    ('cruise.adjust', 'CRUISE_ADJUST', 'choice', None, None, CRUISE_ADJUSTS),
-    ('stick.anti_deadzone_x', 'STICK_ANTI_DEADZONE_X', 'float', 0.0, 0.5, None),     # 0.1.45
-    ('stick.anti_deadzone_y', 'STICK_ANTI_DEADZONE_Y', 'float', 0.0, 0.5, None),
-    ('stick.anti_deadzone_z', 'STICK_ANTI_DEADZONE_Z', 'float', 0.0, 0.5, None),
-    ('throttle.anti_deadzone', 'THROTTLE_ANTI_DEADZONE', 'float', 0.0, 0.5, None),
-    ('stick.adz_buffer', 'STICK_ADZ_BUFFER', 'float', 0.0, 0.2, None),
-    ('stick.deadzone_x', 'STICK_DEADZONE_X', 'float', 0.0, 0.5, None),              # 0.1.47
-    ('stick.deadzone_y', 'STICK_DEADZONE_Y', 'float', 0.0, 0.5, None),
-    ('stick.deadzone_z', 'STICK_DEADZONE_Z', 'float', 0.0, 0.5, None),
-    ('stick.ramp_min_x', 'STICK_RAMP_MIN_X', 'float', 0.0, 0.5, None),              # 0.1.49
-    ('stick.ramp_min_y', 'STICK_RAMP_MIN_Y', 'float', 0.0, 0.5, None),
-    ('stick.ramp_max_x', 'STICK_RAMP_MAX_X', 'float', 0.5, 1.0, None),
-    ('stick.ramp_max_y', 'STICK_RAMP_MAX_Y', 'float', 0.5, 1.0, None),
-    ('stick.max_angle_x', 'STICK_MAX_ANGLE_X', 'float', 10.0, 120.0, None),         # 0.1.50
-    ('stick.max_angle_y', 'STICK_MAX_ANGLE_Y', 'float', 10.0, 120.0, None),
-    ('stick.max_angle_z', 'STICK_MAX_ANGLE_Z', 'float', 10.0, 120.0, None),
-    ('throttle.accel_threshold', 'THROTTLE_ACCEL_THRESHOLD', 'float', 0.0, 0.2, None),   # 0.1.47: 黄色の領域に入る押し込みの速さ
-    ('throttle.rxry_output', 'THROTTLE_RXRY_OUTPUT', 'bool', None, None, None),          # 0.1.47: VIEW
-    ('view.ref', 'VIEW_REF', 'choice', None, None, VIEW_REFS),
-    ('view.range_yaw_deg', 'VIEW_RANGE_YAW_DEG', 'float', 10.0, 180.0, None),
-    ('view.range_pitch_deg', 'VIEW_RANGE_PITCH_DEG', 'float', 10.0, 90.0, None),
-    ('view.deadzone_deg', 'VIEW_DEADZONE_DEG', 'float', 0.0, 30.0, None),
-    ('view.invert_x', 'VIEW_INVERT_X', 'bool', None, None, None),
-    ('view.invert_y', 'VIEW_INVERT_Y', 'bool', None, None, None),
-    ('view.double', 'VIEW_DOUBLE', 'choice', None, None, VIEW_DOUBLES),                # 0.1.51
-    ('throttle.sensitivity', 'THROTTLE_SENSITIVITY', 'float', 0.3, 5.0, None),          # 0.1.52
-    ('cruise.travel_cut', 'CRUISE_TRAVEL_CUT', 'float', 0.0, 90.0, None),
-    ('cruise.travel_cut_center', 'CRUISE_TRAVEL_CUT_CENTER', 'float', 0.0, 90.0, None),
-    ('panel.bg_alpha', 'PANEL_BG_ALPHA', 'float', 0.0, 1.0, None),
-    ('panel.bg_hide_engine_off', 'PANEL_BG_HIDE_ENGINE_OFF', 'bool', None, None, None),  # 0.1.64: 停止中だけ背景を消す
-    ('panel.bg_shape', 'PANEL_BG_SHAPE', 'choice', None, None, ('circle', 'square', 'none')),
-    ('panel.tilt_deg', 'PANEL_TILT_DEG', 'float', -30.0, 80.0, None),
-    ('panel.side_offset_m', 'PANEL_SIDE_OFFSET_M', 'float', 0.0, 0.5, None),
-    ('panel.below_gap_m', 'PANEL_BELOW_HUD_GAP_M', 'float', -0.3, 0.5, None),
-    ('panel.width_m', 'PANEL_OVERLAY_WIDTH_M', 'float', 0.05, 0.5, None),             # 0.1.61: パネルの幅
-    ('panel.text_scale', 'PANEL_TEXT_SCALE', 'float', 0.5, 2.0, None),                # 0.1.61: パネルの文字の倍率
-    ('panel.select_mark', 'PANEL_SELECT_MARK', 'choice', None, None, ('sector', 'arrow', 'both')),   # 0.1.61: 扇形 / 矢印 / 両方
-    ('panel.arrow_scale', 'PANEL_ARROW_SCALE', 'float', 0.2, 2.0, None),               # 0.1.61: 矢印の長さ
-    ('panel.inner_ring', 'PANEL_INNER_RING', 'bool', None, None, None),                # 0.1.61: 中心の円
-    ('panel.stick_dot', 'PANEL_STICK_DOT', 'bool', None, None, None),                  # 0.1.61: スティックの位置の点 (◎)
-    ('panel.aspect', 'PANEL_ASPECT', 'float', 1.0, 2.0, None),                         # 0.1.61: 横長の割合
-    ('view.double_button', 'VIEW_DOUBLE_BUTTON', 'int', 1, 128, None),
-    ('view.double_key', 'VIEW_DOUBLE_KEY', 'choice', None, None, tuple(sorted(KEY_SCANCODES.keys()))),
-    ('panel.tilt_exec', 'PANEL_TILT_EXEC', 'choice', None, None, PANEL_TILT_EXECS),       # 0.1.54: 0.1.53 の定数を設定に
-    ('panel.tilt_exec_min', 'PANEL_TILT_EXEC_MIN', 'float', 0.5, 0.98, None),
-    ('panel.rearm_margin', 'PANEL_TILT_REARM_MARGIN', 'float', 0.0, 0.2, None),
-    ('panel.slide_exec', 'PANEL_TILT_SLIDE_EXEC', 'bool', None, None, None),
-    ('config.flick_min', 'CONFIG_FLICK_MIN', 'float', 0.5, 1.0, None),
-    ('config.flick_back', 'CONFIG_FLICK_BACK', 'float', 0.3, 0.95, None),
-    ('panel.select_shape', 'PANEL_SELECT_SHAPE', 'choice', None, None, ('straight', 'arc')),
-    ('hud.window_scale', 'HUD_WINDOW_SCALE', 'float', 0.3, 1.5, None),                  # 0.1.60: 覗く窓の大きさ (全体)
-    ('hud.window_width_scale', 'HUD_WINDOW_WIDTH_SCALE', 'float', 0.3, 2.0, None),      # 0.1.60: 覗く窓の横幅
-    ('panel.stick_deadzone', 'PANEL_STICK_DEADZONE', 'float', 0.2, 0.95, None),        # 0.1.55
-    ('panel.stick_release', 'PANEL_STICK_RELEASE', 'float', 0.1, 0.9, None),
-    ('config.exec', 'CONFIG_EXEC', 'choice', None, None, ('flick', 'hold')),
-    ('config.flick_return_sec', 'CONFIG_FLICK_RETURN_SEC', 'float', 0.05, 1.0, None),
-    ('config.hold_exec_sec', 'CONFIG_HOLD_EXEC_SEC', 'float', 0.3, 5.0, None),       # 0.1.62
-    ('engine.double_sec', 'ENGINE_DOUBLE_SEC', 'float', 0.2, 2.0, None),            # 0.1.62
-    ('panel.select_alpha', 'PANEL_SELECT_ALPHA', 'float', 0.0, 1.0, None),
-]
+# (0.1.73) 一覧は vc_settings.py の表から作る (where = drive の行)。(settings の名前, [CONFIG] の変数名, 種類, 下限, 上限, 選べる値)。
+#   表の種類 'floatnull' は、ここでは 'float_or_none'。各設定の説明は言語ファイル (setting.<キー>.help)。
+DRIVE_ASSIST_SETTINGS = [(r[vc_settings.KEY], r[vc_settings.VAR], 'float_or_none' if r[vc_settings.KIND] == 'floatnull' else r[vc_settings.KIND],
+                          r[vc_settings.LO], r[vc_settings.HI], r[vc_settings.CHOICES])
+                         for r in vc_settings.SETTINGS if r[vc_settings.WHERE] == 'drive']
 
 
 def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None, where='settings'):

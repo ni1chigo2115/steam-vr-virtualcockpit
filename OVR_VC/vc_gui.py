@@ -186,13 +186,13 @@ except ImportError:
     wxpg = None
 
 try:                                       # 0.1.21: 言語ファイル (lang/vc_<名前>.json) から表示の文字を引く
-    from OVR_VC import vc_lang, vc_paths
+    from OVR_VC import vc_lang, vc_paths, vc_settings
 except ImportError:                        # python vc_gui.py で直接動かしたとき
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from OVR_VC import vc_lang, vc_paths
+    from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.34'
+VC_GUI_VERSION = '0.1.35'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
@@ -502,248 +502,20 @@ def _spec(key, title, kind, default, help_text, choices=None, lo=None, hi=None, 
             'choices': choices, 'lo': lo, 'hi': hi, 'step': step}
 
 
-SETTING_SPECS = [
-    _spec('throttle.mode', 'スロットルの方式', 'choice', 'A',
-          'A = スロットルを vJoy の RZ に出す。B = ゲームパッド式 (アクセルが SL0、ブレーキが SL1)。', choices=['A', 'B']),
-    _spec('throttle.b_center_neutral', 'B: 中央が中立', 'bool', True,
-          'B モードで、レバーが 50% より上ならアクセル、下ならブレーキにする。'),
-    _spec('brake.method', 'ブレーキの出し方', 'choice', 'pseudo',
-          'pseudo = スロットル出力から引く (0 未満にならない)。axis = ブレーキ専用の軸に出す。button = ブレーキ中に vJoy のボタンを押す。',
-          choices=['pseudo', 'axis', 'button']),
-    _spec('brake.max', 'ブレーキの最大', 'float', 1.0, 'ブレーキの一番強い効き (0〜1)。', lo=0.0, hi=1.0, step=0.05),
-    _spec('brake.curve', 'ブレーキの曲線', 'float', 1.0, '1 = 直線。1 より大きいと、引き始めはやわらかく効く (0.2〜5)。', lo=0.2, hi=5.0, step=0.1),
-    _spec('brake.smooth_sec', 'ブレーキのなめらかさ', 'float', 0.08, 'トリガーに追いつくまでの時間 (秒)。0 = すぐ追いつく。', lo=0.0, hi=1.0, step=0.01),
-    _spec('brake.start', 'ブレーキの効き始め', 'float', 0.10, 'ブレーキが効き始めるトリガーの値 (0〜0.9)。', lo=0.0, hi=0.9, step=0.01),
-    _spec('brake.full', 'ブレーキの全開', 'float', 0.95, '全開のブレーキになるトリガーの値 (0.1〜1)。', lo=0.1, hi=1.0, step=0.01),
-    _spec('brake.axis', 'ブレーキの軸', 'choice', 'HID_USAGE_SL1', 'method が axis のとき、ブレーキを出す vJoy の軸。', choices=VJOY_AXES),
-    _spec('brake.button', 'ブレーキのボタン', 'int', 28, 'method が button のとき、押す vJoy のボタン番号 (1〜128)。', lo=1, hi=128, step=1),
-    _spec('brake.button_on', 'ボタンを押す量', 'float', 0.5, 'ボタンを押すブレーキ量 (0〜1)。', lo=0.0, hi=1.0, step=0.05),
-    _spec('panel.double_click_sec', 'パネル: 二度引きの間隔', 'float', 0.40,
-          'トリガーを 2 回引く間隔がこの秒数以内なら、ダブルクリック。クルーズの入り切りと VIEW のボタン (0.1〜1.5)。旧 cruise.double_click_sec。',
-          lo=0.1, hi=1.5, step=0.05),
-    _spec('cruise.double_tilt_sec', 'クルーズ: 二度倒しの間隔', 'float', 0.60,
-          'CRUISE の方向にスティックを 2 回倒す間隔がこの秒数以内なら、通常 / 中央クルーズの切り替え (0.1〜1.5)。', lo=0.1, hi=1.5, step=0.05),
-    _spec('cruise.exit_on_move', 'クルーズ: 動かして終える', 'floatnull', None,
-          'null = トリガーの二度引きだけでクルーズを終える。数値 = つかんだレバーがこれだけ動いても終える (0〜1)。', lo=0.0, hi=1.0, step=0.01),
-    _spec('cruise.adjust', 'クルーズ: つかんだとき', 'choice', 'temporary',
-          'temporary = つかんでいる間だけレバーの値 (離すと戻る)。set = 離したところを新しいクルーズの値にする。locked = 変わらない。',
-          choices=['temporary', 'set', 'locked']),
-    _spec('cruise.travel_cut', 'クルーズ: 稼働距離を短く (%)', 'float', 0.0,
-          'クルーズ中にスロットルをつかんだとき、0〜100% に動かす手の距離を何 % 短くするか (0〜90)。50 = 半分の距離。'
-          '感度は throttle.sensitivity ÷ (1 − 割合) になる。', lo=0.0, hi=90.0, step=5.0),
-    _spec('cruise.travel_cut_center', 'C クルーズ: 稼働距離を短く (%)', 'float', 0.0,
-          'C クルーズ (センター) のときの同じもの (0〜90)。', lo=0.0, hi=90.0, step=5.0),
-    _spec('stick.anti_deadzone_x', 'アンチデッドゾーン: 左右 (ロール)', 'float', 0.0,
-          '操縦桿の左右 (ロール)。0 から動き始めた瞬間に、出力をこの値から始める (ゲーム側のデッドゾーンを打ち消す。0.20 ≒ Steam の 6500)。',
-          lo=0.0, hi=0.5, step=0.01),
-    _spec('stick.anti_deadzone_y', 'アンチデッドゾーン: 前後 (ピッチ)', 'float', 0.0,
-          '操縦桿の前後 (ピッチ)。0 から動き始めた瞬間に、出力をこの値から始める (0.20 ≒ Steam の 6500)。',
-          lo=0.0, hi=0.5, step=0.01),
-    _spec('stick.anti_deadzone_z', 'アンチデッドゾーン: ひねり (ヨー)', 'float', 0.0,
-          '操縦桿のひねり (ヨー)。0 から動き始めた瞬間に、出力をこの値から始める (0.20 ≒ Steam の 6500)。',
-          lo=0.0, hi=0.5, step=0.01),
-    _spec('throttle.anti_deadzone', 'アンチデッドゾーン: スロットル', 'float', 0.0,
-          'スロットル。0 から動き始めた瞬間に、出力をこの値から始める (0.20 ≒ Steam の 6500)。',
-          lo=0.0, hi=0.5, step=0.01),
-    _spec('stick.adz_buffer', 'アンチデッドゾーンの無視幅', 'float', 0.02,
-          'これより小さい入力は 0 のまま (手のぶれでふらつかないように)。', lo=0.0, hi=0.2, step=0.005),
-    _spec('stick.deadzone_x', 'デッドゾーン: 左右 (ロール)', 'float', 0.0,
-          '中央からこの量までの倒しは 0 にする。その外は端まで引き伸ばす (アンチデッドゾーンとは逆。先にこちらをかける)。',
-          lo=0.0, hi=0.5, step=0.01),
-    _spec('stick.deadzone_y', 'デッドゾーン: 前後 (ピッチ)', 'float', 0.0,
-          '中央からこの量までの倒しは 0 にする。その外は端まで引き伸ばす。', lo=0.0, hi=0.5, step=0.01),
-    _spec('stick.deadzone_z', 'デッドゾーン: ひねり (ヨー)', 'float', 0.0,
-          '中央からこの量までのひねりは 0 にする (ヨーがすぐ入ってしまうとき)。その外は端まで引き伸ばす。', lo=0.0, hi=0.5, step=0.01),
-    _spec('stick.ramp_min_x', '出力ランプ: 最小 (ロール)', 'float', 0.0,
-          'Steam の出力ランプの最小値と同じ考え方。中央からこの量までの倒しは 0 (ドリフト対策。記事のおすすめ 0.03〜0.08)。'
-          'デッドゾーンのあと、アンチデッドゾーンの前にかける (0〜0.5)。', lo=0.0, hi=0.5, step=0.01),
-    _spec('stick.ramp_min_y', '出力ランプ: 最小 (ピッチ)', 'float', 0.0,
-          '中央からこの量までの倒しは 0 (0〜0.5)。', lo=0.0, hi=0.5, step=0.01),
-    _spec('stick.ramp_max_x', '出力ランプ: 最大 (ロール)', 'float', 1.0,
-          'Steam の出力ランプの最大値と同じ考え方。この量まで倒すと出力が端になる (倒す距離が短くなる。1 = 今まで通り、0.5〜1)。',
-          lo=0.5, hi=1.0, step=0.01),
-    _spec('stick.ramp_max_y', '出力ランプ: 最大 (ピッチ)', 'float', 1.0,
-          'この量まで倒すと出力が端になる (1 = 今まで通り、0.5〜1)。', lo=0.5, hi=1.0, step=0.01),
-    _spec('stick.max_angle_x', '角度の範囲: 左右 (ロール)', 'float', 60.0,
-          '操縦桿をこの角度 [度] まで傾けると出力が端になる。小さいほど敏感 (Steam の Dead Zone Outer と同じ働き。10〜120)。',
-          lo=10.0, hi=120.0, step=1.0),
-    _spec('stick.max_angle_y', '角度の範囲: 前後 (ピッチ)', 'float', 60.0,
-          'この角度 [度] まで傾けると出力が端になる。小さいほど敏感 (10〜120)。', lo=10.0, hi=120.0, step=1.0),
-    _spec('stick.max_angle_z', '角度の範囲: ひねり (ヨー)', 'float', 60.0,
-          'この角度 [度] までひねると出力が端になる。ヨーが敏感なら大きくする (10〜120)。', lo=10.0, hi=120.0, step=1.0),
-    _spec('throttle.sensitivity', 'スロットル: 感度', 'float', 1.4,
-          '手の前後の動き × この値でレバーが動く。大きいほど短い距離で 0〜100% (既定 1.4 ≒ 21 cm。0.3〜5)。', lo=0.3, hi=5.0, step=0.1),
-    _spec('throttle.accel_threshold', 'スロットル: 黄色に入る押し込み', 'float', 0.018,
-          '約 80% の所で止まったレバーを、この速さ以上で押し込むと黄色の領域 (100% まで) に入る。'
-          '1 フレームの動き [m] × 感度。小さいほど入りやすい (0〜0.2)。', lo=0.0, hi=0.2, step=0.002),
-    _spec('throttle.rxry_output', 'スロットルの RX / RY を出す', 'bool', True,
-          'false = 左手のひねり (RX) と前後 (RY) を vJoy へ出さない (RX / RY は中央)。VIEW で視点に使うとき向け。'),
-    _spec('view.ref', 'VIEW: 頭の向きの基準', 'choice', 'hud',
-          'VIEW の項目を実行している間、頭の向きを RX / RY に出す。hud = HUD の中心を見た向きが 0。room = ルームの正面 (着座位置のリセットの向き) が 0。',
-          choices=['hud', 'room']),
-    _spec('view.range_yaw_deg', 'VIEW: 左右の角度', 'float', 90.0, '頭を左右にこの角度 [度] 向けたら RX が端。', lo=10.0, hi=180.0, step=5.0),
-    _spec('view.range_pitch_deg', 'VIEW: 上下の角度', 'float', 60.0, '頭を上下にこの角度 [度] 向けたら RY が端。', lo=10.0, hi=90.0, step=5.0),
-    _spec('view.deadzone_deg', 'VIEW: 中央の遊び', 'float', 3.0, 'この角度 [度] までの向きは中央 (0) にする。', lo=0.0, hi=30.0, step=0.5),
-    _spec('view.invert_x', 'VIEW: 左右を逆に', 'bool', False, 'true = 右を向くと RX が小さくなる。'),
-    _spec('view.invert_y', 'VIEW: 上下を逆に', 'bool', False, 'true = 上を向くと RY が小さくなる。'),
-    _spec('view.double', 'VIEW: ダブルクリックで押すもの', 'choice', 'button',
-          'VIEW の項目を二度引き (スティックの項目は二度倒し) したとき。button = 下の vJoy ボタン、key = 下のキー、off = 使わない。'
-          '押している間は VIEW を止め、RX / RY は中央。項目に double を書いたときは、そちらが優先。', choices=['button', 'key', 'off']),
-    _spec('view.double_button', 'VIEW: ダブルクリックのボタン', 'int', 10,
-          'view.double が button のときの vJoy ボタン番号 (1〜128。10 = Xbox の右スティック押し込みの DirectInput 番号)。', lo=1, hi=128, step=1),
-    _spec('view.double_key', 'VIEW: ダブルクリックのキー', 'choice', 'V',
-          'view.double が key のときのキーボードのキー。', choices=sorted(KEY_NAMES)),
-    _spec('dpad.buttons', '十字キーのボタン', 'intlist4_or_null', None,
-          'null = 十字キーは POV だけ。[上, 下, 左, 右] のボタン番号 (1〜128) をカンマで 4 つ書くと、ボタンでも出す。空欄 = null。'),
-    _spec('input.trigger_half', 'トリガー: 半押しの深さ', 'float', 0.25,
-          'この深さ以上引くと「半押し」とみなす (0〜1)。実機で直す出発点。', lo=0.0, hi=1.0, step=0.01),
-    _spec('input.trigger_full', 'トリガー: 引き切りの深さ', 'float', 0.90,
-          'この深さ以上引くと「引き切り」とみなす (0〜1)。', lo=0.0, hi=1.0, step=0.01),
-    _spec('input.trigger_release', 'トリガー: 戻した深さ', 'float', 0.10,
-          'この深さ以下に戻すと「戻した」とみなす。ロックもここで外れる (0〜1)。', lo=0.0, hi=1.0, step=0.01),
-    _spec('input.trigger_half_delay', 'トリガー: 半押しを出すまでの待ち (秒)', 'float', 0.15,
-          '二段 (both / switch) で、半押しの区間に入ってからこの秒数とどまったら半押しを出す。短いと引き切るときに半押しが先に出やすい。lock では使わない。',
-          lo=0.0, hi=1.0, step=0.01),
-    _spec('input.trigger_haptic', 'トリガー: 半押しで震える', 'bool', True,
-          '半押しが成り立ったとき、そのコントローラーを 1 回短く震わせる。'),
-    _spec('input.trigger_mode', 'トリガー: 二段の方式', 'choice', 'lock',
-          'lock = 先に成り立った操作だけ (戻すまで他は出ない)。both = 半押しと引き切りが両方出る (引き切っても半押しは残る)。'
-          'switch = 引き切ると半押しを外す (戻すまで引き切りだけ)。', choices=['lock', 'both', 'switch']),
-    _spec('input.trigger_button_from', 'トリガーのボタンの出し方', 'choice', 'analog',
-          'analog = アナログの値の引き切り (trigger_full) でボタン 1 / 9 を押す。steamvr = SteamVR の「押した」イベント (古い出し方)。',
-          choices=['analog', 'steamvr']),
-    _spec('panel.bg_shape', 'パネル: 背景の形', 'choice', 'circle',
-          'パネルの後ろの薄黒い背景。circle = 丸 (既定)、square = 四角、none = 出さない。', choices=['circle', 'square', 'none']),
-    _spec('panel.bg_alpha', 'パネル: 背景の濃さ', 'float', 0.43,
-          '0 = 透明、1 = 透けない (既定 0.43)。景色が明るくて読みにくいときは大きくする。', lo=0.0, hi=1.0, step=0.05),
-    _spec('panel.tilt_deg', 'パネル: 傾き (度)', 'float', 0.0,
-          'プラスで上の端が奥へ倒れる (斜面を見上げる形)。パネルの中心を軸に回す (-30〜80)。', lo=-30.0, hi=80.0, step=1.0),
-    _spec('panel.side_offset_m', 'パネル: 左右の離れ (m)', 'float', 0.10,
-          'HUD の中心から左右のパネルの中心までの横の距離 [m] (0〜0.5)。', lo=0.0, hi=0.5, step=0.005),
-    _spec('panel.below_gap_m', 'パネル: HUD からの下がり (m)', 'float', 0.02,
-          'HUD の窓の下の端とパネルの上の端の間 [m] (-0.3〜0.5。マイナスで HUD に重なる)。', lo=-0.3, hi=0.5, step=0.005),
-    _spec('panel.width_m', 'パネル: 幅 (m)', 'float', 0.16,
-          '左右のパネルの幅 [m] (0.05〜0.5)。テクスチャの大きさは変えずに、オーバーレイを大きくする。', lo=0.05, hi=0.5, step=0.01),
-    _spec('panel.text_scale', 'パネル: 文字の大きさ', 'float', 1.0,
-          '項目と階層の文字の倍率 (0.5〜2.0)。扇形に入らないときは自動で縮む。', lo=0.5, hi=2.0, step=0.05),
-    _spec('hud.window_scale', 'HUD: 覗く窓の大きさ (全体)', 'float', 1.0,
-          'FAR / FAKEFAR で HUD を切り取る覗く窓の大きさの倍率 (0.3〜1.5)。1.0 = 0.438 x 0.391 m (0.55 m 先)。'
-          '板・部品の角度・倍率は変わらない。機種に合わせて小さくする用。', lo=0.3, hi=1.5, step=0.02),
-    _spec('hud.window_width_scale', 'HUD: 覗く窓の横幅', 'float', 1.0,
-          '覗く窓の横幅だけに掛ける倍率 (0.3〜2.0)。全体の倍率の上に掛ける。横に長く・短くできる。', lo=0.3, hi=2.0, step=0.02),
-    _spec('hud.mode', 'HUD の見せ方 (HUD MODE)', 'choice', 'fakefar',
-          'このプロファイルの HUD の見せ方。書かなければ、全体の設定 (users/vc_user.json) か既定の fakefar。', choices=['fakefar', 'far', 'plate']),
-    _spec('panel.stick_deadzone', 'パネル: 選び始めの倒し量', 'float', 0.60,
-          'スティックをこの倒し量 (0.2〜0.95) 以上倒すと、パネルの項目を選ぶ。', lo=0.2, hi=0.95, step=0.01),
-    _spec('panel.stick_release', 'パネル: 戻したとみなす倒し量', 'float', 0.45,
-          '一度倒したあと、この倒し量 (0.1〜0.9) より内側に戻すと「中央に戻した」とみなす。選び始めより小さく。', lo=0.1, hi=0.9, step=0.01),
-    _spec('panel.select_alpha', 'パネル: 選んだ扇形の濃さ', 'float', 0.78,
-          '選んだ扇形の塗りの濃さ。0 = 透明、1 = 透けない (既定 0.78)。', lo=0.0, hi=1.0, step=0.05),
-    _spec('config.exec', 'コンフィグ: 実行の方式', 'choice', 'flick',
-          'flick = 倒しきって素早く戻すと実行 (既定)。hold = 倒したまま少し待つと実行。どちらでも左トリガーの半押しで実行できる。',
-          choices=['flick', 'hold']),
-    _spec('config.flick_return_sec', 'コンフィグ: flick の戻しの時間 (秒)', 'float', 0.25,
-          '倒しきってから、この秒数 (0.05〜1) 以内に戻すと実行する。', lo=0.05, hi=1.0, step=0.01),
-    _spec('config.hold_exec_sec', 'コンフィグ: 戻せない操作の長押し (秒)', 'float', 1.5, 'POS RESET と右の DEFAULT は、倒したままこの秒数で実行する (誤って実行しないため)。', lo=0.3, hi=5.0, step=0.1),
-    _spec('panel.select_shape', 'パネル: 選んだ扇形の辺', 'choice', 'straight',
-          'straight = 外側と内側の辺を直線にする (既定)。arc = 円弧 (0.1.52 まで)。', choices=['straight', 'arc']),
-    _spec('panel.select_mark', 'パネル: 選んだ項目の印', 'choice', 'both',
-          'sector = 扇形の塗りだけ (0.1.60 まで)。arrow = 中心から項目へ向く矢印だけ。both = 両方 (既定)。', choices=['sector', 'arrow', 'both']),
-    _spec('panel.bg_hide_engine_off', 'パネル: エンジン停止中は背景を消す', 'bool', False,
-          'true = エンジンを止めている間だけ、左右のパネルの背景を消す (ゲームの字幕にかぶさるとき)。'),   # 0.1.64 (本人 12-08)
-    _spec('panel.inner_ring', 'パネル: 中心の円', 'bool', True,
-          '中心の円の線を描く (既定 true)。'),
-    _spec('panel.stick_dot', 'パネル: スティックの位置の点', 'bool', True,
-          'パネルの中心に、スティックの位置を表す点 (◎) を出す (既定 true)。'),
-    _spec('panel.aspect', 'パネル: 横長の割合', 'float', 1.15,
-          '横 / 縦 (1.0〜2.0、既定 1.15)。項目の間隔と背景だけを横に広げる (文字と中心の円は伸ばさない)。幅は panel.width_m x この値。', lo=1.0, hi=2.0, step=0.05),
-    _spec('panel.arrow_scale', 'パネル: 矢印の長さ', 'float', 1.0,
-          '矢印の長さの倍率 (0.2〜2.0)。1.0 = 中心から項目の文字の手前まで。', lo=0.2, hi=2.0, step=0.05),
-    _spec('panel.tilt_exec', 'パネル: 右の倒し実行の方式', 'choice', 'centre',
-          'centre = 中央から倒した瞬間に実行 (今まで通り)。threshold = 倒し量が「実行の閾値」を越えた瞬間に実行し、'
-          '「次の実行までの戻し幅」だけ戻すと、また実行できる (中央まで戻さなくてよい)。', choices=['centre', 'threshold']),
-    _spec('panel.tilt_exec_min', 'パネル: 実行の閾値', 'float', 0.80,
-          'threshold のとき、この倒し量 (0.5〜0.98) を越えた瞬間に実行する。', lo=0.5, hi=0.98, step=0.01),
-    _spec('panel.rearm_margin', 'パネル: 次の実行までの戻し幅', 'float', 0.05,
-          'threshold のとき、実行の閾値からこれだけ戻すと、また実行できる (0〜0.2)。小さすぎると閾値の付近の揺れで連発し、'
-          '大きすぎると押し直すときに角度がずれて隣の項目を選びやすい。', lo=0.0, hi=0.2, step=0.01),
-    _spec('panel.slide_exec', 'パネル: 滑り込みで実行', 'bool', False,
-          'threshold のとき、閾値を越えたまま隣の項目へ滑り込んでも実行する。false = 一度戻してから越えた項目だけ実行する。'),
-    _spec('config.flick_min', 'コンフィグ: flick の倒しきり', 'float', 0.80,
-          'コンフィグのパネルで、この倒し量 (0.5〜1) まで倒すと「倒しきり」。', lo=0.5, hi=1.0, step=0.01),
-    _spec('config.flick_back', 'コンフィグ: flick の戻し', 'float', 0.75,
-          '倒しきった後、0.25 秒以内にこの倒し量より内側へ戻すと実行する (0.3〜0.95。倒しきりより小さく)。', lo=0.3, hi=0.95, step=0.01),
-    _spec('panel.glyph_side', 'パネル: 印を出す側', 'choice', 'left',
-          'パネルのラベルの横に、割り当てたボタンのパッドの印を自動で出す位置。off = 出さない。', choices=GLYPH_SIDES),
-    _spec('panel.glyph_map', 'パネル: ボタン番号と印の対応', 'glyphmap', GLYPH_MAP_DEFAULT,
-          '{"vJoy のボタン番号": "印の名前"} の形。印の名前は ' + ' '.join(GLYPH_NAMES) + ' のどれか。書くと既定の表の代わりになる。'),
-    # 0.1.16: 起動時の設定 (_joystick.py の STARTUP_SETTINGS)。0.1.17: (HUD REBOOT) の付いたものは HUD REBOOT で、ほかはその場で効く
-    _spec('hud.board_dist_m', 'HUD: 板の距離 [m] (HUD REBOOT)', 'float', 0.55,
-          '目から板 (HUD の部品を並べる面) までの距離 (0.3〜2.0)。部品の角度と、板・覗く窓の見える大きさは保つ (部品の文字は遠いほど小さく見える。'
-          'HUD: 部品の大きさで合わせる)。', lo=0.3, hi=2.0, step=0.01),
-    _spec('hud.mnvr_text', 'HUD: MNVR の表示名 (HUD REBOOT)', 'text', 'MNVR',
-          'MNVR の印の文字 (英大文字・数字・空白 / . - +)。ゲームに合わせて SNAP などに。'),
-    _spec('hud.brake_text', 'HUD: BRAKE の表示名 (HUD REBOOT)', 'text', 'BRAKE', 'BRAKE の印の文字。'),
-    _spec('hud.mnvr_hold_sec', 'HUD: MNVR を残す秒数', 'float', 1.5, 'ボタンを離してから MNVR の印を残す秒数。', lo=0.0, hi=10.0, step=0.1),
-    _spec('hud.brake_hold_sec', 'HUD: BRAKE を残す秒数', 'float', 0.3, 'ブレーキが 0 に戻ってから BRAKE の印を残す秒数。', lo=0.0, hi=10.0, step=0.1),
-    _spec('hud.depth_distance_m', 'HUD: 遠さ [m] (HUD REBOOT)', 'float', 20.0,
-          'FAR / FAKEFAR で HUD を見せる遠さ (板の面から奥へ)。0 = 板に貼り付き。', lo=0.0, hi=200.0, step=1.0),
-    _spec('hud.fakefar_dist_m', 'HUD: FAKEFAR の置き場所 [m]', 'float', 0.56,
-          'FAKEFAR のオーバーレイを板から何 m 奥に置くか。ほかのオーバーレイに隠れない範囲で大きいほど揺れが減る。', lo=0.0, hi=5.0, step=0.01),
-    _spec('hud.far_window_clip', 'HUD: FAR で窓の形に切り抜く', 'bool', True, 'true = SACC のようにガラスの形で切り抜く。'),
-    _spec('hud.part_angle_scale', 'HUD: 部品の密度 (HUD REBOOT)', 'float', 0.7,
-          '配置表の角度に掛ける倍率。小さいほど部品が十字線の方へ寄る (大きさは変えない)。', lo=0.3, hi=1.5, step=0.01),
-    _spec('hud.scale', 'HUD: 部品の大きさ (HUD REBOOT)', 'float', 0.85, 'HUD の部品の大きさの倍率 (位置の角度は変えない)。', lo=0.4, hi=1.5, step=0.01),
-    _spec('hud.row_bg_alpha', 'HUD: 通知の段の背景の濃さ (HUD REBOOT)', 'float', 0.35, '文字の下の黒い薄板の濃さ (0 = 無し)。', lo=0.0, hi=1.0, step=0.05),
-    _spec('hud.clock', 'HUD: 時計を出す (HUD REBOOT)', 'bool', True, '左の時計の段。'),
-    _spec('hud.clock_tenths', 'HUD: 時計に 0.1 秒の桁 (HUD REBOOT)', 'bool', True, '動画と見比べる用。false にすると描き直しが減る。'),
-    _spec('hud.version_show', 'HUD: 版の表記を出す (HUD REBOOT)', 'bool', True, '右上の版の表記。'),
-    _spec('hud.splash_sec', 'HUD: 起動時の表示の秒数 (HUD REBOOT)', 'float', 5.0, '起動時に真ん中に出すシステム名の秒数 (0 = 出さない)。', lo=0.0, hi=30.0, step=0.5),
-    _spec('hud.log', 'HUD: デバッグログを出す (HUD REBOOT)', 'bool', True, 'HUD の左上のログ。'),
-    _spec('hud.ind_sec', 'HUD: 通知の段を残す秒数', 'float', 2.0, '通知の段 (pulse) を、ボタンを離してから残す秒数の既定 (段ごとの秒数が優先)。', lo=0.0, hi=60.0, step=0.5),
-    _spec('hud.bank_scale', 'HUD: バンク角の目盛り (HUD REBOOT)', 'bool', True, 'クロスヘアの下の弧の目盛り (SACC と同じ。指す印は出さない)。'),
-    # 0.1.17: EngineStart (パネルの項目 engine_start をダブルトリガー)
-    _spec('engine.double_sec', 'エンジン: ダブルトリガーの間 (秒)', 'float', 0.6, 'ENGINE START の 2 回の実行をダブルとみなす間。', lo=0.2, hi=2.0, step=0.05),
-    _spec('engine.start_off', 'エンジン: 止めた状態で起動', 'bool', False, 'true = 起動したらエンジンを止めた状態 (HUD なし、ゲームへの出力なし)。パネルの ENGINE START をダブルトリガーでかける。'),
-    _spec('engine.reboot_on_start', 'エンジン: かけたら HUD REBOOT', 'bool', False, 'true = エンジンをかけたとき HUD をパネルごと作り直す。false = 隠した HUD を出し直すだけ。'),
-    _spec('engine.off_pad', 'エンジン: 止めている間もボタンと十字キー', 'bool', False, 'true = エンジンを止めている間も、ボタンと十字キー (POV) をゲームへ出す (ゲームのメニュー用)。HUD は止まっているので十字の印は出ない。'),
-    _spec('engine.off_allow_all', 'エンジン: 止めている間もパネルの全項目', 'bool', False, 'true = エンジンを止めている間も、パネルの全項目を見せて使える (ENGINE START・CONFIG・VIEW 以外も)。ゲームへの軸・スロットルの出力は止めたまま。false = 許した項目だけ (ほかは文字なしで選べるだけ)。'),
-    _spec('engine.keep_window', 'エンジン: 止めている間も窓のふち', 'bool', True, 'true = エンジンを止めている間も、HUD の覗く窓のふち (縦線) は出す (中身だけ消す)。false = HUD ごと隠す。'),
-    _spec('engine.boot_once', 'エンジン: 起動の流れは 1 回目だけ', 'bool', False, 'true = 起動の流れ (バーとロゴ) を出すのは 1 回目のエンジン始動だけ。2 回目からはすぐ HUD を出す。false = かけるたびに出す。'),
-    _spec('hud.boot_sequence', 'HUD: 起動の流れ (バーとロゴ) (HUD REBOOT)', 'bool', True,
-          'true = 起動とエンジン始動のときに、ログ・進み具合のバー・ロゴを出してから HUD を出す。false = ロゴだけ (早く始めたいとき)。'),
-    _spec('hud.mnvr_buttons', 'HUD: MNVR を光らせる vJoy のボタン', 'intlist_or_null', None,
-          'ここに書いた vJoy のボタン (1〜128、カンマで区切る) が押されている間、HUD の MNVR を光らせる。ボタンの割り当てでもパネルでも、'
-          'どちらから出したボタンでも光る。空 = パネルの項目の "hud": "mnvr" だけ。'),
-    _spec('hud.bank_wide', 'HUD: バンク角の目盛りを 45° まで (HUD REBOOT)', 'bool', False, 'true = SACC のように広く。45° の線をよけるため、操作インジケーターは左下へ動く。'),
-    _spec('hud.bank_center', 'HUD: バンク角の真ん中の 3 本線 (HUD REBOOT)', 'bool', True, '真下の 0° (長) と ±5° (短)。SACC と同じで既定は出す。false で消す。'),
-    _spec('hud.bank_radius_deg', 'HUD: バンク角の目盛りの半径 [度] (HUD REBOOT)', 'float', 11.8, '十字線から弧のいちばん下までの角度。大きいほど外 (下) へ。', lo=5.0, hi=25.0, step=0.1),   # 0.1.64 (本人 12-09)
-    _spec('hud.indicator_wide_x_deg', 'HUD: 45° のときの操作インジケーター 横 [度] (HUD REBOOT)', 'float', -12.7, 'バンク角を 45° まで出すときの位置。0 に近いほど内側。', lo=-30.0, hi=0.0, step=0.1),
-    _spec('hud.indicator_wide_y_deg', 'HUD: 45° のときの操作インジケーター 縦 [度] (HUD REBOOT)', 'float', -10.0, '大きい (0 に近い) ほど上。', lo=-30.0, hi=10.0, step=0.1),
-    _spec('hud.debug_crosshair', 'HUD: 基準の十字線', 'bool', True, 'FAKEFAR / FAR で基準の目の真正面に出す十字線 (U キーでも切り替え)。'),
-    _spec('hud.crosshair_gap_px', 'HUD: 十字線の真ん中の空き [px]', 'float', 30.0, '中心から腕の始まりまで (0 = 空けない)。その場で効く。', lo=0.0, hi=50.0, step=1.0),   # 0.1.64 (本人 12-09)
-    _spec('hud.crosshair_dot', 'HUD: 十字線の真ん中の点', 'bool', True, 'true = 十字線の真ん中に点を描く。その場で効く。'),
-    _spec('hud.crosshair_dot_px', 'HUD: 十字線の点の大きさ [px]', 'float', 4.833, '真ん中の点の一辺。', lo=1.0, hi=20.0, step=1.0),
-    _spec('exp.cruise', 'クルーズを使う (CRUISE_MODE_ENABLED)', 'bool', True, 'false = パネルの CRUISE の項目を実行しても何もしない。'),
-    _spec('exp.panel_press_sec', 'パネル: ボタンを押している時間 (PANEL_PRESS_SEC)', 'float', 0.10, 'パネルの項目でボタンを出すときの押す時間 [秒]。', lo=0.02, hi=1.0, step=0.01),
-    _spec('exp.config_gesture_sec', 'コンフィグに入る長さ (CONFIG_GESTURE_SEC)', 'float', 1.5, '両スティックを上に保つ時間 [秒]。', lo=0.5, hi=5.0, step=0.1),
-    _spec('exp.joy_legacy_scaling', '操縦桿: 古い計算 (JOY_LEGACY_SCALING)', 'bool', False,
-          'true = 角度 x sin(θ/2) の古い計算に戻す (新旧の比較用。第三の入力の検討のために残す)。'),
-    _spec('exp.joy_align_to_grab_heading', '操縦桿: つかんだ向きに軸をそろえる (JOY_ALIGN_TO_GRAB_HEADING)', 'bool', True,
-          'true = つかんだ瞬間のコントローラーの向きに軸をそろえる (プレイエリアの向きに依存しない)。'),
-    _spec('exp.hud_opacity', 'HUD: 不透明度 (HUD_OPACITY) (HUD REBOOT)', 'float', 0.85, '線・文字・記号の不透明度 (0.8〜1.0 が目安)。', lo=0.1, hi=1.0, step=0.05),
-    _spec('exp.hud_softness', 'HUD: やわらかさ (HUD_SOFTNESS) (HUD REBOOT)', 'float', 0.15, '縮小したときのやわらかさ。0 = くっきり。', lo=0.0, hi=1.0, step=0.05),
-    _spec('exp.hud_render_scale', 'HUD: 内部の絵の細かさ (HUD_RENDER_SCALE) (HUD REBOOT)', 'float', 1.5,
-          '1.0 = 以前と同じ、2.0 = 縦横 2 倍 (なめらかだが描き直しが重くなる)。', lo=0.5, hi=3.0, step=0.1),
-    _spec('exp.hud_glow_strength', 'HUD: にじむ光の濃さ (HUD_GLOW_STRENGTH) (HUD REBOOT)', 'float', 0.35, '文字と線のまわりの光。', lo=0.0, hi=1.0, step=0.05),
-    _spec('exp.hud_font_test', 'HUD: フォント確認の段 (HUD_FONT_TEST) (HUD REBOOT)', 'bool', True,
-          'デバッグの段にボタン記号の確認を足す (そろそろ要らない。false で段が減る)。'),
-    _spec('exp.throttle_limiter', 'スロットル: リミッター (THROTTLE_ACCELERATOR_LIMITTER)', 'bool', True, 'スロットルを一度止める高さを使う。'),
-    _spec('exp.throttle_limit_ratio', 'スロットル: リミッターの高さ (THROTTLE_ACCEL_LIMIT_RATIO)', 'float', 0.8, '止める高さの割合。', lo=0.1, hi=1.0, step=0.01),
-    _spec('exp.panel_hide_right_in_pov', 'パネル: 十字キーモードで右パネルを隠す', 'bool', False, 'true = 十字キーモードの間、右パネルを隠す。'),
-    _spec('debug.keys', 'コンソールのキー', 'bool', False,
-          'コンソールのキー (ショートカット) を使う。false = キーを押しても何もしない (誤爆を防ぐ)。'),
-]
+# 0.1.35: 設定の部品の一覧は vc_settings.py の表 (キー・種類・既定・範囲・選べる値・刻み) から作る。題と説明は言語ファイル
+#   (setting.<キー>.title / .help)。言語ファイルに無いキーは、キーそのものを題に出す (tools/check_settings.py が全部あるか CI で確かめる)
+def _specs_from_table():
+    out = []
+    for row in vc_settings.SETTINGS:
+        key = row[vc_settings.KEY]
+        ch = row[vc_settings.CHOICES]
+        out.append(_spec(key, vc_lang.get('setting.{}.title'.format(key), key), row[vc_settings.KIND], row[vc_settings.DEFAULT],
+                         vc_lang.get('setting.{}.help'.format(key), ''), choices=list(ch) if ch is not None else None,
+                         lo=row[vc_settings.LO], hi=row[vc_settings.HI], step=row[vc_settings.STEP]))
+    return out
+
+
+SETTING_SPECS = _specs_from_table()
 SETTING_KEYS = [s['key'] for s in SETTING_SPECS]
 # 0.1.5: プロファイルのタブの見出し (キーの頭の部分 → 見出し)。上から順に並べる。どれにも合わないキーは最後の「その他」へ
 SETTING_GROUPS = [
@@ -782,11 +554,7 @@ HUD_STYLE_KEYS = ('hud.row_bg_alpha', 'exp.hud_opacity', 'exp.hud_glow_strength'
 
 
 def _localize_specs():
-    """0.1.22: 設定の名前と説明を言語ファイルから引く (id は setting.<キー>.title / .help)。
-    言語ファイルに無ければコードの日本語のまま。見出しは setting.group.<最初の頭> (例: setting.group.throttle)。"""
-    for s in SETTING_SPECS:
-        s['title'] = vc_lang.get('setting.{}.title'.format(s['key']), s['title'])
-        s['help'] = vc_lang.get('setting.{}.help'.format(s['key']), s['help'])
+    """0.1.22: 設定の見出しを言語ファイルから引く (設定の名前と説明は 0.1.35 から _specs_from_table で引く)。見出しは setting.group.<最初の頭> (例: setting.group.throttle)。"""
     for i, (title, heads) in enumerate(SETTING_GROUPS):
         SETTING_GROUPS[i] = (vc_lang.get('setting.group.' + heads[0].rstrip('.'), title), heads)
 
