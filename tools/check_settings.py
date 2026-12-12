@@ -98,6 +98,8 @@ def table(tree, name, consts):
     if node is None:
         problem('_joystick.py: %s が見つからない' % name)
         return []
+    if not isinstance(node, (ast.List, ast.Tuple)):
+        return []                    # 0.1.73: 表 (vc_settings.py) から作る形。手書きの一覧が無いので突き合わせるものが無い
     rows = []
     for el in node.elts:
         try:
@@ -188,6 +190,12 @@ def check_table(root, gui):
         return 0
     jtree = read_tree(os.path.join(root, 'OVR_VC', '_joystick.py'))
     jconsts = module_consts(jtree)
+    top_names = set()                                 # _joystick.py の直下で代入している名前 ([CONFIG] の変数の置き場所)
+    for node in jtree.body:
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name):
+                    top_names.add(t.id)
     code = {}                                         # key -> (where, var, kind, lo, hi, choices)
     live = set(jconsts.get('STARTUP_LIVE_KEYS', ()))
     for key, var, kind, lo, hi in table(jtree, 'STARTUP_SETTINGS', jconsts):
@@ -212,6 +220,10 @@ def check_table(root, gui):
                     problem('%s: 表と GUI の %s が違う (表 %r / GUI %r)' % (key, name, tv, gv))
             if not same_num(lo, g['lo']) or not same_num(hi, g['hi']):
                 problem('%s: 表と GUI の範囲が違う (表 %s〜%s / GUI %s〜%s)' % (key, lo, hi, g['lo'], g['hi']))
+        if var is not None and var not in top_names:
+            problem('%s: 表の var %s が _joystick.py の直下に無い ([CONFIG] の変数名が違う)' % (key, var))
+        if where in ('startup', 'startup_live', 'drive') and var is None:
+            problem('%s: where = %s なのに var が無い' % (key, where))
         if key == 'view.double_key' and isinstance(jconsts.get('KEY_SCANCODES'), dict):
             if list(choices or []) != sorted(jconsts['KEY_SCANCODES'].keys()):
                 problem('%s: 表の選べる値が KEY_SCANCODES のキーの並びと違う' % key)
@@ -226,7 +238,7 @@ def check_table(root, gui):
                 problem('%s: 表と本体の範囲が違う (表 %s〜%s / 本体 %s〜%s)' % (key, lo, hi, clo, chi))
             if cch is not None and choices is not None and list(cch) != list(choices):
                 problem('%s: 表と本体の選べる値が違う' % key)
-        elif where not in ('profile',):
+        elif code and where not in ('profile',):
             problem('%s: 本体の表に無いのに where = %s' % (key, where))
         if var is not None and var in jconsts and kind != 'text' and not isinstance(jconsts[var], (tuple, list)):
             d = jconsts[var]
