@@ -22,6 +22,7 @@ VC の _joystick.py の機械チェック (PR の自動確認用)
 """
 import ast
 import io
+import os
 import re
 import sys
 import tokenize
@@ -86,8 +87,14 @@ def check_crlf(raw, label):
 APP_VERSION_RE = re.compile(rb"^APP_VERSION\s*=\s*['\"]([^'\"]+)['\"]", re.M)
 
 
-def app_version(raw):
+def app_version(raw, path=None):
     m = APP_VERSION_RE.search(raw)
+    if m is None and path:
+        # 0.1.75: APP_VERSION は vc_version.py に移した。_joystick.py に無ければ、隣の vc_version.py を見る
+        sib = os.path.join(os.path.dirname(os.path.abspath(path)), 'vc_version.py')
+        if os.path.exists(sib):
+            with open(sib, 'rb') as f:
+                m = APP_VERSION_RE.search(f.read())
     return m.group(1).decode('ascii', 'replace') if m else None
 
 
@@ -117,7 +124,7 @@ def main(argv):
         print('OK  文法 (3.5)・改行 (CRLF) を確認: %s' % new_path)
         return 0
 
-    new_ver = app_version(new_raw)
+    new_ver = app_version(new_raw, new_path)
     if new_ver is None:
         problem('%s: APP_VERSION が見つからない' % new_path)
 
@@ -127,7 +134,7 @@ def main(argv):
         except OSError as e:
             print('読めない: %s (%s)' % (base_path, e))
             return 2
-        base_ver = app_version(base_raw)
+        base_ver = app_version(base_raw, base_path)
         if new_raw == base_raw:
             # コードを変えない PR (CI や文書だけの変更) では上げ忘れを見ない
             print('_joystick.py は変更なし (APP_VERSION は見ない): %s' % new_ver)

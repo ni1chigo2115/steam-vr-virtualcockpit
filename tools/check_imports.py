@@ -15,6 +15,13 @@ import sys
 
 FORBIDDEN_TOP = ('wx', 'numpy')
 FORBIDDEN_PKG = ('configurator', 'wheel', '_wheel', '_touchwheel', '_double_joystick')
+# (0.1.75) 約束のあるモジュール: GL・OpenVR・装置を読まない下回り。CI で画面の無い所でも import して試せるようにするため。
+#   vc_hud_parts = HUD の GL を使わない下回り。vc_config / vc_version = 値だけ (標準ライブラリ以外を読まない)。
+NO_DEVICE = {
+    'vc_hud_parts': ('openvr', 'OpenGL', 'glfw', 'wx', 'numpy'),
+    'vc_config': ('openvr', 'OpenGL', 'glfw', 'wx', 'numpy', 'PIL'),
+    'vc_version': ('openvr', 'OpenGL', 'glfw', 'wx', 'numpy', 'PIL'),
+}
 
 
 def top_level_imports(path, pkg_name):
@@ -68,6 +75,13 @@ def main():
                 if os.path.isfile(cand):
                     queue.append((mod, cand))
                     break
+    for mod_name, banned in sorted(NO_DEVICE.items()):
+        path = os.path.join(pkg_dir, mod_name + '.py')
+        if not os.path.isfile(path):
+            continue
+        for imp in top_level_imports(path, 'OVR_VC'):
+            if imp and imp.split('.')[0] in banned:
+                bad.append('%s は %s を読んではいけない (約束)' % (mod_name, imp))
     for b in bad:
         print('NG: ' + b)
     if bad:
