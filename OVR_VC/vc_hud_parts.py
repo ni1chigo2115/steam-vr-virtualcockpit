@@ -93,14 +93,14 @@ def hud_indicator_defs(settings):
     if raw is None:
         return out, warns
     if not isinstance(raw, list):
-        return out, ["hud.indicators は一覧 ([...]) です ({})".format(type(raw).__name__)]
+        return out, [T('log.ind.not_list', t=type(raw).__name__)]
     for i, d in enumerate(raw):
         if not isinstance(d, dict):
-            warns.append("hud.indicators の {} 番目は {{...}} ではないので飛ばします".format(i + 1))
+            warns.append(T('log.ind.not_dict', n=i + 1))
             continue
         label = str(d.get('label') or '').replace('\\n', ' ').replace('\n', ' ').strip().upper()
         if not label:
-            warns.append("hud.indicators の {} 番目に label が無いので飛ばします".format(i + 1))
+            warns.append(T('log.ind.no_label', n=i + 1))
             continue
         btns = d.get('buttons', [])
         if isinstance(btns, int) and not isinstance(btns, bool):
@@ -110,7 +110,7 @@ def hud_indicator_defs(settings):
         btns = [b for b in btns if isinstance(b, int) and not isinstance(b, bool) and 1 <= b <= 128]
         mode = d.get('mode', 'pulse')
         if mode not in HUD_IND_MODES:
-            warns.append("hud.indicators の {} の mode は {} のどれか ({!r})。pulse にします".format(label, ' / '.join(HUD_IND_MODES), mode))
+            warns.append(T('log.ind.mode', label=label, modes=' / '.join(HUD_IND_MODES), mode=mode))
             mode = 'pulse'
         try:
             sec = max(0.0, min(60.0, float(d.get('sec', C.HUD_IND_SEC))))
@@ -119,7 +119,7 @@ def hud_indicator_defs(settings):
         key = str(d.get('id') or label).strip().upper()
         out.append({'key': key, 'label': label, 'buttons': btns, 'mode': mode, 'sec': sec})
     if len(out) > int(C.HUD_IND_SLOTS):
-        warns.append("hud.indicators は {} 個まで出せます (HUD_IND_SLOTS)。{} 個目からは出ません".format(int(C.HUD_IND_SLOTS), int(C.HUD_IND_SLOTS) + 1))
+        warns.append(T('log.ind.too_many', n=int(C.HUD_IND_SLOTS), n1=int(C.HUD_IND_SLOTS) + 1))
     return out, warns
 
 

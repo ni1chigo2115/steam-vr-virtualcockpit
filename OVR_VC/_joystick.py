@@ -193,7 +193,7 @@ class PivotCalibrator:
     def solve(self, ridge=1e-9):
         n = len(self.samples)
         if n < 30:
-            return None, "サンプル不足 ({}件)".format(n)
+            return None, T('log.w.pivot.few', n=n)
         A = [[0.0] * 6 for _ in range(6)]
         B = [0.0] * 6
         for R, t in self.samples:
@@ -211,7 +211,7 @@ class PivotCalibrator:
         for c in range(6):
             piv = max(range(c, 6), key=lambda r: abs(M[r][c]))
             if abs(M[piv][c]) < 1e-12:
-                return None, "回転が足りません (特異)"
+                return None, T('log.w.pivot.rot')
             M[c], M[piv] = M[piv], M[c]
             for r in range(c + 1, 6):
                 f = M[r][c] / M[c][c]
@@ -222,7 +222,7 @@ class PivotCalibrator:
             x[r] = (M[r][6] - sum(M[r][k] * x[k] for k in range(r + 1, 6))) / M[r][r]
         o = (x[0], x[1], x[2])
         if max(abs(v) for v in o) > 0.4:
-            return None, "オフセットが大きすぎます {} (腕も動いた可能性)".format(tuple(round(v, 3) for v in o))
+            return None, T('log.w.pivot.big', o=tuple(round(v, 3) for v in o))
         return o, "ok"
 
 
@@ -358,7 +358,7 @@ def apply_startup_live(key, value):
             _STARTUP_BASE[name] = getattr(C, name)
         if value is None:
             setattr(C, name, _STARTUP_BASE[name])
-            return '既定'
+            return T('log.w.why.default')
         if kind == 'bool' and isinstance(value, bool):
             setattr(C, name, value)
         elif kind == 'float' and isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -467,7 +467,7 @@ class DriveAssist(object):
             cfg = dict(self.cfg)
             for k, cname, kind, lo, hi, choices in DRIVE_ASSIST_SETTINGS:
                 if k.startswith('brake.') and k in sub:
-                    cfg[k] = _assist_setting(sub, k, self.cfg[k], kind, lo, hi, choices, where='ブレーキの項目の args')
+                    cfg[k] = _assist_setting(sub, k, self.cfg[k], kind, lo, hi, choices, where=T('log.w.where.brake_args'))
             if cfg['brake.start'] >= cfg['brake.full']:
                 cfg['brake.start'], cfg['brake.full'] = self.cfg['brake.start'], self.cfg['brake.full']
             self._item_cache[key] = cfg
@@ -476,22 +476,22 @@ class DriveAssist(object):
     def summary(self):
         c = self.cfg
         if c['throttle.mode'] == 'B':
-            thr = 'B (アクセル SL0 / ブレーキ SL1{})'.format('、レバーの真ん中がニュートラル' if c['throttle.b_center_neutral'] else '')
+            thr = T('log.w.assist.thr_b').format(T('log.w.assist.thr_b_center') if c['throttle.b_center_neutral'] else '')
         else:
             thr = 'A (RZ)'
-        return "[Assist] スロットル {}、ブレーキ {} (最大 {:.0f}%、曲がり {:.1f}、なめらか {:.2f} 秒、{:.2f}〜{:.2f})、クルーズ {} (ダブルクリック {:.2f} 秒)".format(
-            thr, self._method_text(c), c['brake.max'] * 100, c['brake.curve'], c['brake.smooth_sec'], c['brake.start'], c['brake.full'],
-            '使う' if C.CRUISE_MODE_ENABLED else '使わない', c['panel.double_click_sec'])
+        return T('log.assist.summary', thr=thr, method=self._method_text(c), bmax=c['brake.max'] * 100, curve=c['brake.curve'],
+                 smooth=c['brake.smooth_sec'], start=c['brake.start'], full=c['brake.full'],
+                 cruise=T('log.w.assist.cruise_on') if C.CRUISE_MODE_ENABLED else T('log.w.assist.cruise_off'), dbl=c['panel.double_click_sec'])
 
     def _method_text(self, cfg):
         if self.cfg['throttle.mode'] == 'B':
             return 'SL1'
         m = cfg['brake.method']
         if m == 'pseudo':
-            return '疑似 (RZ から引く)'
+            return T('log.w.assist.m_pseudo')
         if m == 'axis':
-            return '軸 {}'.format(_axis_short(cfg['brake.axis']))
-        return 'ボタン {} ({:.0f}% 以上)'.format(cfg['brake.button'], cfg['brake.button_on'] * 100)
+            return T('log.w.assist.m_axis').format(_axis_short(cfg['brake.axis']))
+        return T('log.w.assist.m_button').format(cfg['brake.button'], cfg['brake.button_on'] * 100)
 
     def throttle_axes_text(self):
         return 'SL0 / SL1' if self.cfg['throttle.mode'] == 'B' else 'RZ'
@@ -499,17 +499,17 @@ class DriveAssist(object):
     def brake_text(self, args, side):
         """BRAKE の項目を実行したときの [Panel] の行の後ろの文。"""
         cfg = self._item_cfg(args)
-        hand = '左' if side == 'left_game' else '右'
+        hand = T('log.w.side.left') if side == 'left_game' else T('log.w.side.right')
         m = cfg['brake.method']
         if self.cfg['throttle.mode'] == 'B':
-            dest = 'vJoy SL1 に出す (B モード)'
+            dest = T('log.w.brake.dest_b')
         elif m == 'pseudo':
-            dest = 'vJoy RZ (スロットル) から引く'
+            dest = T('log.w.brake.dest_pseudo')
         elif m == 'axis':
-            dest = 'vJoy {} に出す'.format(_axis_short(cfg['brake.axis']))
+            dest = T('log.w.brake.dest_axis').format(_axis_short(cfg['brake.axis']))
         else:
-            dest = '{:.0f}% 以上で vJoy ボタン {} を押す'.format(cfg['brake.button_on'] * 100, cfg['brake.button'])
-        return 'ブレーキ: {}トリガーの引き具合を {} (選んでいる間ずっと)'.format(hand, dest)
+            dest = T('log.w.brake.dest_button', pct=cfg['brake.button_on'] * 100, button=cfg['brake.button'])
+        return T('log.brake.text', hand=hand, dest=dest)
 
     # --- ブレーキ ---
     def brake_frame(self, value, active, args, now):
@@ -557,40 +557,39 @@ class DriveAssist(object):
     def cruise_command(self, action, lever, now):
         """CRUISE の項目をトリガーで実行した (半押しが成り立った)。返り値 = ログの文。"""
         if not C.CRUISE_MODE_ENABLED:
-            return 'vJoy へは出さない (CRUISE_MODE_ENABLED = False)'
+            return T('log.cruise.disabled')
         if action == 'toggle':
             last = self._last_click
             if last is None or now - last > self.cfg['panel.double_click_sec']:
                 self._last_click = now
-                return 'もう一度すぐ引くとクルーズを{} (まだ vJoy へは出さない)'.format('切る' if self.cruise_on else '入れる')
+                return T('log.cruise.click_off' if self.cruise_on else 'log.cruise.click_on')
             self._last_click = None
             action = 'off' if self.cruise_on else 'on'
         if action == 'on':
             if self.cruise_on:
-                return 'もうクルーズ中 (vJoy {} は {} のまま)'.format(self.throttle_axes_text(), self._pct(self.cruise_target()))
+                return T('log.cruise.already', axes=self.throttle_axes_text(), pct=self._pct(self.cruise_target()))
             self.cruise_on = True
             self.cruise_value = float(lever)
             self._lever_at_on = float(lever)
-            return 'クルーズに入る: vJoy {} を {} に保つ{}'.format(
-                self.throttle_axes_text(), self._pct(self.cruise_target()), ' (センター)' if self.cruise_center else '')
+            return T('log.cruise.enter_center' if self.cruise_center else 'log.cruise.enter', axes=self.throttle_axes_text(), pct=self._pct(self.cruise_target()))
         if action == 'off':
-            return self.cruise_off('トリガー')
+            return self.cruise_off(T('log.w.cruise.why_trigger'))
         return self.toggle_center()
 
     def cruise_off(self, why):
         if not self.cruise_on:
-            return 'クルーズ中ではない (vJoy へは出さない)'
+            return T('log.cruise.not_on')
         v = self.cruise_target()
         self.cruise_on = False
         self._events.append(('lever_to', v))
-        return 'クルーズを切る ({}): vJoy {} はスロットルに戻す ({} から続ける)'.format(why, self.throttle_axes_text(), self._pct(v))
+        return T('log.cruise.off', why=why, axes=self.throttle_axes_text(), pct=self._pct(v))
 
     def toggle_center(self):
         self.cruise_center = not self.cruise_center
-        mode = 'センター (50%、CRUISE C)' if self.cruise_center else '標準 (入ったときの値を保つ)'
         if self.cruise_on:
-            return 'クルーズを{}に切り替え: vJoy {} を {} に'.format(mode, self.throttle_axes_text(), self._pct(self.cruise_target()))
-        return '次のクルーズは{} (vJoy へはまだ出さない)'.format(mode)
+            return T('log.cruise.switch_center' if self.cruise_center else 'log.cruise.switch_normal',
+                     axes=self.throttle_axes_text(), pct=self._pct(self.cruise_target()))
+        return T('log.cruise.next_center' if self.cruise_center else 'log.cruise.next_normal')
 
     def cruise_tilt(self, now, key):
         """CRUISE ('toggle') の項目へスティックを倒した。2 回目なら標準 / センターを切り替えて、ログの文を返す。"""
@@ -609,7 +608,7 @@ class DriveAssist(object):
         if abs(float(lever) - self._lever_at_on) < lim:
             return None
         self.cruise_on = False
-        return 'スロットルを動かしたのでクルーズを切る: vJoy {} はスロットルの値 ({}) に戻す'.format(self.throttle_axes_text(), self._pct(lever))
+        return T('log.cruise.moved', axes=self.throttle_axes_text(), pct=self._pct(lever))
 
     def pop_events(self):
         ev, self._events = self._events, []
@@ -632,14 +631,14 @@ class DriveAssist(object):
             self._adjusting = False
             if mode == 'set':
                 return ('set', None)
-            return self.cruise_target(), 'スロットルを離したのでクルーズの値 ({}) に戻す'.format(self._pct(self.cruise_target()))
+            return self.cruise_target(), T('log.cruise.released', pct=self._pct(self.cruise_target()))
         return None, None
 
     def adjust_set(self, lever):
         """(0.1.43) 'set': 離したレバーの値を新しいクルーズの値にする (センターは外す)。"""
         self.cruise_value = float(lever)
         self.cruise_center = False
-        return 'クルーズの値を {} にした (スロットルを離したところ)'.format(self._pct(lever))
+        return T('log.cruise.set', pct=self._pct(lever))
 
     def throttle_outputs(self, lever):
         """今のレバーの値から、vJoy に出す値を返す: {'rz': 0〜1, 'sl0': 0〜1 か None, 'sl1': 0〜1 か None,
@@ -687,10 +686,9 @@ class DriveAssist(object):
 
     def status_lines(self):
         lines = [self.summary()]
-        lines.append("[Assist] ブレーキ {:.0f}% (方式 {})、クルーズ {}{}".format(
-            self.brake_out * 100, self._method_text(self.brake_cfg),
-            ('中 ' + self._pct(self.cruise_target())) if self.cruise_on else 'なし',
-            '、センター' if self.cruise_center else ''))
+        lines.append(T('log.assist.status', brake=self.brake_out * 100, method=self._method_text(self.brake_cfg),
+                       cruise=(T('log.w.assist.cruising').format(self._pct(self.cruise_target())) if self.cruise_on else T('log.w.assist.cruise_none')),
+                       center=T('log.w.assist.centre') if self.cruise_center else ''))
         return lines
 
 
@@ -907,10 +905,10 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             save_user_setting('profile.last', os.path.basename(name), None)   # 0.1.47: 次の起動でこれを読む
         self._print_input_layer()
         self._make_drive_assist()          # 0.1.42: ブレーキとクルーズも新しい settings で作り直す (クルーズは切れる)
-        self._apply_profile_hud_mode('プロファイルの切り替え')   # 0.1.55
-        self._apply_profile_hud_position('プロファイルの切り替え')   # 0.1.56
+        self._apply_profile_hud_mode(T('log.w.why.profile_switch'))   # 0.1.55
+        self._apply_profile_hud_position(T('log.w.why.profile_switch'))   # 0.1.56
         if engine:
-            self.engine_set(not self.engine_setting('engine.start_off'), 'プロファイルの読み込み')   # 0.1.62
+            self.engine_set(not self.engine_setting('engine.start_off'), T('log.w.why.profile_load'))   # 0.1.62
         # 0.1.62: 起動時の設定もプロファイルに合わせる (本人 12-07: 切り替えと HUD REBOOT を繰り返すと視差や段がずれた。
         # 読み込みだけでは HUD を作るときの値が前のプロファイルのまま残り、いつ REBOOT したかで見え方が変わっていた)。
         st = self.inputs.settings if self.inputs is not None else {}
@@ -933,7 +931,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         a = getattr(self, 'assist', None)
         if a is not None and a.cruise_on:
-            print("[Cruise] " + a.cruise_off('ENGINE'))
+            print("[Cruise] " + a.cruise_off(T('log.w.cruise.why_engine')))
         if not on and self.inputs is not None:
             self.inputs.release_all()             # 押しているボタンとキーを離してから止める
             self.inputs.release_panel_buttons()
@@ -1017,11 +1015,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if not isinstance(st, dict) and inp is not None:
             st = inp.settings.get('hud.position')            # プロファイルの JSON に直接書いた位置
         if isinstance(st, dict):
-            hud.apply_position(st, 'プロファイル {}'.format(prof_name))
+            hud.apply_position(st, T('log.w.why.profile_named').format(prof_name))
             return
         g = load_user_settings(None).get('hud.position')
         if isinstance(g, dict):
-            hud.apply_position(g, '全体の users/vc_user.json')
+            hud.apply_position(g, T('log.w.where.global_user'))
             return
         hud.default_position()
         print(T('log.cockpit.hud.05', why=why, v2=prof_name or '-'))
@@ -1036,11 +1034,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         modes = getattr(hud, 'MODES', ())
         s = self.inputs.settings if self.inputs is not None else {}
-        mode, src = s.get('hud.mode'), 'プロファイル'
+        mode, src = s.get('hud.mode'), T('log.w.why.profile')
         if mode not in modes:
             mode, src = load_user_settings(None).get('hud.mode'), 'users/vc_user.json'
         if mode not in modes:
-            mode, src = C.HUD_DEPTH_MODE, '既定'
+            mode, src = C.HUD_DEPTH_MODE, T('log.w.why.default')
         if getattr(hud, 'mode', None) != mode:
             print(T('log.cockpit.config.01', v1=str(mode).upper(), src=src, why=why))
             hud.set_mode(mode)
@@ -1082,19 +1080,19 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             inp.settings[key] = value
         spec = [r for r in DRIVE_ASSIST_SETTINGS if r[0] == key]
         if key == 'hud.mode':
-            self._apply_profile_hud_mode('VC コンソール')
+            self._apply_profile_hud_mode(T('log.w.why.console'))
             what = str(getattr(self.hud, 'mode', '-')).upper() if self.hud is not None else '-'
         elif key == 'hud.position':                       # 0.1.61: VC コンソールの「HUD の上下」(その場で効く。保存は VC コンソール)
             if self.hud is None:
                 return
             if isinstance(value, dict):
-                self.hud.apply_position(value, 'VC コンソール')
+                self.hud.apply_position(value, T('log.w.why.console'))
                 self.hud.save_position()     # users/ の保存もそろえる (起動時は users/ がプロファイルより先に効くため。レビュー 2026-12-05)
             else:
                 self.hud.reset_position()    # users/ の保存も消す
             what = '{} {:+.3f} M'.format(str(self.hud.center).upper(), self.hud._center_adj[self.hud.center][1])
         elif key == 'hud.indicators':                    # 0.1.61: 自分で決める通知の段。次のフレームから効く
-            what = '{} 個'.format(len(hud_indicator_defs(inp.settings)[0]))
+            what = T('log.w.count').format(len(hud_indicator_defs(inp.settings)[0]))
         elif any(r[0] == key for r in STARTUP_SETTINGS):   # 0.1.61: 起動時の設定
             if value is None:
                 inp.settings.pop(key, None)
@@ -1110,7 +1108,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         elif spec and key != 'throttle.mode' and self.assist is not None:
             k, cname, kind, lo, hi, choices = spec[0]
             src = {k: value} if value is not None else {}
-            self.assist.cfg[k] = _assist_setting(src, k, getattr(C, cname), kind, lo, hi, choices, where='VC コンソール')
+            self.assist.cfg[k] = _assist_setting(src, k, getattr(C, cname), kind, lo, hi, choices, where=T('log.w.why.console'))
             self.assist._item_cache = {}
             self.assist.brake_cfg = self.assist.cfg
             what = config_value_text(k, self.assist.cfg[k])
@@ -1141,7 +1139,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self.assist = DriveAssist({})
         self._claimed_axes = set()
         if self.assist.cfg['throttle.mode'] == 'B':
-            self._claim_axes(['HID_USAGE_SL0', 'HID_USAGE_SL1'], 'スロットル B モード')
+            self._claim_axes(['HID_USAGE_SL0', 'HID_USAGE_SL1'], T('log.w.claim.throttle_b'))
         print(self.assist.summary())
 
     def _claim_axes(self, axes, why):
@@ -1174,12 +1172,12 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if not self._user_applied and self.hud is not None and getattr(self.hud, 'initialized', False):
             self._user_applied = True
             us = load_user_settings(None)
-            self._apply_profile_hud_mode('起動時')          # 0.1.55: プロファイル → vc_user.json → 既定
-            self._apply_profile_hud_position('起動時')      # 0.1.56: 位置も同じ順
+            self._apply_profile_hud_mode(T('log.w.why.startup'))          # 0.1.55: プロファイル → vc_user.json → 既定
+            self._apply_profile_hud_position(T('log.w.why.startup'))      # 0.1.56: 位置も同じ順
         if not self._engine_init:
             self._engine_init = True
             if self.engine_setting('engine.start_off'):
-                self.engine_set(False, '起動時 engine.start_off')
+                self.engine_set(False, T('log.w.why.startup_engine'))
             else:
                 self._boot_shown = True   # 0.1.65: 起動したときの流れを 1 回目と数える (engine.boot_once)
         g = self.cfgmode.gesture.frame(lx, ly, rx, ry, now, allowed=not self.is_pov_mode)
@@ -1262,7 +1260,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self.device.set_axis(HID_USAGE_SL1, self._clamp_vjoy(out['sl1'] * 0x8000))
         if out['axis'] is not None:
             axis, v = out['axis']
-            self._claim_axes([axis], 'ブレーキの軸')
+            self._claim_axes([axis], T('log.w.claim.brake_axis'))
             self.device.set_axis(vjoy_axis_id(axis), self._clamp_vjoy(v * 0x8000))
         self._drive_buttons(out['buttons'])
         return out
@@ -2160,7 +2158,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self.__dict__.get('_panel_err_said', {}).pop(side, None)
             except Exception as e:
                 # 0.1.66 (全コードのチェック): 同じエラーは 1 回だけ出す (前は 'error' を覚えても毎フレーム描き直して、秒 60 行出ていた)
-                msg = "[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e)
+                msg = T('log.panel.draw_failed', side=side, exc=type(e).__name__, e=e)
                 said = self.__dict__.setdefault('_panel_err_said', {})
                 if said.get(side) != msg:
                     said[side] = msg

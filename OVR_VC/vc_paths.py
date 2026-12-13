@@ -78,7 +78,7 @@ def _migrate(top, old):
     n = _copy_missing(old, top)
     with io.open(mark, 'w', encoding='utf-8', newline='\n') as f:
         f.write(u'copied from ' + old + u'\n')
-    _state['notes'].append("[Users] {} のファイル {} 個を {} へ写しました (元は残してあります)".format(old, n, top))
+    _state['notes'].append(('log.users.copied', {'old': old, 'n': n, 'new': top}))
 
 
 def _migrate_config(base):
@@ -90,7 +90,7 @@ def _migrate_config(base):
     n = _copy_missing(old, new)
     with io.open(os.path.join(new, CONFIG_MARK), 'w', encoding='utf-8', newline='\n') as f:
         f.write(u'copied from ' + old + u'\n')
-    _state['notes'].append("[Users] {} のファイル {} 個を {} へ写しました (元は残してあります)".format(old, n, new))
+    _state['notes'].append(('log.users.copied', {'old': old, 'n': n, 'new': new}))
 
 
 def users_dir():
@@ -111,16 +111,16 @@ def users_dir():
             chosen = d
             break
         except Exception as e:
-            _state['notes'].append("[Users] {} を使えません ({}): 次の候補へ".format(d, e))
+            _state['notes'].append(('log.users.unusable', {'d': d, 'e': e}))
             continue
     _state['dir'] = chosen
     if chosen is not None:
-        _state['notes'].append("[Users] 設定の置き場所: {}".format(chosen))
+        _state['notes'].append(('log.users.chosen', {'chosen': chosen}))
     return chosen
 
 
 def notes():
-    """決めたときの知らせ (ログに出す 1 行ずつ)。users_dir() を呼んだ後に読む。"""
+    """知らせの一覧: [(言語ファイルの id, {差し込む値}), ...] (文字は持たない。最下層なので vc_lang を読まない。読む側が T で文にする)"""
     return list(_state['notes'])
 
 

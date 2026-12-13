@@ -189,8 +189,8 @@ def _users_dir():
     d = vc_paths.users_dir()
     if not _users_noted[0]:
         _users_noted[0] = True
-        for line in vc_paths.notes():
-            print(line)
+        for note_id, note_kw in vc_paths.notes():
+            print(T(note_id, **note_kw))
     return d
 
 
@@ -289,15 +289,15 @@ def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None
         if kind == 'bool':
             if isinstance(v, bool):
                 return v
-            raise ValueError('true か false')
+            raise ValueError(T('log.w.assist.err_bool'))
         if kind == 'choice':
             if v in choices:
                 return v
-            raise ValueError(' / '.join(str(c) for c in choices) + ' のどれか')
+            raise ValueError(T('log.w.assist.err_choice').format(' / '.join(str(c) for c in choices)))
         if kind == 'float_or_none' and v is None:
             return None
         if isinstance(v, bool):
-            raise ValueError('数で書く')
+            raise ValueError(T('log.w.assist.err_number'))
         v = int(v) if kind == 'int' else float(v)
         if (lo is not None and v < lo) or (hi is not None and v > hi):     # 0.1.67: 範囲の外は端に丸める (既定には戻さない)
             c = v

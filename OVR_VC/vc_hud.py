@@ -85,7 +85,7 @@ class _HudCompositorWatch(object):
         if not self.ok or self.frames <= 0:
             return ""
         n = float(self.frames)
-        return " | SteamVR の合成: {:.0f}回/s, 遅れて出した {:.1f}回/s, 前の画面のまま {:.1f}回/s, GPU (全体 {:.1f}ms うち合成 {:.1f}ms)".format(
+        return T('log.w.comp_watch').format(
             n / dt, self.mispresented / dt, self.dropped / dt, self.total_gpu_sum / n, self.gpu_sum / n)
 
 
@@ -498,7 +498,7 @@ def hud_adjust_predict_extra(delta):
         C.HUD_DEPTH_PREDICT_EXTRA_SEC = round(float(C.HUD_DEPTH_PREDICT_EXTRA_SEC) + delta, 4)
     try:
         frame, _ = _hud_display_timing()
-        fr = " (1フレーム = {:.1f}ms)".format(frame * 1000.0)
+        fr = T('log.w.one_frame').format(frame * 1000.0)
     except Exception:
         fr = ""
     print(T('log.hud.hud.13', hud_depth_predict_extra_sec=C.HUD_DEPTH_PREDICT_EXTRA_SEC, fr=fr))
@@ -1468,16 +1468,12 @@ class HudPlateOverlay(object):
         return self.cycle_mode()
 
     def _mode_text(self):
-        names = {'fakefar': "'fakefar' (通常: 板の {:.2f}m 奥に置いて 20m 先に見せる)",
-                 'far': "'far' (最高の見え方: 本当に {:.0f}m 奥に置く" + ("、窓で切り抜く)" if C.HUD_FAR_WINDOW_CLIP else "、頭の位置は使わない)"),
-                 'plate': "'plate' (互換: 板の上で描き直す)"}
         if self.mode == 'fakefar':
-            s = names['fakefar'].format(self._far_dist())
-        elif self.mode == 'far':
-            s = names['far'].format(self._far_dist())
-        else:
-            return names['plate']
-        return s + " 揺れ: plate の約 {:.0f}%".format(100.0 * self._far_wobble_ratio())
+            return T('log.w.hud.mode.fakefar', dist=self._far_dist(), wobble=100.0 * self._far_wobble_ratio())
+        if self.mode == 'far':
+            return T('log.w.hud.mode.far_clip' if C.HUD_FAR_WINDOW_CLIP else 'log.w.hud.mode.far_noclip',
+                     dist=self._far_dist(), wobble=100.0 * self._far_wobble_ratio())
+        return T('log.w.hud.mode.plate')
 
     def _switch_mode(self):
         """
@@ -1682,7 +1678,7 @@ class HudPlateOverlay(object):
         self._set_sort_order(he, int(C.HUD_OVERLAY_SORT_ORDER))
         self._place()
         err = self._gfx.submit(self._fn_texture, he, ts)
-        self._clear_gl_errors('縦線')
+        self._clear_gl_errors(T('log.w.gl.vline'))
         if err != 0:
             print(T('log.hud.hudwarning.15', err=err))
 
@@ -1835,13 +1831,13 @@ class HudPlateOverlay(object):
             print(T('log.hud.hud.22', src=src, center=self.center, v3=self._center_adj[self.center][1]))
         except Exception as e:
             print(T('log.hud.hud.23', e=e))
-        self.log_base_eye('起動時')
+        self.log_base_eye(T('log.w.why.startup'))
 
     def log_base_eye(self, when):
         """(0.1.47) 基準の目 E0 のシート座標を 1 行出す (目の位置を決める参考のログ。ユーザーの決定 2026-11-25)。"""
         try:
             e0 = self._base_eye()
-            src = 'RECENTER で保存' if self._eye_fixed is not None else ('シート座標の原点' if self._eye_auto else 'HUD_DEPTH_EYE_OFFSET')
+            src = T('log.w.hud.saved_recenter') if self._eye_fixed is not None else (T('log.w.hud.seat_origin') if self._eye_auto else 'HUD_DEPTH_EYE_OFFSET')
             print(T('log.hud.hud.24', when=when, v2=e0[0], v3=e0[1], v4=e0[2], src=src))
         except Exception as e:
             print(T('log.hud.hud.25', e=e))
@@ -1868,7 +1864,7 @@ class HudPlateOverlay(object):
         g = load_user_settings(None).get('hud.position') if self.position_profile else None
         if isinstance(g, dict):
             print(T('log.hud.hud.26'))
-            self.apply_position(g, '全体の users/vc_user.json')
+            self.apply_position(g, T('log.w.where.global_user'))
             return
         print(T('log.hud.hud.27'))
 
@@ -2289,18 +2285,18 @@ class HudPlateOverlay(object):
         src = str(C.HUD_POSE_SOURCE)
         if self._hybrid_on():
             if src == 'display' and C.HUD_DISPLAY_CONTINUOUS:
-                return "display (vsync を待たず {:.1f}ms ごとに、常に {:.1f}ms 先を予測して描いて渡し続ける{})".format(
+                return T('log.w.hud.draw.display_cont').format(
                     1000.0 * float(C.HUD_DISPLAY_INTERVAL_SEC), 1000.0 * (self._display_predict_sec() or 0.0),
-                    "、出力テクスチャ2枚を交互" if len(getattr(self, '_outs', ())) > 1 else "")
+                    T('log.w.hud.draw.two_tex') if len(getattr(self, '_outs', ())) > 1 else "")
             if src == 'display':
-                return "display (vsync ごとに、次の vsync の {:.1f}ms 前に最新の予測で描く)".format(
+                return T('log.w.hud.draw.display_lead').format(
                     1000.0 * float(C.HUD_DISPLAY_RENDER_LEAD_SEC))
-            return "hybrid (vsync ごとに描く。見える方向はゲームの画面の頭の位置から)"
+            return T('log.w.hud.draw.hybrid')
         if src in ('game', 'hybrid'):
-            return "game (ゲームのフレームごとに描く)"
+            return T('log.w.hud.draw.game')
         if src == 'display' and not self.far:
-            return "predict ('plate' では display は使えないため、vsync ごとに予測で描く)"
-        return "predict (vsync ごとに予測で描く)"
+            return T('log.w.hud.draw.predict_plate')
+        return T('log.w.hud.draw.predict')
 
     def _sync_next_time(self):
         """次の予約の時刻 (描画スレッドがそこまでに起きるため)。"""

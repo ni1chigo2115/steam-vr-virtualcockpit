@@ -248,16 +248,14 @@ class InputBus(object):
             if self.buttons[b_id]:
                 on.append("{}({})".format(b_id, '+'.join(self.button_sources(b_id))))
         lines = []
-        lines.append("[Bus] 押下中のボタン (経路): {}".format(' '.join(on) if on else 'なし'))
-        lines.append("[Bus] 軸: {}".format(' '.join(
-            "{:#x}={}".format(a, self.axes[a]) for a in sorted(self.axes.keys())) or 'なし'))
+        lines.append(T('log.bus.status.buttons', v=' '.join(on) if on else T('log.w.none')))
+        lines.append(T('log.bus.status.axes', v=' '.join(
+            "{:#x}={}".format(a, self.axes[a]) for a in sorted(self.axes.keys())) or T('log.w.none')))
         lines.append("[Bus] POV: {}".format(' '.join(
-            "{}={}".format(p, self.povs[p]) for p in sorted(self.povs.keys())) or 'なし'))
-        lines.append("[Bus] 呼び出し {} 回のうち vJoy へ書いたのは {} 回 (知っているボタン {} 個)".format(
-            self.n_calls, self.n_writes, len(self.buttons)))
-        lines.append("[Bus] 同じ値を省く: {} / 書き込みの失敗: {} 回{}".format(
-            'する' if C.INPUT_BUS_SKIP_SAME else 'しない (毎回書く)', self.n_fail,
-            (' (最後: ' + self.last_fail + ')') if self.last_fail else ''))
+            "{}={}".format(p, self.povs[p]) for p in sorted(self.povs.keys())) or T('log.w.none')))
+        lines.append(T('log.bus.status.calls', calls=self.n_calls, writes=self.n_writes, known=len(self.buttons)))
+        lines.append(T('log.bus.status.skip', skip=T('log.w.bus.skip_on') if C.INPUT_BUS_SKIP_SAME else T('log.w.bus.skip_off'), fails=self.n_fail,
+                       last=(T('log.w.bus.last').format(self.last_fail)) if self.last_fail else ''))
         return lines
 
 
@@ -733,10 +731,10 @@ class TriggerState(object):
 
     def zone_text(self):
         if self.full_zone:
-            return '引き切り'
+            return T('log.w.zone.full')
         if self.half_zone:
-            return '半押し'
-        return '戻り'
+            return T('log.w.zone.half')
+        return T('log.w.zone.back')
 
 
 def key_scancode(name):
@@ -851,7 +849,7 @@ class InputLayer(object):
         """bindings = 割り当ての一覧 (無ければ profile、それも無ければコードの既定)。profile = load_input_profile() の結果か None。"""
         self.owner = owner
         self.bus = bus
-        self.profile_name = profile['name'] if profile else '(コードの既定)'
+        self.profile_name = profile['name'] if profile else T('log.w.profile.code_default')
         self.profile_path = profile['path'] if profile else None
         settings = (profile or {}).get('settings') or {}
         self.settings = dict(settings)                              # 0.1.42: DriveAssist も読む
@@ -1118,7 +1116,7 @@ class InputLayer(object):
 
     def _bind_hud_mark(self, name, value, args):
         """(0.1.63) 割り当ての args に "hud" があれば、押している間その HUD の段を光らせる (離してから段の秒数だけ残す。本人 12-07)。"""
-        mark = self._hud_mark_key(args.get('hud'), '割り当て {}'.format(name))
+        mark = self._hud_mark_key(args.get('hud'), T('log.w.mark.binding').format(name))
         if not mark:
             return
         if not hasattr(self, '_hud_mark_held'):
@@ -1198,12 +1196,12 @@ class InputLayer(object):
     def _panel_what(cmd, args):
         """(0.1.48) [Panel] の行に出す「何を押す / 離すか」の短い文。"""
         if cmd == 'key':
-            return 'キーボード ' + '+'.join(key_args_names(args))
+            return T('log.w.what.key').format('+'.join(key_args_names(args)))
         if cmd == 'view':
             return 'VIEW'
         if cmd == 'view_center':
-            return 'RX / RY の中央固定'
-        return 'vJoy ボタン {}'.format(args.get('button'))
+            return T('log.w.what.view_center')
+        return T('log.w.what.button').format(args.get('button'))
 
     def _view_double_click(self, side, slot, row, name, how):
         """(0.1.48) VIEW の項目のダブルクリック。項目の実行 (トリガーなら半押し、スティックで実行する項目なら倒し) の 2 回目が
@@ -1248,14 +1246,14 @@ class InputLayer(object):
             getattr(self, '_cmd_' + dcmd)(dname, True, dargs)
         except Exception as e:
             print(T('log.inout.panel.22', side=side, slot=slot, e=e))
-            return 'ダブルクリック: 出せなかった'
+            return T('log.panel.dbl_failed')
         self._cmd_view_center(dname, True, {})
         hold = (how, side, slot)                         # PANEL_ITEM_HOLD によらず長押しできる
         due = now + C.PANEL_PRESS_SEC
         self._panel_releases.append((due, dcmd, dname, dargs, hold, None))
         self._panel_releases.append((due, 'view_center', dname, {}, hold, None))
-        until = 'トリガーを戻すまで' if how == 'trigger' else 'スティックを戻すまで'
-        return 'ダブルクリック: VIEW を止めて {} を押す ({}。その間 RX / RY は中央)'.format(self._panel_what(dcmd, dargs), until)
+        until = T('log.w.until.trigger') if how == 'trigger' else T('log.w.until.stick')
+        return T('log.panel.dbl_view', what=self._panel_what(dcmd, dargs), until=until)
 
     def _panel_item_press(self, side, slot, row, how='trigger'):
         """(0.1.34) 項目の 'command' と 'args' (割り当てと同じ書き方) を呼ぶ。押して、PANEL_PRESS_SEC 後に離す。
@@ -1266,41 +1264,41 @@ class InputLayer(object):
         HUD の印 ('sig:mnvr') を入れる。返り値 = vJoy へ何を出すかの短い文 (_panel_run が [Panel] の行に足す)。"""
         cmd = row.get('command')
         if cmd is None:
-            return 'vJoy へは出さない'
+            return T('log.panel.nosend')
         if cmd not in PANEL_ITEM_COMMANDS:
             print(T('log.inout.panel.23', v1=', '.join(PANEL_ITEM_COMMANDS), side=side, slot=slot, cmd=cmd))
-            return 'vJoy へは出さない (知らない命令)'
+            return T('log.panel.nosend_cmd')
         args = dict(row.get('args') or {})
         assist = getattr(self.owner, 'assist', None)
         if cmd == 'brake':
-            return assist.brake_text(args, side) if assist is not None else 'vJoy へは出さない (ブレーキの仕組みが無い)'
+            return assist.brake_text(args, side) if assist is not None else T('log.panel.nosend_nobrake')
         if cmd == 'config':
             self.owner._config_request = True       # 0.1.43: Joystick.update が次のフレームでコンフィグモードに入る
-            return 'コンフィグモードへ (vJoy へは出さない)'
+            return T('log.panel.to_config')
         if cmd == 'engine_start':                   # 0.1.61: ダブルトリガーで かける / 止める
             now = time.time()
             last = getattr(self, '_engine_click', None)
             if last is None or now - last > float(assist_cfg(self.owner, 'engine.double_sec', C.ENGINE_DOUBLE_SEC)):
                 self._engine_click = now
-                text = 'ENGINE {}: もう一度で実行'.format('STOP' if self.owner.engine_on else 'START')
+                text = T('log.panel.engine_again', what='STOP' if self.owner.engine_on else 'START')
                 one = row.get('single')             # 0.1.63: 1 回の実行で出すボタン / キー (ゲームのエンジン始動など。パネルの枠の節約。本人 12-07)
                 if isinstance(one, dict) and one.get('command') in ('vjoy_button', 'key'):
                     sub = dict(one)
                     sub.setdefault('hud', row.get('hud'))
-                    text += '。1 回目: ' + str(self._panel_item_press(side, slot, sub, how))
+                    text += T('log.panel.engine_first', first=str(self._panel_item_press(side, slot, sub, how)))
                 elif one is not None:
                     print(T('log.inout.panel.24', side=side, slot=slot))
                 return text
             self._engine_click = None
-            self.owner.engine_set(not self.owner.engine_on, 'パネル')
+            self.owner.engine_set(not self.owner.engine_on, T('log.w.why.panel'))
             return 'ENGINE {}'.format('START' if self.owner.engine_on else 'STOP')
         if cmd == 'cruise':
             action = str(args.get('action', 'toggle'))
             if action not in CRUISE_ACTIONS:
                 print(T('log.inout.panel.25', v1=' / '.join(CRUISE_ACTIONS), side=side, slot=slot, action=action))
-                return 'vJoy へは出さない (知らない action)'
+                return T('log.panel.nosend_action')
             if assist is None:
-                return 'vJoy へは出さない (クルーズの仕組みが無い)'
+                return T('log.panel.nosend_nocruise')
             return assist.cruise_command(action, self.owner.throttle_z.x, time.time())
         name = 'panel.{}.{}'.format(side, slot)
         # (0.1.37) "buttons": [a, b] = 同時押し (MNVR がゲームによっては 2 つのボタンの同時押しなので)
@@ -1314,7 +1312,7 @@ class InputLayer(object):
             text = self._view_double_click(side, slot, row, name, how)   # 0.1.48: 2 回目ならボタン
             if text is not None:
                 return text
-        mark = self._hud_mark_key(row.get('hud'), '{} の {}'.format(side, slot))
+        mark = self._hud_mark_key(row.get('hud'), T('log.w.mark.where').format(side, slot))
         hold_on = bool(row.get('hold', C.PANEL_ITEM_HOLD))
         pressed = []
         for a in many:
@@ -1329,16 +1327,16 @@ class InputLayer(object):
             if mark:
                 self._hud_mark_held.setdefault(mark, set()).add((name, a.get('button')))
         if not pressed:
-            return 'vJoy へは出せなかった'
+            return T('log.panel.send_failed')
         if hold_on:
-            until = 'トリガーを戻すまで' if how == 'trigger' else 'スティックを戻すまで'
+            until = T('log.w.until.trigger') if how == 'trigger' else T('log.w.until.stick')
         else:
-            until = '{:.1f} 秒'.format(C.PANEL_PRESS_SEC)
+            until = T('log.w.until.sec').format(C.PANEL_PRESS_SEC)
         if cmd == 'key':
-            return 'キーボード {} を押す ({}。vJoy へは出さない)'.format(' + '.join(str(b) for b in pressed), until)   # 0.1.47
+            return T('log.panel.press_key', what=' + '.join(str(b) for b in pressed), until=until)   # 0.1.47
         if cmd == 'view':
-            return '頭の向きを vJoy の RX / RY に出す ({})'.format(until)   # 0.1.47
-        return 'vJoy ボタン {} を押す ({})'.format(' + '.join(str(b) for b in pressed), until)
+            return T('log.panel.press_view', until=until)   # 0.1.47
+        return T('log.panel.press_button', what=' + '.join(str(b) for b in pressed), until=until)
 
     def _panel_still_held(self, hold):
         """(0.1.41) 押しっぱなしの項目で、実行した操作がまだ続いているか。"""
@@ -1415,7 +1413,7 @@ class InputLayer(object):
     def cycle_trigger_test(self):
         """コマンド 'trigger_test': 仮の割り当てを なし → 引き切りだけ → 半押しと引き切り → なし の順に切り替える。"""
         self.trigger_test = (self.trigger_test + 1) % 3
-        text = ['なし (ログも止める)', '引き切りだけ', '半押しと引き切り'][self.trigger_test]
+        text = [T('log.w.trgtest.none_stop'), T('log.w.trgtest.full'), T('log.w.trgtest.both')][self.trigger_test]
         print(T('log.inout.trg.02', text=text, v2=self.thresholds[0], v3=self.thresholds[1], v4=self.thresholds[2]))
         if self.trigger_test == 2 and self.trigger_button_from == 'analog' and self.trigger_lock:
             print(T('log.inout.trg.03'))
@@ -1569,24 +1567,22 @@ class InputLayer(object):
 
     def status_lines(self):
         on = sorted(k for k, v in self.values.items() if v is True)
-        lines = ["[Input] 押している入力: {}".format(' '.join(on) if on else 'なし')]
-        lines.append("[Input] トリガーの値: 左 {:.3f} / 右 {:.3f}  (入力が変わった回数 {})".format(
-            float(self.values.get('left.trigger_value', 0.0)), float(self.values.get('right.trigger_value', 0.0)),
-            self.n_events))
-        lines.append("[Input] 十字キー: 方向 {} / {}".format(
-            self.values.get('right.stick_dir', '-'), 'POV' if self.values.get('left.pov_mode') else 'ボタン'))
+        lines = [T('log.input.status.held', v=' '.join(on) if on else T('log.w.none'))]
+        lines.append(T('log.input.status.trigger', left=float(self.values.get('left.trigger_value', 0.0)),
+                       right=float(self.values.get('right.trigger_value', 0.0)), n=self.n_events))
+        lines.append(T('log.input.status.dpad', direction=self.values.get('right.stick_dir', '-'),
+                       mode='POV' if self.values.get('left.pov_mode') else T('log.w.input.buttons')))
         for hand in ('left', 'right'):
             ts = self.triggers[hand]
-            lines.append("[Input] トリガー {}: 値 {:.2f} / 区間 {} / 成り立っている操作 {} (成り立った回数 {})".format(
-                hand, ts.value, ts.zone_text(), {None: 'なし', 'half': '半押し', 'full': '引き切り'}[ts.fired], ts.n_fired))
-        lines.append("[Input] しきい値 半押し {:.2f} / 引き切り {:.2f} / 解除 {:.2f}、確かめ用の割り当て {}".format(
-            self.thresholds[0], self.thresholds[1], self.thresholds[2], ['なし', '引き切りだけ', '半押しと引き切り'][self.trigger_test]))
-        lines.append("[Input] 半押しと引き切り: {} / 振動 {}".format(
-            {'lock': 'ロック (先に成り立った方だけ)', 'both': '二段 (両方)', 'switch': '切り替わる二段 (引き切りで半押しを離す)'}[self.trigger_mode]
-            + ('' if self.trigger_lock else '、半押しの待ち {:.2f} 秒'.format(self.trigger_half_delay)),
-            'あり' if self.trigger_haptic else 'なし'))
-        lines.append("[Input] プロファイル: {} / 割り当て {} 行".format(
-            self.profile_name, sum(len(v) for v in self._bind.values())))
+            fired = {None: T('log.w.none'), 'half': T('log.w.zone.half'), 'full': T('log.w.zone.full')}[ts.fired]
+            lines.append(T('log.input.status.hand', hand=hand, value=ts.value, zone=ts.zone_text(), fired=fired, n=ts.n_fired))
+        lines.append(T('log.input.status.thresholds', half=self.thresholds[0], full=self.thresholds[1], release=self.thresholds[2],
+                       test=[T('log.w.none'), T('log.w.trgtest.full'), T('log.w.trgtest.both')][self.trigger_test]))
+        mode = {'lock': T('log.w.trgmode.lock'), 'both': T('log.w.trgmode.both'), 'switch': T('log.w.trgmode.switch')}[self.trigger_mode]
+        if not self.trigger_lock:
+            mode += T('log.w.trgmode.delay').format(self.trigger_half_delay)
+        lines.append(T('log.input.status.mode', mode=mode, haptic=T('log.w.input.yes') if self.trigger_haptic else T('log.w.none')))
+        lines.append(T('log.input.status.profile', name=self.profile_name, n=sum(len(v) for v in self._bind.values())))
         return lines
 
 
