@@ -1643,3 +1643,51 @@ def read_panel_glyph_settings(settings):
         except (TypeError, ValueError):
             print("[Panel] Warning: 'panel.glyph_map' の番号 {!r} は数ではありません。捨てます".format(k))
     return side, gmap
+
+
+# --- (0.1.76) 設定の読み方 (ブレーキ・クルーズ・視点などの選べる値と、プロファイルの settings を読む関数)。_joystick の DriveAssist とコンフィグ (vc_panel) が使う ---
+VIEW_REFS = ('hud', 'room')
+VIEW_DOUBLES = ('button', 'key', 'off')
+THROTTLE_MODES = ('A', 'B')
+BRAKE_METHODS = ('pseudo', 'axis', 'button')
+BRAKE_AXES = ('HID_USAGE_X', 'HID_USAGE_Y', 'HID_USAGE_Z', 'HID_USAGE_RX', 'HID_USAGE_RY', 'HID_USAGE_RZ', 'HID_USAGE_SL0', 'HID_USAGE_SL1')
+CRUISE_ADJUSTS = ('temporary', 'set', 'locked')
+
+# (0.1.73) 一覧は vc_settings.py の表から作る (where = drive の行)。(settings の名前, [CONFIG] の変数名, 種類, 下限, 上限, 選べる値)。
+#   表の種類 'floatnull' は、ここでは 'float_or_none'。各設定の説明は言語ファイル (setting.<キー>.help)。
+DRIVE_ASSIST_SETTINGS = [(r[vc_settings.KEY], r[vc_settings.VAR], 'float_or_none' if r[vc_settings.KIND] == 'floatnull' else r[vc_settings.KIND],
+                          r[vc_settings.LO], r[vc_settings.HI], r[vc_settings.CHOICES])
+                         for r in vc_settings.SETTINGS if r[vc_settings.WHERE] == 'drive']
+
+def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None, where='settings'):
+    """(0.1.42) settings[key] を読む。kind = 'float' / 'int' / 'bool' / 'choice' / 'float_or_none'。
+    書いていなければ default。形がおかしい値なら警告して default。範囲の外は警告して端に丸める (0.1.67)。"""
+    if key not in settings:
+        return default
+    v = settings[key]
+    try:
+        if kind == 'bool':
+            if isinstance(v, bool):
+                return v
+            raise ValueError('true か false')
+        if kind == 'choice':
+            if v in choices:
+                return v
+            raise ValueError(' / '.join(str(c) for c in choices) + ' のどれか')
+        if kind == 'float_or_none' and v is None:
+            return None
+        if isinstance(v, bool):
+            raise ValueError('数で書く')
+        v = int(v) if kind == 'int' else float(v)
+        if (lo is not None and v < lo) or (hi is not None and v > hi):     # 0.1.67: 範囲の外は端に丸める (既定には戻さない)
+            c = v
+            if lo is not None and c < lo:
+                c = lo
+            if hi is not None and c > hi:
+                c = hi
+            print("[Assist] Warning: {} の '{}' = {!r} は範囲 ({} 〜 {}) の外です。{!r} に丸めます".format(where, key, v, lo, hi, c))
+            return c
+        return v
+    except Exception as e:
+        print("[Assist] Warning: {} の '{}' = {!r} は使えません ({})。{!r} を使います".format(where, key, settings[key], e, default))
+        return default
