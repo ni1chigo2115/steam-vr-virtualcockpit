@@ -370,7 +370,7 @@ _debug_state = {'enabled': None, 'profile': None}
 
 
 def debug_enabled():
-    """(0.1.86) 調査用・入力系のデバッグ命令を使うか。最初に 1 回だけ読む (変えたら再起動で効く)。
+    """(0.1.86) 調査用・入力系のデバッグ命令を使うか。最初に 1 回だけ読む (VC コンソールのスイッチは vc_cmd の debug_enabled でその場で差し替える)。
     (0.1.89) 読む先は users/vc_user.json の settings だけ (その外の一番上に書かれていても読む)。無ければ [CONFIG] の DEBUG_ENABLED。
     プロファイルに書かれていても読まない (起動ログに「無視した」と出す)。どこから読んだかも起動ログに 1 行出す。"""
     v = _debug_state['enabled']

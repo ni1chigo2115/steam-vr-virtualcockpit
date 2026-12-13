@@ -151,7 +151,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
       {"format":"vc-status","format_version":1,"pid","app_version","profile_file","profile_name","profiles":[...],"config_mode","console_hidden","time"}
       time が 5 秒より古い、またはファイルが無いときは「止まっている」とみなす (STATUS_STALE_SEC)。
   - 書く (足す): temp/vc_cmd.txt  1 行に JSON 1 つ (UTF-8、\n 終わり)。毎回、追記モードで開く。
-      {"cmd":"profile_load","file":"x.json"} / {"cmd":"profile_reload"} / {"cmd":"debug","name":"hud_recenter"} / {"cmd":"console","show":true} / {"cmd":"quit"}
+      {"cmd":"profile_load","file":"x.json"} / {"cmd":"profile_reload"} / {"cmd":"debug","name":"hud_recenter"} / {"cmd":"debug_enabled","value":true} / {"cmd":"console","show":true} / {"cmd":"quit"}
   - 書く (上書き): temp/vc_gui_alive.txt  1 秒ごとに str(time.time())。本体はこれが新しい間だけ黒いコンソールを隠す。
       閉じるときは消す (消せなければ 0 を書く)。wx.Timer (TICK_MS) で書く。
   - 保存したプロファイルが本体の今のプロファイルなら、自動で profile_reload を送る。
@@ -192,7 +192,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.38'
+VC_GUI_VERSION = '0.1.39'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = vc_paths.temp_path('vc_log.txt')
@@ -356,7 +356,7 @@ INPUT_KEY_ORDER = ['base', 'unbind', 'bindings']
 BINDING_KEY_ORDER = ['input', 'command', 'args']
 PROFILE_KEY_ORDER = ['id', 'name', 'note']
 
-DEBUG_COMMANDS = [(n, T('gui.debug.' + n)) for n in vc_settings.debug_console_names()]   # 0.1.37: 本体と同じ表 (vc_settings.py の DEBUG_COMMANDS で gui = True のもの)
+DEBUG_COMMANDS = [(n, T('gui.debug.' + n)) for n, _gui, _k in vc_settings.DEBUG_COMMANDS if _gui]   # 0.1.37: 本体と同じ表 (vc_settings.py の DEBUG_COMMANDS で gui = True のもの)
 
 # (0.1.28 2026-12-10 本人) 窓の文字と見本の色の組。'classic' = 0.1.27 までの色。'contrast' = 背景に対して
 #   コントラスト 4.5:1 以上 (WCAG の本文の基準。作業所の ui-ux-pro-max の指針、連絡箱 #163) に暗くした色。
@@ -2292,6 +2292,11 @@ class ConfigTab(wx.Panel):
         """0.1.38: デバッグ命令を使うか。users/vc_user.json の 'debug.enabled' に書く (コクピットを次に起動したときから)。"""
         on = bool(self.debug_check.GetValue())
         path = vc_lang.save_user_setting('debug.enabled', on)
+        vc_settings.set_debug_enabled(on)             # この窓のボタンの出し入れと、動いているコクピットへの知らせ (その場で効く)
+        tab = getattr(self.frame, 'cockpit_tab', None)
+        if tab is not None:
+            tab.apply_debug_visibility()
+        self.frame.send_cmd({'cmd': 'debug_enabled', 'value': on})
         self.msg.SetLabel(T('gui.debug_enabled.saved', path=path) if path else T('gui.debug_enabled.failed'))
 
     def on_grid_font(self, evt):
@@ -3688,6 +3693,7 @@ class CockpitTab(wx.Panel):
             row3.Add(b, 0, wx.RIGHT, 6)
         v.Add(row3, 0, wx.ALL, 10)
         self.SetSizer(v)
+        self.apply_debug_visibility()
 
         self.btn_switch.Bind(wx.EVT_BUTTON, self.on_switch)
         self.btn_reload.Bind(wx.EVT_BUTTON, lambda e: self.frame.send_cmd({'cmd': 'profile_reload'}))
@@ -3696,6 +3702,12 @@ class CockpitTab(wx.Panel):
         for b in self.dbg_btns:
             b.Bind(wx.EVT_BUTTON, self.on_debug)
         self.update_status(None)
+
+    def apply_debug_visibility(self):
+        """0.1.39: debug.enabled が false のとき、調査用・入力系のボタンを隠す (設定タブのスイッチで、すぐ出し入れする)。"""
+        for b in self.dbg_btns:
+            b.Show(vc_settings.debug_allowed(b.dbg_name))
+        self.Layout()
 
     def update_status(self, st):
         """status (動いていれば dict、止まっていれば None) を画面に反映する。1 秒ごとに呼ばれる。
