@@ -24,6 +24,7 @@ import json
 import os
 
 from OVR_VC import vc_paths
+from OVR_VC.vc_lang import T
 
 KEY, VAR, KIND, DEFAULT, LO, HI, CHOICES, STEP, WHERE = range(9)
 
@@ -210,7 +211,7 @@ def _read_user_json(path):
             if isinstance(data, dict) and isinstance(data.get('settings'), dict):
                 return dict(data['settings'])
     except Exception as e:
-        print("[Config] Warning: {} を読めません: {}".format(path, e))
+        print(T('log.settings.config.01', path=path, e=e))
     return {}
 
 
@@ -228,7 +229,7 @@ def _write_user_json(path, settings):
         os.rename(tmp, path)
         return True
     except Exception as e:
-        print("[Config] Warning: {} に書けません: {}".format(path, e))
+        print(T('log.settings.config.02', path=path, e=e))
         return False
 
 
@@ -304,9 +305,9 @@ def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None
                 c = lo
             if hi is not None and c > hi:
                 c = hi
-            print("[Assist] Warning: {} の '{}' = {!r} は範囲 ({} 〜 {}) の外です。{!r} に丸めます".format(where, key, v, lo, hi, c))
+            print(T('log.settings.assist.01', where=where, key_=key, v=v, lo=lo, hi=hi, c=c))
             return c
         return v
     except Exception as e:
-        print("[Assist] Warning: {} の '{}' = {!r} は使えません ({})。{!r} を使います".format(where, key, settings[key], e, default))
+        print(T('log.settings.assist.02', where=where, key_=key, v3=settings[key], e=e, default=default))
         return default

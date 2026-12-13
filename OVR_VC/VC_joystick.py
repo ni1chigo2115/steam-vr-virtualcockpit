@@ -17,6 +17,7 @@ import openvr
 
 from OVR_VC._joystick import Joystick
 from OVR_VC.vrcontroller import Controller
+from OVR_VC.vc_lang import T
 
 FREQUENCY = 60
 
@@ -42,7 +43,7 @@ def _log_mask_change(hand, kind, new_mask):
         for bit in range(64):
             if (changed >> bit) & 1:
                 state = "ON " if (new_mask >> bit) & 1 else "OFF"
-                print("[MASK]", hand.upper(), kind.upper(), "ID", bit, state)
+                print(T('log.launch.mask.01'), hand.upper(), kind.upper(), "ID", bit, state)
         _last_masks[key] = new_mask
 
 
@@ -55,7 +56,7 @@ def poll_controller_state(vrsystem, controller, hand, wheel):
         pressed = int(state.ulButtonPressed)
     except Exception as e:
         if DEBUG:
-            print("[MASK] getControllerState failed:", hand, repr(e))
+            print(T('log.launch.mask.02'), hand, repr(e))
         return
 
     if DEBUG:
@@ -77,7 +78,7 @@ def do_work(vrsystem, left_controller, right_controller, wheel, poses):
             if event.eventType == openvr.VREvent_ButtonTouch:
                 button = event.data.controller.button
                 if DEBUG:
-                    print("LEFT HAND EVENT: BUTTON TOUCH, BUTTON ID", button)
+                    print(T('log.launch.misc.01'), button)
 
                 # 全ボタンタッチ状態を集合に記録
                 if hasattr(wheel, 'set_button_touch'):
@@ -94,7 +95,7 @@ def do_work(vrsystem, left_controller, right_controller, wheel, poses):
             elif event.eventType == openvr.VREvent_ButtonUntouch:
                 button = event.data.controller.button
                 if DEBUG:
-                    print("LEFT HAND EVENT: BUTTON UNTOUCH, BUTTON ID", button)
+                    print(T('log.launch.misc.02'), button)
 
                 # 全ボタンタッチ解除状態を集合に記録
                 if hasattr(wheel, 'set_button_untouch'):
@@ -114,7 +115,7 @@ def do_work(vrsystem, left_controller, right_controller, wheel, poses):
             if event.eventType == openvr.VREvent_ButtonTouch:
                 button = event.data.controller.button
                 if DEBUG:
-                    print("RIGHT HAND EVENT: BUTTON TOUCH, BUTTON ID", button)
+                    print(T('log.launch.misc.03'), button)
 
                 if hasattr(wheel, 'set_button_touch'):
                     wheel.set_button_touch(button, 'right')
@@ -129,7 +130,7 @@ def do_work(vrsystem, left_controller, right_controller, wheel, poses):
             elif event.eventType == openvr.VREvent_ButtonUntouch:
                 button = event.data.controller.button
                 if DEBUG:
-                    print("RIGHT HAND EVENT: BUTTON UNTOUCH, BUTTON ID", button)
+                    print(T('log.launch.misc.04'), button)
 
                 if hasattr(wheel, 'set_button_untouch'):
                     wheel.set_button_untouch(button, 'right')
@@ -186,13 +187,13 @@ def main():
 
     while not hands_got:
         try:
-            print('Searching for left and right hand controllers')
+            print(T('log.launch.misc.05'))
             left, right = get_controller_ids()
             hands_got = True
             for i in range(4):
                 openvr.VRSystem().triggerHapticPulse(right, 0, 3000)
                 time.sleep(0.2)
-            print('left and right hands found')
+            print(T('log.launch.misc.06'))
         except NameError:
             pass
         time.sleep(0.1)

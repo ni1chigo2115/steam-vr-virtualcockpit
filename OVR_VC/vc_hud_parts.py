@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from OVR_VC import vc_config as C
 from OVR_VC.vc_version import APP_NAME, APP_VERSION, APP_BASE_VERSION, app_version_short
+from OVR_VC.vc_lang import T
 
 
 # ==============================================================================
@@ -340,10 +341,10 @@ def hud_load_image(filename, crop=True, quiet=False):
                         img = img.crop(bbox)
                 return img
             except Exception as e:
-                print("[HUD Warning] Failed to load {}: {}".format(filename, e))
+                print(T('log.hudparts.hudwarning.01', filename=filename, e=e))
                 return None
     if not quiet:
-        print("[HUD Warning] {} not found".format(filename))
+        print(T('log.hudparts.hudwarning.02', filename=filename))
     return None
 
 
@@ -627,10 +628,10 @@ class HudFonts:
             try:
                 font = ImageFont.truetype(path, size)
             except Exception as e:
-                print("[HUD Warning] font {} could not be loaded: {}".format(path, e))
+                print(T('log.hudparts.hudwarning.03', path=path, e=e))
         if font is None:
             if name not in self.missing:
-                print("[HUD Warning] font '{}' not found; using the default font".format(name))
+                print(T('log.hudparts.hudwarning.04', name=name))
             self.missing.add(name)
             font = ImageFont.load_default()
         self._cache[key] = font
@@ -1122,12 +1123,9 @@ class HudLayout(object):
                 add(rid, g)
             add('VER', self.version)
             wl, wt, wr, wb = self.window
-            print("[HUD] 配置 (table): 板 {:.3f} x {:.3f} m、覗く窓 {:.3f} x {:.3f} m (どちらも中心 = 基準点 = 十字線)、"
-                  "部品の中心 (水平角 右+, 垂直角 上+) [度]: {}".format(
-                      (wr - wl) * self.mpp_real, (wb - wt) * self.mpp_real,
-                      self.clip_w * self.mpp_real, self.clip_h * self.mpp_real, ', '.join(items)))
+            print(T('log.hudparts.hud.01', v1=(wr - wl) * self.mpp_real, v2=(wb - wt) * self.mpp_real, v3=self.clip_w * self.mpp_real, v4=self.clip_h * self.mpp_real, v5=', '.join(items)))
         except Exception as e:
-            print("[HUD Warning] 配置のログを出せません: {}".format(e))
+            print(T('log.hudparts.hudwarning.05', e=e))
 
     # ---- 操作インジゲータ ----
     def _build_indicator(self):
@@ -1225,7 +1223,7 @@ class HudLayout(object):
                 it['size'] = it.get('size', 16) * mult
                 art = hud_glow(self.assets.fonts.render(it))
             except Exception as e:
-                print("[HUD Warning] text item skipped ({}): {}".format(item, e))
+                print(T('log.hudparts.hudwarning.06', item=item, e=e))
                 continue
             panel = self.panel_on and bool(item.get('panel', False))
             m = self.panel_m if panel else 0
@@ -1242,7 +1240,7 @@ class HudLayout(object):
             try:
                 self.texts.append(self._build_bank())       # 0.1.61: バンク角の目盛り (動かない絵)
             except Exception as e:
-                print("[HUD Warning] バンク角の目盛りを作れません: {}".format(e))
+                print(T('log.hudparts.hudwarning.07', e=e))
 
     def _build_bank(self):
         """(0.1.61) バンク角の目盛り。十字線 (基準点 = px の原点) を中心に、半径 = HUD_BANK_RADIUS_DEG (下向き) の弧に、

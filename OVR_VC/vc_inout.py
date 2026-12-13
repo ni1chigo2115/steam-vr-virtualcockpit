@@ -21,6 +21,7 @@ from OVR_VC import vc_paths
 from OVR_VC.pyvjoy import vjoydevice
 from OVR_VC.vc_hud_parts import _DPAD_DIR_NAMES, hud_indicator_defs
 from OVR_VC.vc_settings import load_user_settings, ENGINE_SETTINGS
+from OVR_VC.vc_lang import T
 
 def vjoy_axis_id(name):
     """(0.1.76) 'HID_USAGE_X' のような軸の名前を、vJoy の軸の番号にする。以前は _joystick.py の globals()[名前] で引いていたが、
@@ -97,9 +98,7 @@ class VirtualDPad:
             now = time.time()
             self.dbg_changes += 1
             if C.DPAD_DEBUG_LOG:
-                print("[DPAD] {} -> {}  R {:.2f} A {:+.1f} TH {:.2f} {}ms".format(
-                    _DPAD_DIR_NAMES.get(self.current_dir, '?'), _DPAD_DIR_NAMES.get(target_dir, '?'),
-                    distance, self.dbg_angle, self.dbg_threshold, int((now - self.dbg_change_time) * 1000)))
+                print(T('log.inout.dpad.01', v1=_DPAD_DIR_NAMES.get(self.current_dir, '?'), v2=_DPAD_DIR_NAMES.get(target_dir, '?'), distance=distance, dbg_angle=self.dbg_angle, dbg_threshold=self.dbg_threshold, v6=int((now - self.dbg_change_time) * 1000)))
             self.dbg_change_time = now
         self.last_dir = self.current_dir
         self.current_dir = target_dir
@@ -292,7 +291,7 @@ def default_input_bindings(button_from=None):
     want = C.TRIGGER_BUTTON_FROM if button_from is None else button_from
     key = want if want in TRIGGER_BUTTON_BINDINGS else 'analog'
     if key != want:
-        print("[Input] Warning: トリガーのボタンの出し方 {!r} は知らない値です。'analog' にします".format(want))
+        print(T('log.inout.input.01', want=want))
     return list(TRIGGER_BUTTON_BINDINGS[key]) + list(C.DEFAULT_INPUT_BINDINGS)
 
 
@@ -323,10 +322,10 @@ def startup_profile_file():
         try:
             last = load_user_settings(None).get('profile.last')
             if last and vc_paths.profile_path(str(last)):
-                print("[Input] 前回のプロファイル {} を読みます (users/vc_user.json の profile.last)".format(last))
+                print(T('log.inout.input.02', last=last))
                 return os.path.basename(str(last))
         except Exception as e:
-            print("[Input] Warning: 前回のプロファイルを調べられません: {}".format(e))
+            print(T('log.inout.input.03', e=e))
     return C.INPUT_PROFILE_FILE
 
 
@@ -338,16 +337,16 @@ def load_input_profile(path):
     if not os.path.isabs(path):
         path = vc_paths.profile_path(path) or os.path.join(INPUT_PROFILE_DIR, path)   # (0.1.70) users/Panel/ → 見本
     if not os.path.exists(path):
-        print("[Input] プロファイルがありません: {}。コードの既定の割り当てで動きます".format(path))
+        print(T('log.inout.input.04', path=path))
         return None
     try:
         with open(path, 'r', encoding='utf-8') as f:
             data = json.load(f)
     except Exception as e:
-        print("[Input] Warning: プロファイルを読めません (JSON が壊れている?): {}: {}".format(path, e))
+        print(T('log.inout.input.05', path=path, e=e))
         return None
     if not isinstance(data, dict) or data.get('format') != 'vc-profile' or data.get('format_version') != 1:
-        print("[Input] Warning: 知らない形のプロファイルなので読みません (format = 'vc-profile'、format_version = 1 だけ読む): {}".format(path))
+        print(T('log.inout.input.06', path=path))
         return None
     prof = data.get('profile') or {}
     name = prof.get('name') or prof.get('id') or os.path.basename(path)
@@ -358,27 +357,25 @@ def load_input_profile(path):
     if base == 'default':
         bindings = default_input_bindings(settings.get('input.trigger_button_from'))
     elif base != 'none':
-        print("[Input] Warning: input.base = {!r} は知らない値です。'default' として読みます".format(base))
+        print(T('log.inout.input.07', base=base))
         bindings = default_input_bindings(settings.get('input.trigger_button_from'))
     unbind = inp.get('unbind') or []                     # 0.1.38
     if unbind:                                           # 0.1.46: 外すのは既定の割り当てだけ (下で足すプロファイルの行は外さない)
         drop = set(input_alias(str(n)) for n in unbind)
         before = len(bindings)
         bindings = [b for b in bindings if b[0] not in drop]
-        print("[Input] {}: input.unbind で既定の割り当てを {} 行外しました ({})".format(
-            os.path.basename(path), before - len(bindings), ', '.join(sorted(drop))))
+        print(T('log.inout.input.08', v1=os.path.basename(path), v2=before - len(bindings), v3=', '.join(sorted(drop))))
     for i, row in enumerate(inp.get('bindings') or []):
         try:
             bindings.append((input_alias(str(row['input'])), str(row['command']), dict(row.get('args') or {})))
         except Exception as e:
-            print("[Input] Warning: {} の input.bindings の {} 行目を読めません: {}".format(os.path.basename(path), i + 1, e))
+            print(T('log.inout.input.09', v1=os.path.basename(path), v2=i + 1, e=e))
     base_settings = dict(settings)
     over = load_user_settings(path)                       # 0.1.43: コンフィグメニューで変えた値 (users/Config/<名前>.json)
     if over:
         settings = dict(settings)
         settings.update(over)
-        print("[Config] {}: users/ に保存した設定を {} 個重ねました ({})".format(
-            os.path.basename(path), len(over), ', '.join(sorted(over.keys()))))
+        print(T('log.inout.config.01', v1=os.path.basename(path), v2=len(over), v3=', '.join(sorted(over.keys()))))
     return {'name': name, 'bindings': bindings, 'settings': settings, 'path': path, 'settings_base': base_settings,
             'id': str(prof.get('id') or os.path.basename(path)),
             'panels': read_panel_definitions(data.get('panels'))}   # 0.1.29
@@ -428,10 +425,10 @@ def _check_panel_folders(root, folders):
                 continue
             target = str(target)
             if target not in folders:
-                print("[Panel] Warning: フォルダ '{}' の '{}' が指す '{}' がありません。この行は捨てます".format(name, slot, target))
+                print(T('log.inout.panel.01', name=name, slot=slot, target=target))
                 del folders[name][slot]
             elif target in path:
-                print("[Panel] Warning: フォルダ '{}' の '{}' が循環しています ('{}')。この行は捨てます".format(name, slot, target))
+                print(T('log.inout.panel.02', name=name, slot=slot, target=target))
                 del folders[name][slot]
             else:
                 visit(target, path + [target])
@@ -442,7 +439,7 @@ def _check_panel_folders(root, folders):
 def _read_panel_side(side, is_left):
     """(0.1.29) 左 (folders あり) か右 (items だけ) の一方を読み、{'root', 'folders'} にする。形が違えば None。"""
     if not isinstance(side, dict):
-        print("[Panel] Warning: パネルの中身は {} の形で書いてください。このパネルは無しで続けます")
+        print(T('log.inout.panel.39'))
         return None
     if is_left:
         root = str(side.get('root', 'main'))
@@ -450,43 +447,42 @@ def _read_panel_side(side, is_left):
     else:
         root = 'main'
         if 'folders' in side:
-            print("[Panel] Warning: right_game にフォルダは書けません。'folders' を捨てます")
+            print(T('log.inout.panel.03'))
         raw_folders = {root: side.get('items') or {}}
     if not isinstance(raw_folders, dict):
-        print("[Panel] Warning: folders は {フォルダ名: {スロット: 項目}} の形で書いてください。このパネルは無しで続けます")
+        print(T('log.inout.panel.40'))
         return None
     folders = {}
     for fname, table in raw_folders.items():
         fname = str(fname)
         if not isinstance(table, dict):
-            print("[Panel] Warning: フォルダ '{}' は {{スロット: 項目}} の形で書いてください。このフォルダは捨てます".format(fname))
+            print(T('log.inout.panel.04', fname=fname))
             continue
         rows = {}
         for slot, row in table.items():
             slot = str(slot)
             if slot not in PANEL_SLOTS:
-                print("[Panel] Warning: フォルダ '{}' のスロット '{}' は使えません (1〜8 だけ)。捨てます".format(fname, slot))
+                print(T('log.inout.panel.05', fname=fname, slot=slot))
                 continue
             if fname != root and slot == PANEL_BACK_SLOT:
-                print("[Panel] Warning: 下の階層の '1' は「戻る」の予約なので書けません (フォルダ '{}')。捨てます".format(fname))
+                print(T('log.inout.panel.06', fname=fname))
                 continue
             if not isinstance(row, dict):
-                print("[Panel] Warning: フォルダ '{}' のスロット '{}' の項目は {{}} の形で書いてください。捨てます".format(fname, slot))
+                print(T('log.inout.panel.07', fname=fname, slot=slot))
                 continue
             if not is_left and 'folder' in row:
-                print("[Panel] Warning: 右パネルの項目にフォルダは書けません (スロット '{}')。'folder' を捨てます".format(slot))
+                print(T('log.inout.panel.08', slot=slot))
                 row = dict((k, v) for k, v in row.items() if k != 'folder')
             rows[slot] = row
         n = len(rows) + (0 if fname == root else 1)
         for slot in sorted(rows.keys()):
             if int(slot) > n:
-                print("[Panel] Warning: フォルダ '{}' の '{}' は届きません (項目は {} 個なので 1〜{} 番だけ選べる。空きは NONE で埋める)".format(
-                    fname, slot, n, n))
+                print(T('log.inout.panel.09', fname=fname, slot=slot, n=n, n_=n))
         folders[fname] = rows
     _check_panel_folders(root, folders)
     latch = side.get('latch', True)                        # 0.1.43
     if not isinstance(latch, bool):
-        print("[Panel] Warning: パネルの latch は true か false で書いてください (今の値 {!r})。true を使います".format(latch))
+        print(T('log.inout.panel.10', latch=latch))
         latch = True
     return {'root': root, 'folders': folders, 'latch': latch}
 
@@ -497,7 +493,7 @@ def read_panel_definitions(raw):
     if raw is None:
         return None
     if not isinstance(raw, dict):
-        print("[Panel] Warning: panels は {'left_game': ..., 'right_game': ...} の形で書いてください。パネルは無しで続けます")
+        print(T('log.inout.panel.11'))
         return None
     left = _read_panel_side(raw['left_game'], True) if 'left_game' in raw else None
     right = _read_panel_side(raw['right_game'], False) if 'right_game' in raw else None
@@ -619,7 +615,7 @@ def build_panel_states(profile):
         try:                                             # 0.1.46: パッドの印 (draw_panel_image が見る)
             side, gmap = read_panel_glyph_settings((profile or {}).get('settings'))
         except Exception as e:
-            print("[Panel] Warning: パッドの印の設定を読めません: {}".format(e))
+            print(T('log.inout.panel.12', e=e))
             side, gmap = 'off', {}
         for ps in out.values():
             ps.glyph_side, ps.glyph_map = side, gmap
@@ -795,7 +791,7 @@ class KeyboardOut(object):
         if self._send is None:
             if not self._warned:
                 self._warned = True
-                print("[Key] Warning: キーボードへ出せません (Windows の SendInput が使えない: {})".format(getattr(self, '_why', '?')))
+                print(T('log.inout.key.01', v1=getattr(self, '_why', '?')))
             return False
         flags = 0x0008 | (0x0001 if ext else 0) | (0 if down else 0x0002)   # SCANCODE | EXTENDEDKEY | KEYUP
         try:
@@ -804,12 +800,12 @@ class KeyboardOut(object):
             n = self._send(1, self._ctypes.byref(inp), self._ctypes.sizeof(inp))
             if n != 1 and not self._warned:
                 self._warned = True
-                print("[Key] Warning: SendInput が 0 を返しました (別のアプリに止められたかもしれない)")
+                print(T('log.inout.key.02'))
             return n == 1
         except Exception as e:
             if not self._warned:
                 self._warned = True
-                print("[Key] Warning: キーを送れません: {}".format(e))
+                print(T('log.inout.key.03', e=e))
             return False
 
     def set(self, sc, down):
@@ -865,24 +861,23 @@ class InputLayer(object):
         self.thresholds = self._read_thresholds(settings)          # (半押し, 引き切り, 解除)
         self.trigger_button_from = settings.get('input.trigger_button_from', C.TRIGGER_BUTTON_FROM)
         if self.trigger_button_from not in TRIGGER_BUTTON_BINDINGS:       # 0.1.67: 知らない値は割り当ても起動の表示も 'analog' にそろえる
-            print("[Input] Warning: 'input.trigger_button_from' の値 {!r} は知らない値です。'analog' にします".format(self.trigger_button_from))
+            print(T('log.inout.input.10', trigger_button_from=self.trigger_button_from))
             self.trigger_button_from = 'analog'
         self.trigger_mode = settings.get('input.trigger_mode', C.TRIGGER_MODE)                    # 0.1.28
         if self.trigger_mode not in TRIGGER_MODES:
-            print("[Input] Warning: 'input.trigger_mode' は {} のどれか (今の値 {!r})。'lock' を使います".format(
-                ' / '.join(TRIGGER_MODES), self.trigger_mode))
+            print(T('log.inout.input.11', v1=' / '.join(TRIGGER_MODES), trigger_mode=self.trigger_mode))
             self.trigger_mode = 'lock'
         self.trigger_lock = self.trigger_mode == 'lock'
         try:
             self.trigger_half_delay = max(0.0, min(1.0, float(settings.get('input.trigger_half_delay', C.TRIGGER_HALF_DELAY_SEC))))   # 0.1.67: 上限 1 秒 (GUI の範囲と同じ)
         except Exception:
-            print("[Input] Warning: 'input.trigger_half_delay' を読めません。{} を使います".format(C.TRIGGER_HALF_DELAY_SEC))
+            print(T('log.inout.input.12', trigger_half_delay_sec=C.TRIGGER_HALF_DELAY_SEC))
             self.trigger_half_delay = C.TRIGGER_HALF_DELAY_SEC
         self.trigger_haptic = self._read_bool(settings, 'input.trigger_haptic', C.TRIGGER_HAPTIC)  # 0.1.26
         self.panels = build_panel_states(profile)   # 0.1.29: 左右のパネルの今の階層 (画面にはまだ出さない)
         for side_name in sorted(self.panels.keys()):
             ps = self.panels[side_name]
-            print("[Panel] {}: ルート '{}'、フォルダ {}".format(side_name, ps.root, ', '.join(sorted(ps.folders.keys()))))
+            print(T('log.inout.panel.13', side_name=side_name, root=ps.root, v3=', '.join(sorted(ps.folders.keys()))))
         if bindings is None and profile:
             bindings = profile['bindings']
         if bindings is None:
@@ -895,10 +890,10 @@ class InputLayer(object):
         self.trigger_test = 0             # 0.1.23: 確かめ用の仮の割り当て 0 = なし / 1 = 引き切りだけ / 2 = 半押しと引き切り
         for name, cmd, args in bindings:
             if cmd not in self.COMMANDS:
-                print("[Input] Warning: 知らない命令 '{}' (入力 '{}')。この割り当ては使いません".format(cmd, name))
+                print(T('log.inout.input.13', cmd=cmd, name=name))
                 continue
             if not self.known_input(name):
-                print("[Input] Warning: 知らない入力の名前 '{}' (書き間違い?)。割り当ては残しますが、届かないかもしれません".format(name))
+                print(T('log.inout.input.14', name=name))
             self._bind.setdefault(name, []).append((cmd, dict(args)))
 
     @staticmethod
@@ -907,7 +902,7 @@ class InputLayer(object):
         v = settings.get(key, default)
         if isinstance(v, bool):
             return v
-        print("[Input] Warning: '{}' は true か false で書いてください (今の値 {!r})。{} を使います".format(key, v, default))
+        print(T('log.inout.input.15', key_=key, v=v, default=default))
         return bool(default)
 
     @staticmethod
@@ -919,10 +914,9 @@ class InputLayer(object):
             release = float(settings.get('input.trigger_release', C.TRIGGER_RELEASE))
             if 0.0 <= release < half <= full <= 1.0:
                 return (half, full, release)
-            print("[Input] Warning: トリガーのしきい値の組み合わせがおかしいので使いません (解除 < 半押し <= 引き切り、0〜1): {} / {} / {}".format(
-                half, full, release))
+            print(T('log.inout.input.16', half=half, full=full, release=release))
         except Exception as e:
-            print("[Input] Warning: トリガーのしきい値を読めません: {}".format(e))
+            print(T('log.inout.input.17', e=e))
         return (C.TRIGGER_HALF, C.TRIGGER_FULL, C.TRIGGER_RELEASE)
 
     def known_input(self, name):
@@ -942,9 +936,9 @@ class InputLayer(object):
             try:
                 getattr(self, '_cmd_' + cmd)(name, False, args)
                 what = self._panel_what(cmd, args)   # 0.1.48: 3 か所の同じ書き方をまとめた
-                print("[Panel] {}: {} を離す (コンフィグへ)".format(name.replace('panel.', '', 1).replace('.', ' ', 1), what))
+                print(T('log.inout.panel.14', v1=name.replace('panel.', '', 1).replace('.', ' ', 1), what=what))
             except Exception as e:
-                print("[Panel] Warning: {} を離せません: {}".format(name, e))
+                print(T('log.inout.panel.15', name=name, e=e))
         self._panel_releases = []
         for held in getattr(self, '_hud_mark_held', {}).values():
             held.clear()
@@ -964,8 +958,7 @@ class InputLayer(object):
         if getattr(self.owner, '_button_log', False):        # 0.1.45: ボタンの番号を確かめる
             name = self.button_name(hand, button)
             alias = [k for k, v in C.INPUT_ALIASES.items() if v == name]
-            print("[BTN] {} SteamVR のボタン {} = {}{} {}".format(hand, button, name,
-                  ' (' + ', '.join(alias) + ')' if alias else '', '押す' if pressed else '離す'))
+            print(T('log.inout.btn.01', hand=hand, button=button, name=name, v4=' (' + ', '.join(alias) + ')' if alias else '', v5=T('log.w.inout.01') if pressed else T('log.w.inout.02')))
         self.set(self.button_name(hand, button), bool(pressed))
 
     def frame(self, left_ctr, right_ctr):
@@ -986,7 +979,7 @@ class InputLayer(object):
         ts.update(value, half_assigned, n_full in self._bind or self.trigger_test >= 1, self.thresholds,
                   self.trigger_mode, time.time(), self.trigger_half_delay)
         if self.trigger_test and ts.zone_text() != old_zone:
-            print("[TRG] {} 区間 {} → {}  (値 {:.2f})".format(hand, old_zone, ts.zone_text(), value))
+            print(T('log.inout.trg.01', hand=hand, old_zone=old_zone, v3=ts.zone_text(), value=value))
         if self.trigger_haptic and ctr is not None and (
                 (ts.half_on and not was_half) or (ts.full_on and not was_full and half_assigned)):
             self.owner._haptic_pulse(ctr, C.TRIGGER_HAPTIC_STRENGTH, C.TRIGGER_HAPTIC_PULSES, C.TRIGGER_HAPTIC_INTERVAL_SEC)
@@ -1021,7 +1014,7 @@ class InputLayer(object):
                 if self._panel_stick_out.get(side) and ps.selected is not None and not self._panel_latches(ps):
                     back = ps.latched if (ps.latched is not None and ps.selectable(ps.latched)) else None
                     ps.select(back or '0')                # 0.1.43: latch: false の項目は、戻すと選びが消える (前の項目へ)
-                    print("[Panel] {}: 中央に戻したので選びを {} に戻す".format(side, back or '-'))
+                    print(T('log.inout.panel.16', side=side, v2=back or '-'))
                 self._panel_stick_out[side] = False
                 continue
             was_out = self._panel_stick_out.get(side)
@@ -1030,7 +1023,7 @@ class InputLayer(object):
             self._panel_stick_out[side] = True
             if slot != ps.selected:
                 ps.select(slot)
-                print("[Panel] {}: 選ぶ {}".format(side, slot))
+                print(T('log.inout.panel.17', side=side, slot=slot))
                 if self._panel_latches(ps):
                     ps.latched = slot                # 0.1.43: 戻り先として覚える
             if not was_out:
@@ -1056,7 +1049,7 @@ class InputLayer(object):
         slide = bool(assist_cfg(self.owner, 'panel.slide_exec', C.PANEL_TILT_SLIDE_EXEC))
         if ps is None or mag < t_min - margin:
             if not st[0]:
-                print("[Panel] {}: 再装填 (倒し量 {:.2f})".format(side, mag))
+                print(T('log.inout.panel.18', side=side, mag=mag))
             st[0], st[1] = True, None
             return
         if ps.selected is None:
@@ -1097,7 +1090,7 @@ class InputLayer(object):
             return
         msg = assist.cruise_tilt(time.time(), (side, '/'.join(ps.stack), slot))
         if msg:
-            print("[Cruise] {} (スティックを 2 回倒した)".format(msg))
+            print(T('log.inout.cruise.01', msg=msg))
 
     def panel_brake_item(self):
         """(0.1.42) ブレーキの項目 ("command": "brake") を選んでいるパネルの (側, 項目)。無ければ (None, None)。
@@ -1120,7 +1113,7 @@ class InputLayer(object):
         ikeys = [d['key'] for d in hud_indicator_defs(self.settings)[0]]         # 0.1.61: 自分で決めた通知の段の名前
         if str(mark).strip().upper() in ikeys:
             return 'ind:' + str(mark).strip().upper()
-        print("[Panel] Warning: hud は {} か通知の段の名前 ({}: {!r})。光らせません".format(' / '.join(PANEL_ITEM_HUD_MARKS), where, mark))
+        print(T('log.inout.panel.19', v1=' / '.join(PANEL_ITEM_HUD_MARKS), where=where, mark=mark))
         return None
 
     def _bind_hud_mark(self, name, value, args):
@@ -1155,8 +1148,7 @@ class InputLayer(object):
                 dropped.append(name)
                 self._bind[name] = keep
         if dropped:
-            print("[Input] {}: {} の元の割り当てを外しました ({})".format(why, ' / '.join(a.replace('HID_USAGE_', '') for a in axes),
-                                                              ', '.join(dropped)))
+            print(T('log.inout.input.18', why=why, v2=' / '.join(a.replace('HID_USAGE_', '') for a in axes), v3=', '.join(dropped)))
         return dropped
 
     def _panel_waits_trigger(self, side):
@@ -1190,7 +1182,7 @@ class InputLayer(object):
         row = ps.table().get(ps.selected) if (ps is not None and ps.selected is not None) else None
         if row is not None and row.get('block_a') is True:
             self._a_held_blocked.add(name)
-            print("[Panel] {}: A を封じました ({} を選んでいる間)".format(name, row.get('label', ps.selected)))
+            print(T('log.inout.panel.20', name=name, v2=row.get('label', ps.selected)))
             return True
         return False
 
@@ -1242,8 +1234,7 @@ class InputLayer(object):
         dcmd = dbl.get('command') if isinstance(dbl, dict) else None
         dargs = dict(dbl.get('args') or {}) if isinstance(dbl, dict) else {}
         if dcmd not in ('vjoy_button', 'key') or (dcmd == 'vjoy_button' and not isinstance(dargs.get('button'), int)):
-            print("[Panel] Warning: {} の {} の double は {{\"command\": \"vjoy_button\", \"args\": {{\"button\": 10}}}} "
-                  "か command 'key' の形で書いてください ({!r})。いつもの VIEW にします".format(side, slot, dbl))
+            print(T('log.inout.panel.21', side=side, slot=slot, dbl=dbl))
             return None
         keep = []
         for e in self._panel_releases:                   # 1 回目の VIEW がまだ続いていれば止める
@@ -1256,7 +1247,7 @@ class InputLayer(object):
         try:
             getattr(self, '_cmd_' + dcmd)(dname, True, dargs)
         except Exception as e:
-            print("[Panel] Warning: {} の {} のダブルクリックを実行できません: {}".format(side, slot, e))
+            print(T('log.inout.panel.22', side=side, slot=slot, e=e))
             return 'ダブルクリック: 出せなかった'
         self._cmd_view_center(dname, True, {})
         hold = (how, side, slot)                         # PANEL_ITEM_HOLD によらず長押しできる
@@ -1277,8 +1268,7 @@ class InputLayer(object):
         if cmd is None:
             return 'vJoy へは出さない'
         if cmd not in PANEL_ITEM_COMMANDS:
-            print("[Panel] Warning: パネルの項目に書ける命令は {} だけです ({} の {}: {!r})".format(
-                ', '.join(PANEL_ITEM_COMMANDS), side, slot, cmd))
+            print(T('log.inout.panel.23', v1=', '.join(PANEL_ITEM_COMMANDS), side=side, slot=slot, cmd=cmd))
             return 'vJoy へは出さない (知らない命令)'
         args = dict(row.get('args') or {})
         assist = getattr(self.owner, 'assist', None)
@@ -1299,7 +1289,7 @@ class InputLayer(object):
                     sub.setdefault('hud', row.get('hud'))
                     text += '。1 回目: ' + str(self._panel_item_press(side, slot, sub, how))
                 elif one is not None:
-                    print("[Panel] Warning: ENGINE START の single は {{\"command\": \"vjoy_button\" か \"key\", \"args\": ...}} の形で書いてください ({} の {})".format(side, slot))
+                    print(T('log.inout.panel.24', side=side, slot=slot))
                 return text
             self._engine_click = None
             self.owner.engine_set(not self.owner.engine_on, 'パネル')
@@ -1307,8 +1297,7 @@ class InputLayer(object):
         if cmd == 'cruise':
             action = str(args.get('action', 'toggle'))
             if action not in CRUISE_ACTIONS:
-                print("[Panel] Warning: クルーズの args の action は {} のどれか ({} の {}: {!r})".format(
-                    ' / '.join(CRUISE_ACTIONS), side, slot, action))
+                print(T('log.inout.panel.25', v1=' / '.join(CRUISE_ACTIONS), side=side, slot=slot, action=action))
                 return 'vJoy へは出さない (知らない action)'
             if assist is None:
                 return 'vJoy へは出さない (クルーズの仕組みが無い)'
@@ -1332,7 +1321,7 @@ class InputLayer(object):
             try:
                 getattr(self, '_cmd_' + cmd)(name, True, a)
             except Exception as e:
-                print("[Panel] Warning: {} の {} を実行できません: {}".format(side, slot, e))
+                print(T('log.inout.panel.26', side=side, slot=slot, e=e))
                 continue
             pressed.append('+'.join(key_args_names(a)) if cmd == 'key' else 'VIEW' if cmd == 'view' else a.get('button'))
             hold = (how, side, slot) if hold_on else None   # 0.1.41
@@ -1375,9 +1364,9 @@ class InputLayer(object):
             try:
                 getattr(self, '_cmd_' + cmd)(name, False, args)
                 what = self._panel_what(cmd, args)   # 0.1.48: 3 か所の同じ書き方をまとめた
-                print("[Panel] {}: {} を離す".format(name.replace('panel.', '', 1).replace('.', ' ', 1), what))   # 0.1.42
+                print(T('log.inout.panel.27', v1=name.replace('panel.', '', 1).replace('.', ' ', 1), what=what))   # 0.1.42
             except Exception as e:
-                print("[Panel] Warning: {} を離せません: {}".format(name, e))
+                print(T('log.inout.panel.28', name=name, e=e))
             if mark:                                                    # 0.1.42: HUD の印は離してから少し残す
                 held = self._hud_mark_held.get(mark, set())
                 held.discard((name, args.get('button')))
@@ -1394,15 +1383,15 @@ class InputLayer(object):
         kind, what = ps.execute()
         if kind == 'item':
             text = self._panel_item_press(side, slot, what, how)
-            print("[Panel] {}: 実行 {} {} ({}) → {}".format(side, slot, what.get('label', what), how, text))
+            print(T('log.inout.panel.29', side=side, slot=slot, v3=what.get('label', what), how=how, text=text))
         elif kind == 'enter':
-            print("[Panel] {}: {} でフォルダ '{}' に入る (vJoy へは出さない)".format(side, slot, what))
+            print(T('log.inout.panel.30', side=side, slot=slot, what=what))
         elif kind == 'back':
-            print("[Panel] {}: 戻る (今 '{}'。vJoy へは出さない)".format(side, ps.stack[-1]))
+            print(T('log.inout.panel.31', side=side, v2=ps.stack[-1]))
         elif kind == 'rest':
-            print("[Panel] {}: REST (何もしない。vJoy へは出さない)".format(side))
+            print(T('log.inout.panel.32', side=side))
         else:
-            print("[Panel] {}: 何もしない (選び {})".format(side, slot or '-'))
+            print(T('log.inout.panel.33', side=side, v2=slot or '-'))
 
     def panel_hud_values(self):
         """(0.1.31) HUD の段用: 左右のパネルの今の階層と選んでいるスロット。panels が無ければ None。"""
@@ -1427,10 +1416,9 @@ class InputLayer(object):
         """コマンド 'trigger_test': 仮の割り当てを なし → 引き切りだけ → 半押しと引き切り → なし の順に切り替える。"""
         self.trigger_test = (self.trigger_test + 1) % 3
         text = ['なし (ログも止める)', '引き切りだけ', '半押しと引き切り'][self.trigger_test]
-        print("[TRG] 確かめ用の仮の割り当て: {}  (しきい値 半押し {:.2f} / 引き切り {:.2f} / 解除 {:.2f}。仮の割り当てはゲームへ出しません)".format(
-            text, self.thresholds[0], self.thresholds[1], self.thresholds[2]))
+        print(T('log.inout.trg.02', text=text, v2=self.thresholds[0], v3=self.thresholds[1], v4=self.thresholds[2]))
         if self.trigger_test == 2 and self.trigger_button_from == 'analog' and self.trigger_lock:
-            print("[TRG] 注意: 半押しに仮の割り当てがある間は、ロックで引き切りのボタン (1 / 9 番) がゲームへ出ません (GEAR を選んでいる間と同じ)")
+            print(T('log.inout.trg.03'))
 
     # --- 名前つきの入力 ---
     def set(self, name, value):
@@ -1449,7 +1437,7 @@ class InputLayer(object):
         if name in ('left.a', 'right.a') and self._a_blocked(name, value):
             return                           # 0.1.35: パネルの項目の block_a
         if self.trigger_test and (name.endswith('.trigger_half') or name.endswith('.trigger_full')):
-            print("[TRG] {} {}".format(name, '成り立った' if value else '外れた'))
+            print(T('log.inout.trg.04', name=name, v2=T('log.w.inout.03') if value else T('log.w.inout.04')))
         for cmd, args in self._bind.get(name, ()):
             self._run_cmd(cmd, name, value, args)
             if 'hud' in args:
@@ -1465,8 +1453,7 @@ class InputLayer(object):
             k = (name, cmd, str(sorted(args.items())) if isinstance(args, dict) else repr(args))
             if k not in said:
                 said.add(k)
-                print("[Input] Warning: 割り当て {} → {} {} を実行できません: {}: {} (この割り当ては動きません。プロファイルを直してください)".format(
-                    name, cmd, json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else args, type(e).__name__, e))
+                print(T('log.inout.input.19', name=name, cmd=cmd, v3=json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else args, exc=type(e).__name__, e=e))
 
     def neutral_analog(self):
         """(0.1.66 全コードのチェック) 割り当ての軸 (vjoy_axis) を 0 に、POV を中立 (-1) に戻す。エンジンを止めたとき用
@@ -1504,7 +1491,7 @@ class InputLayer(object):
         for k in names:
             sc = key_scancode(k)
             if sc is None:
-                print("[Key] Warning: 知らないキーの名前です ({}: {!r})。KEY_SCANCODES の名前か 'sc:0x1E' の形で書く".format(name, k))
+                print(T('log.inout.key.04', name=name, k=k))
                 continue
             KEYBOARD_OUT.set(sc, bool(value))
 
@@ -1519,7 +1506,7 @@ class InputLayer(object):
         else:
             holders.discard(name)
         if was != bool(holders):
-            print("[View] 頭の向きを RX / RY に{}".format('出します' if holders else '出すのをやめました'))
+            print(T('log.inout.view.01', v1=T('log.w.inout.05') if holders else T('log.w.inout.06')))
 
     def _cmd_view_center(self, name, value, args):
         """(0.1.48) 内部用 (割り当てやパネルの command には書けない)。True の間、vJoy の RX / RY を中央 (0.5) にする
@@ -1543,7 +1530,7 @@ class InputLayer(object):
         if not value or self.panel_frozen:                # 0.1.43: 出入りの操作の間は実行しない (01 の 3.4、R2)
             return
         if side not in (self.panels or {}):
-            print("[Panel] {} がプロファイルに無いので実行できません ({})".format(side, name))
+            print(T('log.inout.panel.34', side=side, name=name))
             return
         if self._panel_waits_trigger(side):
             self._panel_run(side, 'trigger')
@@ -1555,7 +1542,7 @@ class InputLayer(object):
         if not (isinstance(nums, list) and len(nums) == len(_ZONE_BUTTONS[hand])):
             if nums is not None and not getattr(self, '_zone_warned', False):
                 self._zone_warned = True
-                print("[Input] Warning: {} の buttons は {} 個の番号で書いてください。既定の番号を使います".format(name, len(_ZONE_BUTTONS[hand])))
+                print(T('log.inout.input.20', name=name, v2=len(_ZONE_BUTTONS[hand])))
             nums = _ZONE_BUTTONS[hand]
         if value:
             zone = self.owner.get_trackpad_zone(right=(hand == 'right'))
@@ -1612,21 +1599,21 @@ def read_panel_glyph_settings(settings):
     settings = settings or {}
     side = settings.get('panel.glyph_side', C.PANEL_GLYPH_SIDE)
     if side not in ('left', 'right', 'off'):
-        print("[Panel] Warning: 'panel.glyph_side' は left / right / off のどれか (今の値 {!r})。{!r} を使います".format(side, C.PANEL_GLYPH_SIDE))
+        print(T('log.inout.panel.35', side=side, panel_glyph_side=C.PANEL_GLYPH_SIDE))
         side = C.PANEL_GLYPH_SIDE
     raw = settings.get('panel.glyph_map', C.PANEL_GLYPH_MAP)
     if not isinstance(raw, dict):
-        print("[Panel] Warning: 'panel.glyph_map' は {\"番号\": \"印の名前\"} の形で書いてください。既定を使います")
+        print(T('log.inout.panel.36'))
         raw = C.PANEL_GLYPH_MAP
     gmap = {}
     for k, v in raw.items():
         name = str(v).strip().upper()
         if name not in C.HUD_BUTTON_GLYPHS or name.startswith('DPAD'):
-            print("[Panel] Warning: 'panel.glyph_map' の {} の印 {!r} は使えません。捨てます".format(k, v))
+            print(T('log.inout.panel.37', k=k, v=v))
             continue
         try:
             gmap[str(int(k))] = name
         except (TypeError, ValueError):
-            print("[Panel] Warning: 'panel.glyph_map' の番号 {!r} は数ではありません。捨てます".format(k))
+            print(T('log.inout.panel.38', k=k))
     return side, gmap
 

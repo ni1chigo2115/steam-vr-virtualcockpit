@@ -284,7 +284,7 @@ def check_lang(root):
         if holes(ja[k]) != holes(en[k]):
             problem('言語: %s の {} の穴が日本語と英語で違う (%s / %s)' % (k, holes(ja[k]), holes(en[k])))
     used = set()
-    for fname in ('vc_gui.py', 'vc_lang.py', '_joystick.py', 'vc_config.py'):
+    for fname in ('vc_gui.py', 'vc_lang.py', '_joystick.py', 'vc_config.py', 'vc_inout.py', 'vc_panel.py', 'vc_hud.py', 'vc_hud_parts.py', 'vc_log.py', 'vc_settings.py', 'VC_joystick.py'):
         path = os.path.join(root, 'OVR_VC', fname)
         if not os.path.exists(path):
             continue

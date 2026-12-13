@@ -15,6 +15,7 @@ from OVR_VC.vc_hud_parts import HUD_GLYPH_TOKEN_RE, hud_glyph_token_name
 from OVR_VC.vc_inout import (PanelState, PANEL_BACK_SLOT, list_input_profiles, panel_slot_from_stick, assist_cfg)
 from OVR_VC.vc_settings import (load_user_settings, save_user_setting, _users_dir, VIEW_REFS, THROTTLE_MODES,
                                 BRAKE_METHODS, CRUISE_ADJUSTS, DRIVE_ASSIST_SETTINGS, _assist_setting)
+from OVR_VC.vc_lang import T
 
 
 
@@ -62,7 +63,7 @@ class ConfigGesture(object):
         if self.state == 'hold':
             if not both:
                 self.state, self._back = 'wait', [False, False]
-                print("[Config] 出入りの操作を取り消し。左右を一度中央に戻すとパネルが動く")
+                print(T('log.panel.config.01'))
                 return None
             if now - self.t0 >= C.CONFIG_GESTURE_SEC:
                 self.state, self._back = 'wait', [False, False]
@@ -390,7 +391,7 @@ class ConfigMode(object):
         js = self.owner
         inp = js.inputs
         if inp is None:
-            print("[Config] InputLayer が無いのでコンフィグモードに入れません")
+            print(T('log.panel.config.02'))
             return
         inp.release_panel_buttons()
         inp.release_all()
@@ -399,7 +400,7 @@ class ConfigMode(object):
         self._build_left(keep=True)
         self._trg = {'left': True, 'right': True}   # 入ったときに押していたトリガーは、一度離すまで使わない
         self._tilt = {}
-        print("[Config] コンフィグモードに入りました (ゲームへの出力を止めます。両スティックを上に {:.1f} 秒で戻る)".format(C.CONFIG_GESTURE_SEC))
+        print(T('log.panel.config.03', config_gesture_sec=C.CONFIG_GESTURE_SEC))
 
     def exit(self):
         js = self.owner
@@ -411,7 +412,7 @@ class ConfigMode(object):
         for t in (getattr(js, 'throttle_z', None), getattr(js, 'throttle_y', None), getattr(js, 'throttle_x', None)):
             if t is not None:
                 t.throttle_relative_zeroed = False       # つかみ直しの基準を合わせ直す (軸が跳ばないように)
-        print("[Config] ゲームのパネルに戻りました")
+        print(T('log.panel.config.04'))
 
     # --- パネル ---
     def _build_left(self, keep=True):
@@ -502,7 +503,7 @@ class ConfigMode(object):
         old = self.get_value(key)
         if key == 'hud.mode':
             if js.hud is None or not js.hud.set_mode(v):
-                print("[Config] HUD MODE を {} にできません".format(config_value_text(key, v)))
+                print(T('log.panel.config.05', v1=config_value_text(key, v)))
                 return
             prof = js.inputs.profile_path if js.inputs is not None else None
             path = save_user_setting(key, v, prof, remove=reset)       # 0.1.55: プロファイルごと (プロファイルが無ければ全体)
@@ -515,7 +516,7 @@ class ConfigMode(object):
             if js.hud is None:
                 return
             js.hud.nudge_center(float(v) - float(old or 0.0))      # 保存は nudge_center (hud.position、プロファイルごと)
-            print("[Config] HUD HEIGHT {} → {}{}".format(config_value_text(key, old), config_value_text(key, v), ' (既定)' if reset else ''))
+            print(T('log.panel.config.06', v1=config_value_text(key, old), v2=config_value_text(key, v), v3=T('log.w.panel.04') if reset else ''))
             self._sync_right()
             return
         elif key == 'debug.keys':
@@ -530,14 +531,12 @@ class ConfigMode(object):
                     js.input_profile_load(os.path.basename(prof), keep_prev=True, engine=False)   # 元の軸の割り当てを戻すため読み直す (エンジンはそのまま)
                     js.inputs.config_mode = True
                 else:                               # 0.1.66: プロファイル無し (コードの既定) では読み直す先が無い (前は basename(None) で落ちた)
-                    print("[Config] Warning: プロファイルを読んでいないので、スロットルの方式は保存も切り替えもできません")
+                    print(T('log.panel.config.07'))
             elif js.assist is not None:
                 js.assist.cfg[key] = v
                 js.assist._item_cache = {}
                 js.assist.brake_cfg = js.assist.cfg
-        print("[Config] {} {} → {}{} ({})".format(CONFIG_LABELS.get(key, key), config_value_text(key, old), config_value_text(key, v),
-                                                   ' (既定)' if reset else '',
-                                                   ('{} に保存'.format(os.path.relpath(path, os.path.dirname(_users_dir())))) if path else '保存できなかった'))
+        print(T('log.panel.config.08', v1=CONFIG_LABELS.get(key, key), v2=config_value_text(key, old), v3=config_value_text(key, v), v4=T('log.w.panel.01') if reset else '', v5=(T('log.w.panel.03').format(os.path.relpath(path, os.path.dirname(_users_dir())))) if path else T('log.w.panel.02')))
         self._sync_right()
 
     def _apply_right(self, row, key):
@@ -567,7 +566,7 @@ class ConfigMode(object):
         if row is None:
             return
         if row.get('hold_exec') and not held:      # 0.1.61: 戻せない操作は、倒したまま CONFIG_HOLD_EXEC_SEC で
-            print("[Config] {}: 倒したまま {:.1f} 秒で実行".format(row.get('label'), float(assist_cfg(self.owner, 'config.hold_exec_sec', C.CONFIG_HOLD_EXEC_SEC))))
+            print(T('log.panel.config.09', v1=row.get('label'), v2=float(assist_cfg(self.owner, 'config.hold_exec_sec', C.CONFIG_HOLD_EXEC_SEC))))
             return
         key = row.get('cfg')
         act = row.get('act')
@@ -576,12 +575,12 @@ class ConfigMode(object):
             v = self.get_value(key)
             self.set_value(key, ch[(ch.index(v) + 1) % len(ch)] if v in ch else ch[0])
         elif key is not None:
-            print("[Config] {}: 右スティックで値を変えます".format(row.get('label')))
+            print(T('log.panel.config.10', v1=row.get('label')))
         elif act == 'exit':
             self.gesture.wait()
             self.exit()
         elif act == 'cmd':
-            print("[Config] 実行 {} ({})".format(row.get('label'), row.get('cmd')))
+            print(T('log.panel.config.11', v1=row.get('label'), v2=row.get('cmd')))
             js.debug_command(row.get('cmd'))
         elif act in ('profile', 'profile_prev'):
             name = self.prev_profile if act == 'profile_prev' else row.get('file')
@@ -615,7 +614,7 @@ class ConfigMode(object):
         row = ps.table().get(slot)
         key = self._left_row().get('cfg') if self._left_row() else None
         if row is not None and row.get('hold_exec') and not held:   # 0.1.61: DEFAULT は倒したまま
-            print("[Config] {}: 倒したまま {:.1f} 秒で実行".format(row.get('label'), float(assist_cfg(self.owner, 'config.hold_exec_sec', C.CONFIG_HOLD_EXEC_SEC))))
+            print(T('log.panel.config.12', v1=row.get('label'), v2=float(assist_cfg(self.owner, 'config.hold_exec_sec', C.CONFIG_HOLD_EXEC_SEC))))
             return
         if row is not None and key is not None:
             self._apply_right(row, key)
@@ -623,9 +622,9 @@ class ConfigMode(object):
     def _move(self, ps):
         kind, what = ps.execute()
         if kind == 'enter':
-            print("[Config] フォルダ '{}' に入る".format(what))
+            print(T('log.panel.config.13', what=what))
         elif kind == 'back':
-            print("[Config] 戻る (今 '{}')".format(ps.stack[-1]))
+            print(T('log.panel.config.14', v1=ps.stack[-1]))
         self._sync_right()
 
     # --- 毎フレーム ---
@@ -815,11 +814,11 @@ def _panel_arrow_image(name=None):
                 if bb:
                     img = img.crop(bb)
             except Exception as e:
-                print("[Panel] Warning: 矢印の絵 {} を読めません: {}".format(p, e))
+                print(T('log.panel.panel.01', p=p, e=e))
                 img = None
             break
     if img is None:
-        print("[Panel] Warning: パネルの絵 {} が無いので、描きません".format(name))
+        print(T('log.panel.panel.02', name=name))
     _PANEL_ARROW_IMG[name] = img
     return img
 
@@ -928,7 +927,7 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
             _panel_draw_arrow(sq, c, (r_lab - S * 0.06) * k, ang_a((int(ps.selected) - 1) * w))   # 0.1.61: 中心から項目の文字の手前まで
             paste_sq(sq)
         except Exception as e:
-            print("[Panel] Warning: 矢印を描けません: {}".format(e))
+            print(T('log.panel.panel.03', e=e))
     for slot, col in sorted((pings or {}).items()):                      # 0.1.61: 実行中の項目 (クルーズなど)
         if str(slot).isdigit() and 1 <= int(slot) <= n and n > 1:
             try:
@@ -936,7 +935,7 @@ def draw_panel_image(ps, fonts, size=None, bg_shape=None, bg_alpha=None, select_
                 _panel_draw_ping(sq, c, r_in, S * float(C.PANEL_PING_SIZE), ang_a((int(slot) - 1) * w), col)
                 paste_sq(sq)
             except Exception as e:
-                print("[Panel] Warning: ping を描けません: {}".format(e))
+                print(T('log.panel.panel.04', e=e))
     fg = Image.new('RGBA', (W, S), (0, 0, 0, 0))     # 0.1.61: 線と文字の層。最後に重ねる
     d = ImageDraw.Draw(fg)
     if minimal:

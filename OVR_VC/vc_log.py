@@ -12,6 +12,7 @@ from collections import deque
 
 from OVR_VC import vc_config as C
 from OVR_VC.vc_version import APP_VERSION
+from OVR_VC.vc_lang import T
 
 
 # ==============================================================================
@@ -268,8 +269,8 @@ def vc_single_instance_guard():
     if not C.VC_SINGLE_INSTANCE or vc_claim_single_instance():
         return
     import sys
-    print("[VC] コクピットはもう 1 つ動いています。混乱を防ぐため、あとから起動したこちらを閉じます ({} 秒後)。".format(C.VC_SINGLE_INSTANCE_WAIT_SEC))
-    print("[VC] A Virtual Cockpit is already running. Closing this newer one.")
+    print(T('log.log.vc.01', vc_single_instance_wait_sec=C.VC_SINGLE_INSTANCE_WAIT_SEC))
+    print(T('log.log.vc.02'))
     try:
         sys.stdout.flush()
     except Exception:
@@ -294,7 +295,7 @@ def console_window_show(show):
         ctypes.windll.user32.ShowWindow(hwnd, 5 if show else 0)    # 5 = SW_SHOW、0 = SW_HIDE
         return True
     except Exception as e:
-        print("[GUI] Warning: コンソールの窓を{}せん: {}".format('出せま' if show else '隠せま', e))
+        print(T('log.log.gui.01', v1=T('log.w.log.01') if show else T('log.w.log.02'), e=e))
         return False
 
 
@@ -326,7 +327,7 @@ class VcLink(object):
             with open(C.VC_CMD_FILE, 'w', encoding='utf-8') as f:
                 f.write('')
         except Exception as e:
-            print("[GUI] Warning: {} を作れません (VC コンソールからの命令は使えません): {}".format(C.VC_CMD_FILE, e))
+            print(T('log.log.gui.02', vc_cmd_file=C.VC_CMD_FILE, e=e))
 
     def frame(self, now):
         if now - self._t_cmd >= C.VC_CMD_POLL_SEC:
@@ -353,8 +354,7 @@ class VcLink(object):
         if want_hidden != self.console_hidden:
             if console_window_show(not want_hidden):
                 self.console_hidden = want_hidden
-                print("[GUI] コンソールの窓を{} ({})".format('隠しました' if want_hidden else '出しました',
-                      'VC コンソールが開いている' if self._alive else 'VC コンソールが閉じた'))
+                print(T('log.log.gui.03', v1=T('log.w.log.03') if want_hidden else T('log.w.log.04'), v2=T('log.w.log.05') if self._alive else T('log.w.log.06')))
 
     def status(self):
         js = self.owner
@@ -405,28 +405,28 @@ class VcLink(object):
             try:
                 c = json.loads(raw.decode('utf-8'))
             except Exception:
-                print("[GUI] Warning: 読めない命令を捨てました: {!r}".format(raw[:80]))
+                print(T('log.log.gui.04', v1=raw[:80]))
                 continue
             if not isinstance(c, dict):              # 0.1.66: {"cmd": ...} の形でない行 (数や文字だけ) で落ちないように
-                print("[GUI] Warning: 命令の形でない行を捨てました: {!r}".format(raw[:80]))
+                print(T('log.log.gui.05', v1=raw[:80]))
                 continue
             try:
                 self.run(c)
             except Exception as e:
-                print("[GUI] Warning: 命令 {} に失敗: {}: {}".format(c.get('cmd'), type(e).__name__, e))
+                print(T('log.log.gui.06', v1=c.get('cmd'), exc=type(e).__name__, e=e))
 
     def run(self, c):
         js = self.owner
         cmd = c.get('cmd')
         if cmd == 'profile_load':
-            print("[GUI] VC コンソールから: プロファイル {}".format(c.get('file')))
+            print(T('log.log.gui.07', v1=c.get('file')))
             js.input_profile_load(os.path.basename(str(c.get('file'))))
             if js.cfgmode.active and js.inputs is not None:
                 js.inputs.config_mode = True
         elif cmd == 'profile_reload':
             cur = js.inputs.profile_path if js.inputs is not None else None
             if cur:
-                print("[GUI] VC コンソールから: 今のプロファイルを読み直す")
+                print(T('log.log.gui.08'))
                 # 0.1.66 (本人 12-10): VC コンソールで保存したときの読み直しは、エンジンをそのままにする。
                 # engine=True だと engine.start_off に合わせてエンジンが止まる / かかり、飛んでいる最中に切り替わった
                 js.input_profile_load(os.path.basename(cur), keep_prev=True, engine=False)
@@ -442,7 +442,7 @@ class VcLink(object):
         elif cmd == 'setting':
             js.gui_setting(c)                            # 0.1.55
         else:
-            print("[GUI] Warning: 知らない命令 {!r}".format(cmd))
+            print(T('log.log.gui.09', cmd=cmd))
 
 
 def vc_gui_start():
@@ -452,7 +452,7 @@ def vc_gui_start():
     import subprocess
     pkg = os.path.dirname(os.path.abspath(__file__))
     if not os.path.exists(os.path.join(pkg, 'vc_gui.py')):
-        print("[GUI] vc_gui.py が無いので VC コンソールは開きません")
+        print(T('log.log.gui.10'))
         return None
     exe = sys.executable or 'python'
     w = os.path.join(os.path.dirname(exe), 'pythonw.exe')
@@ -464,8 +464,8 @@ def vc_gui_start():
     cmd += ['--status', C.VC_STATUS_FILE, '--cmd', C.VC_CMD_FILE, '--alive', C.VC_GUI_ALIVE_FILE]   # 0.1.44
     try:
         proc = subprocess.Popen(cmd, cwd=os.path.dirname(pkg))
-        print("[GUI] VC コンソールを開きました (閉じたら、隠していたこの窓を出し直します)")
+        print(T('log.log.gui.11'))
         return proc
     except Exception as e:
-        print("[GUI] Warning: VC コンソールを開けません: {}".format(e))
+        print(T('log.log.gui.12', e=e))
         return None
