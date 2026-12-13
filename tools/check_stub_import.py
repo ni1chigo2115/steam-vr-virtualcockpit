@@ -65,7 +65,7 @@ def check_quiet_imports(root):
     """(0.1.75) 切り出したモジュールは、import しただけでは何も起こさない (出力の差し替え・二重起動の鍵・atexit の登録)。
     _joystick.py を読む前に、1 つずつ import して確かめる。"""
     import atexit
-    names = ['vc_config', 'vc_version', 'vc_usersettings', 'vc_log', 'vc_hud_parts', 'vc_hud', 'vc_inout', 'vc_math', 'vc_panel']
+    names = ['vc_config', 'vc_version', 'vc_settings', 'vc_log', 'vc_hud_parts', 'vc_hud', 'vc_inout', 'vc_math', 'vc_panel']
     for nm in names:
         if not os.path.exists(os.path.join(root, 'OVR_VC', nm + '.py')):
             continue

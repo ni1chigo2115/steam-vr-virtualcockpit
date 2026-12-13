@@ -16,9 +16,10 @@ from PIL import Image, ImageDraw
 
 from OVR_VC import vc_config as C
 from OVR_VC.vc_log import HUD_LOG
-from OVR_VC.vc_usersettings import load_user_settings, save_user_setting
+from OVR_VC.vc_settings import load_user_settings, save_user_setting
 from OVR_VC.vc_hud_parts import (hud_ss, hud_glow, hud_fade, hud_fade_by, _hud_blit_ko, _hud_clamp, hud_ease,
                                  hud_normalize_notice_rows, hud_row_texts, HudAssets, HudLayout)
+from OVR_VC.vc_lang import T
 
 
 def _hud_vrsystem():
@@ -60,7 +61,7 @@ class _HudCompositorWatch(object):
                 self._t.m_nSize = openvr.sizeof(openvr.Compositor_FrameTiming)
             except Exception as e:
                 self.ok = False
-                print("[HUD Info] SteamVR の合成の統計は取れません: {}: {}".format(type(e).__name__, e))
+                print(T('log.hud.hudinfo.01', exc=type(e).__name__, e=e))
                 return
             ft = self._fn
         try:
@@ -84,7 +85,7 @@ class _HudCompositorWatch(object):
         if not self.ok or self.frames <= 0:
             return ""
         n = float(self.frames)
-        return " | SteamVR の合成: {:.0f}回/s, 遅れて出した {:.1f}回/s, 前の画面のまま {:.1f}回/s, GPU (全体 {:.1f}ms うち合成 {:.1f}ms)".format(
+        return T('log.w.comp_watch').format(
             n / dt, self.mispresented / dt, self.dropped / dt, self.total_gpu_sum / n, self.gpu_sum / n)
 
 
@@ -102,49 +103,46 @@ def _hud_vsync_count():
 def hud_cycle_shift_switch_vsync():
     """HUD_LATE_SHIFT_SWITCH_VSYNC を 0→1→2→3→0 と変える (コンソールの V キー)。"""
     C.HUD_LATE_SHIFT_SWITCH_VSYNC = (int(C.HUD_LATE_SHIFT_SWITCH_VSYNC) + 1) % 4
-    print("[HUD] ずらしの切り替えを、コピー完了から {} vsync 後に (HUD_LATE_SHIFT_SWITCH_VSYNC = {})".format(
-        C.HUD_LATE_SHIFT_SWITCH_VSYNC, C.HUD_LATE_SHIFT_SWITCH_VSYNC))
+    print(T('log.hud.hud.01', hud_late_shift_switch_vsync=C.HUD_LATE_SHIFT_SWITCH_VSYNC, hud_late_shift_switch_vsync_=C.HUD_LATE_SHIFT_SWITCH_VSYNC))
 
 
 def hud_toggle_shift_vsync_target():
     """HUD_LATE_SHIFT_VSYNC_TARGET を入/切 (コンソールの T キー)。"""
     C.HUD_LATE_SHIFT_VSYNC_TARGET = not C.HUD_LATE_SHIFT_VSYNC_TARGET
-    print("[HUD] ずらしの予測: {} (HUD_LATE_SHIFT_VSYNC_TARGET = {})".format(
-        "次に合成される画面が光る時刻に合わせる" if C.HUD_LATE_SHIFT_VSYNC_TARGET else "常に一定時間先", C.HUD_LATE_SHIFT_VSYNC_TARGET))
+    print(T('log.hud.hud.02', v1=T('log.w.hud.01') if C.HUD_LATE_SHIFT_VSYNC_TARGET else T('log.w.hud.02'), hud_late_shift_vsync_target=C.HUD_LATE_SHIFT_VSYNC_TARGET))
 
 
 def hud_toggle_dpad_log():
     """DPAD_DEBUG_LOG ([DPAD] の1行ログ) を入/切 (コンソールの O キー。JIT1)。VirtualDPad はこの変数を毎回見る。"""
     C.DPAD_DEBUG_LOG = not C.DPAD_DEBUG_LOG
-    print("[DPAD] 1行ログ: {}".format("出す" if C.DPAD_DEBUG_LOG else "止める"))
+    print(T('log.hud.dpad.01', v1=T('log.w.hud.03') if C.DPAD_DEBUG_LOG else T('log.w.hud.04')))
 
 
 def hud_toggle_pose_thread():
     """HUD_POSE_THREAD を 切 → 姿勢だけ (True) → 全部 ('full') → 切 (コンソールの G キー。0.1.9 / 0.1.11)。"""
     C.HUD_POSE_THREAD = True if not C.HUD_POSE_THREAD else ('full' if C.HUD_POSE_THREAD != 'full' else False)
-    print("[HUD] 位置の計算: {}".format({
-        False: "描く直前・ずらす直前にその場で計算 (通常)",
-        True: "頭の姿勢の予測だけ別スレッド (描く側は代入された姿勢から計算)",
-        'full': "全部別スレッド (写し方・拡大縮小・ずらし。描く側は代入された写し方を読むだけ)"}[C.HUD_POSE_THREAD]))
+    print(T('log.hud.hud.03', v1={
+        False: T('log.w.hud.05'),
+        True: T('log.w.hud.06'),
+        'full': T('log.w.hud.07')}[C.HUD_POSE_THREAD]))
 
 
 def hud_toggle_fixed_ref():
     """HUD_FIXED_REF を入/切 (コンソールの B キー。0.1.13)。"""
     C.HUD_FIXED_REF = not C.HUD_FIXED_REF
-    print("[HUD] 基準の目で描く (HUD_FIXED_REF): {}".format(
-        "入 (絵は基準の目の形のまま、頭の動きはずらしで直す)" if C.HUD_FIXED_REF else "切 (絵を今の頭の位置で描く。通常)"))
+    print(T('log.hud.hud.04', v1=T('log.w.hud.08') if C.HUD_FIXED_REF else T('log.w.hud.09')))
 
 
 def hud_toggle_crosshair():
     """HUD_DEBUG_CROSSHAIR を入/切 (コンソールの U キー。0.1.13)。"""
     C.HUD_DEBUG_CROSSHAIR = not C.HUD_DEBUG_CROSSHAIR
-    print("[HUD] 基準の十字線: {}".format("出す" if C.HUD_DEBUG_CROSSHAIR else "隠す"))
+    print(T('log.hud.hud.05', v1=T('log.w.hud.10') if C.HUD_DEBUG_CROSSHAIR else T('log.w.hud.11')))
 
 
 def hud_toggle_late_shift():
     """HUD_LATE_SHIFT を入/切 (コンソールの K キー。JIT1)。切ると次の描画で遠いオーバーレイは元の位置に戻る。"""
     C.HUD_LATE_SHIFT = not C.HUD_LATE_SHIFT
-    print("[HUD] ずらし (HUD_LATE_SHIFT): {}".format("入" if C.HUD_LATE_SHIFT else "切"))
+    print(T('log.hud.hud.06', v1=T('log.w.hud.12') if C.HUD_LATE_SHIFT else T('log.w.hud.13')))
 
 
 def hud_cycle_texture_freeze():
@@ -154,9 +152,9 @@ def hud_cycle_texture_freeze():
     i = steps.index(cur) if cur in steps else -1
     C.HUD_TEXTURE_FREEZE_HZ = steps[(i + 1) % len(steps)]
     if C.HUD_TEXTURE_FREEZE_HZ > 0.0:
-        print("[HUD] 絵の描き直しを {:g} 回/秒に絞る (ずらしはそのまま。'fakefar' + ずらし入 のときだけ効く)".format(C.HUD_TEXTURE_FREEZE_HZ))
+        print(T('log.hud.hud.07', hud_texture_freeze_hz=C.HUD_TEXTURE_FREEZE_HZ))
     else:
-        print("[HUD] 絵の描き直し: 通常")
+        print(T('log.hud.hud.08'))
 
 
 class _HudJitterCsv(object):
@@ -196,10 +194,10 @@ class _HudJitterCsv(object):
             if not self._atexit_set:
                 self._atexit_set = True
                 atexit.register(self.stop)     # (0.1.75) import したときではなく、記録を始めるときに登録する
-            print("[HUD] 調査用 CSV の記録を始めました: {}".format(self.path))
+            print(T('log.hud.hud.09', path=self.path))
         except Exception as e:
             self._f = None
-            print("[HUD Error] 調査用 CSV を開けません: {}: {}".format(type(e).__name__, e))
+            print(T('log.hud.huderror.01', exc=type(e).__name__, e=e))
 
     def stop(self):
         with self._lock:
@@ -210,9 +208,9 @@ class _HudJitterCsv(object):
         try:
             f.write(''.join(buf))
             f.close()
-            print("[HUD] 調査用 CSV の記録を止めました: {}".format(self.path))
+            print(T('log.hud.hud.10', path=self.path))
         except Exception as e:
-            print("[HUD Error] 調査用 CSV を書けません: {}: {}".format(type(e).__name__, e))
+            print(T('log.hud.huderror.02', exc=type(e).__name__, e=e))
 
     def row(self, event, **kw):
         """1行ためる。kw の名前は COLUMNS の名前 (無いものは空欄)。数値は小数3桁。"""
@@ -245,7 +243,7 @@ class _HudJitterCsv(object):
             try:
                 self._f.write(''.join(buf))
             except Exception as e:
-                print("[HUD Error] 調査用 CSV を書けません: {}: {}".format(type(e).__name__, e))
+                print(T('log.hud.huderror.03', exc=type(e).__name__, e=e))
 
 
 HUD_JITTER_CSV = _HudJitterCsv()
@@ -321,9 +319,9 @@ def _hud_raise_thread_priority():
         import ctypes
         k32 = ctypes.windll.kernel32
         k32.SetThreadPriority(k32.GetCurrentThread(), 2)
-        print("[HUD] 描画スレッドの優先度を上げました")
+        print(T('log.hud.hud.11'))
     except Exception as e:
-        print("[HUD Warning] 描画スレッドの優先度を上げられません: {}: {}".format(type(e).__name__, e))
+        print(T('log.hud.hudwarning.01', exc=type(e).__name__, e=e))
 
 
 def _hud_wait_next_frame():
@@ -418,7 +416,7 @@ class _HudPoseReader(object):
             self._xf = None
             if self._fails >= 5:          # 続けて失敗するなら、あきらめて予測だけを使う
                 self.comp_failed = True
-                print("[HUD Warning] ゲームの頭の位置を読めません ({}: {}) -> 予測を使います".format(type(e).__name__, e))
+                print(T('log.hud.hudwarning.02', exc=type(e).__name__, e=e))
             return None
 
     def _to_seated(self, pos, rot):
@@ -469,7 +467,7 @@ class _HudPoseReader(object):
                     self._bad = self._bad + 1 if diff > self.MAX_DIFF_M else 0
                     if self._bad == self.BAD_FRAMES and not self._bad_reported:
                         self._bad_reported = True
-                        print("[HUD Warning] ゲームの頭の位置が予測と {:.2f}m 違う状態が続いています (座標が合わない) -> 予測を使います".format(diff))
+                        print(T('log.hud.hudwarning.03', diff=diff))
                 if self._bad < self.BAD_FRAMES and now - self.last_change < float(C.HUD_GAME_POSE_STALE_SEC):
                     self._report('game')
                     return g
@@ -479,10 +477,10 @@ class _HudPoseReader(object):
     def _report(self, src):
         if src != self.source:
             self.source = src
-            print("[HUD] 頭の位置: {}".format({
-                'game': "ゲームが描画に使った位置 (game)",
-                'display': "最新の予測 (display: ゲームの姿勢は使わない)",
-            }.get(src, "予測した位置 (predict)")))
+            print(T('log.hud.hud.12', v1={
+                'game': T('log.w.hud.19'),
+                'display': T('log.w.hud.20'),
+            }.get(src, T('log.w.hud.18'))))
 
 
 _HUD_POSE = _HudPoseReader()
@@ -500,15 +498,15 @@ def hud_adjust_predict_extra(delta):
         C.HUD_DEPTH_PREDICT_EXTRA_SEC = round(float(C.HUD_DEPTH_PREDICT_EXTRA_SEC) + delta, 4)
     try:
         frame, _ = _hud_display_timing()
-        fr = " (1フレーム = {:.1f}ms)".format(frame * 1000.0)
+        fr = T('log.w.one_frame').format(frame * 1000.0)
     except Exception:
         fr = ""
-    print("[HUD] 予測に足す時間 HUD_DEPTH_PREDICT_EXTRA_SEC = {:+.3f} 秒{}".format(C.HUD_DEPTH_PREDICT_EXTRA_SEC, fr))
+    print(T('log.hud.hud.13', hud_depth_predict_extra_sec=C.HUD_DEPTH_PREDICT_EXTRA_SEC, fr=fr))
     if C.HUD_DISPLAY_CONTINUOUS and str(C.HUD_POSE_SOURCE) == 'display':
         try:
             frame, photons = _hud_display_timing()
             base = float(C.HUD_DISPLAY_PREDICT_SEC) if C.HUD_DISPLAY_PREDICT_SEC is not None else 0.5 * frame + photons
-            print("[HUD]   → 'display' の先読み = {:.1f}ms".format(1000.0 * max(0.0, base + C.HUD_DEPTH_PREDICT_EXTRA_SEC)))
+            print(T('log.hud.hud.14', v1=1000.0 * max(0.0, base + C.HUD_DEPTH_PREDICT_EXTRA_SEC)))
         except Exception:
             pass
 
@@ -532,7 +530,7 @@ def hud_tracking_diagnose(seconds=3.0):
                     ps = (openvr.TrackedDevicePose_t * 1)()
                     vrsys.getDeviceToAbsoluteTrackingPose(openvr.TrackingUniverseSeated, pred, ps)
                 return ps[0]
-            print("[HUD 診断] {:.1f} 秒間測ります。頭をゆっくり左右に動かし続けてください".format(seconds))
+            print(T('log.hud.misc.01', seconds=seconds))
             t0 = time.time()
             last = None
             changes = 0
@@ -559,15 +557,12 @@ def hud_tracking_diagnose(seconds=3.0):
                 time.sleep(0.0005)
             dt = time.time() - t0
             n = max(1, reads)
-            print("[HUD 診断] 新しい姿勢が届いた回数 {:.0f} 回/秒 (読んだ回数 {:.0f} 回/秒) | 頭の移動 合計 {:.3f}m".format(
-                changes / dt, reads / dt, moving))
-            print("[HUD 診断] ドライバーの速度 平均 {:.3f} m/s | 先読み 50ms と 0ms の位置の差 平均 {:.1f} mm".format(
-                vel_sum / n, 1000.0 * diff_sum / n))
+            print(T('log.hud.misc.02', v1=changes / dt, v2=reads / dt, moving=moving))
+            print(T('log.hud.misc.03', v1=vel_sum / n, v2=1000.0 * diff_sum / n))
             if moving > 0.01 and diff_sum / n < 0.0005:
-                print("[HUD 診断] → 頭は動いているのに先読みで位置が変わりません。ドライバーが速度を送っていないため、"
-                      "先読み (HUD_DEPTH_PREDICT_*) は効きません")
+                print(T('log.hud.misc.04'))
         except Exception as e:
-            print("[HUD 診断] 測れませんでした: {}: {}".format(type(e).__name__, e))
+            print(T('log.hud.misc.05', exc=type(e).__name__, e=e))
     th = threading.Thread(target=run, name='hud_diag')
     th.daemon = True
     th.start()
@@ -662,7 +657,7 @@ class HudDepth(object):
             p = None
             self._fails += 1
             if self._fails == 5:
-                print("[HUD Warning] 頭の位置を読めません (奥行き表示を止めます): {}: {}".format(type(e).__name__, e))
+                print(T('log.hud.hudwarning.04', exc=type(e).__name__, e=e))
                 self._dead = True
         if p is None:
             return
@@ -1190,7 +1185,7 @@ def _hud_make_gfx():
     """
     name = str(C.HUD_GFX_BACKEND).lower()
     if name != 'opengl':
-        print("[HUD Warning] HUD_GFX_BACKEND '{}' はまだありません -> 'opengl'".format(C.HUD_GFX_BACKEND))
+        print(T('log.hud.hudwarning.05', hud_gfx_backend=C.HUD_GFX_BACKEND))
     return HudGfxOpenGL()
 
 
@@ -1278,7 +1273,7 @@ class HudPlateOverlay(object):
         self.stereo = bool(C.HUD_STEREO) and self.depth.enabled
         mode = str(C.HUD_DEPTH_MODE)
         if mode not in self.MODES:
-            print("[HUD Warning] HUD_DEPTH_MODE '{}' は使えません -> 'fakefar'".format(mode))
+            print(T('log.hud.hudwarning.06', mode=mode))
             mode = 'fakefar'
         if mode != 'plate' and not (self.depth.enabled and self.depth.distance > 0):
             mode = 'plate'
@@ -1304,7 +1299,7 @@ class HudPlateOverlay(object):
                 try:
                     self._start_thread()
                 except Exception as e:
-                    print("[HUD Warning] 専用スレッドを始められません ({}) -> 操縦の処理の中で描きます".format(e))
+                    print(T('log.hud.hudwarning.07', e=e))
                     self._thread = None
                     self._gfx.make_current()
 
@@ -1324,11 +1319,10 @@ class HudPlateOverlay(object):
             ez = max(0.2, self.depth.eye_offset[2])
             need = self.plate_w * self.mpp / ez * px_per_tan * float(C.HUD_TEXTURE_OVERSAMPLE)
             scale = _hud_clamp(need / float(self.plate_w), 0.1, 1.0)
-            print("[HUD Info] texture auto: headset {}px/tan, plate {:.0f}px on screen -> x{:.2f}".format(
-                int(px_per_tan), need / float(C.HUD_TEXTURE_OVERSAMPLE), scale))
+            print(T('log.hud.hudinfo.02', v1=int(px_per_tan), v2=need / float(C.HUD_TEXTURE_OVERSAMPLE), scale=scale))
             return scale
         except Exception as e:
-            print("[HUD Warning] テクスチャの解像度を自動で決められません ({}) -> 1.0 相当".format(e))
+            print(T('log.hud.hudwarning.08', e=e))
             return 1.0 / self.ss
 
     def _default_eye_offset(self):
@@ -1375,13 +1369,12 @@ class HudPlateOverlay(object):
                 try:
                     self._outs.append(gfx.new_output(self.out_w * self._n_eyes(), self.out_h))
                 except Exception as e2:
-                    print("[HUD Warning] 2枚目の出力テクスチャを作れません ({}) -> 1枚で続けます".format(e2))
+                    print(T('log.hud.hudwarning.09', e2=e2))
             self._out_i = 0
             self._fbo = self._outs[0]                       # 「出力がある」印 (中身はバックエンドの値)
             self._tex_out = gfx.output_texture(self._fbo)
         except Exception as e:
-            print("[HUD Warning] FBO が使えません ({}: {}) -> 奥行き表示・解像度変更・縦線なしで続けます".format(
-                type(e).__name__, e))
+            print(T('log.hud.hudwarning.10', exc=type(e).__name__, e=e))
             self._fbo = None
             self._tex_out = None
             self._outs = []
@@ -1429,16 +1422,12 @@ class HudPlateOverlay(object):
             atexit.register(self.close)
             if self.center != 'low' or any(self._center_adj['low']):
                 self.set_center(self.center, quiet=True)
-            print("[HUD Info] HUD plate ready: {}x{}px (texture {}x{}{}), {} notice row(s), {} text item(s), depth {}".format(
-                self.plate_w, self.plate_h, self.out_w if self._fbo else self.plate_w,
-                self.out_h if self._fbo else self.plate_h, ' x2 stereo' if self.stereo else '',
-                len(self.rows), len(self.layout.texts),
-                '{:.2f}m {}'.format(self.depth.distance, self.mode if self.far else
+            print(T('log.hud.hudinfo.03', plate_w=self.plate_w, plate_h=self.plate_h, v3=self.out_w if self._fbo else self.plate_w, v4=self.out_h if self._fbo else self.plate_h, v5=' x2 stereo' if self.stereo else '', v6=len(self.rows), v7=len(self.layout.texts), v8='{:.2f}m {}'.format(self.depth.distance, self.mode if self.far else
                                     ('plate keep-size' if self.depth.keep_size else 'plate'))
                 if self.depth.is_active() else 'off'))
-            print("[HUD Info] 見せ方: " + self._mode_text() + "  (コンソールの F キーで切り替え)")
+            print(T('log.hud.hudinfo.05', mode=self._mode_text()))
         except Exception as e:
-            print("[HUD Error] HUD plate init failed ({}: {}) -> HUD は表示されません".format(type(e).__name__, e))
+            print(T('log.hud.huderror.04', exc=type(e).__name__, e=e))
             self.close()
             self.initialized = False
 
@@ -1457,12 +1446,12 @@ class HudPlateOverlay(object):
         後でコントローラーの設定画面などから呼ぶ想定。切り替えられないときは False を返す。
         """
         if mode not in self.MODES:
-            print("[HUD] 見せ方 '{}' はありません ({})".format(mode, ' / '.join(self.MODES)))
+            print(T('log.hud.hud.15', mode=mode, v2=' / '.join(self.MODES)))
             return False
         if not self.initialized:
             return False
         if mode != 'plate' and (self._fbo is None or not self.depth.enabled or self.depth.distance <= 0):
-            print("[HUD] この設定では '{}' に切り替えられません (奥行き表示が無効か、出力テクスチャがない)".format(mode))
+            print(T('log.hud.hud.16', mode=mode))
             return False
         self._mode_req = mode
         if self._thread is None:
@@ -1479,16 +1468,12 @@ class HudPlateOverlay(object):
         return self.cycle_mode()
 
     def _mode_text(self):
-        names = {'fakefar': "'fakefar' (通常: 板の {:.2f}m 奥に置いて 20m 先に見せる)",
-                 'far': "'far' (最高の見え方: 本当に {:.0f}m 奥に置く" + ("、窓で切り抜く)" if C.HUD_FAR_WINDOW_CLIP else "、頭の位置は使わない)"),
-                 'plate': "'plate' (互換: 板の上で描き直す)"}
         if self.mode == 'fakefar':
-            s = names['fakefar'].format(self._far_dist())
-        elif self.mode == 'far':
-            s = names['far'].format(self._far_dist())
-        else:
-            return names['plate']
-        return s + " 揺れ: plate の約 {:.0f}%".format(100.0 * self._far_wobble_ratio())
+            return T('log.w.hud.mode.fakefar', dist=self._far_dist(), wobble=100.0 * self._far_wobble_ratio())
+        if self.mode == 'far':
+            return T('log.w.hud.mode.far_clip' if C.HUD_FAR_WINDOW_CLIP else 'log.w.hud.mode.far_noclip',
+                     dist=self._far_dist(), wobble=100.0 * self._far_wobble_ratio())
+        return T('log.w.hud.mode.plate')
 
     def _switch_mode(self):
         """
@@ -1508,8 +1493,8 @@ class HudPlateOverlay(object):
         self._h_main = self._h_far if self.far else self._h_frame
         self._show_for_mode()
         self._map_key = None
-        print("[HUD] 見せ方: " + self._mode_text())
-        print("[HUD] 描き方: {}".format(self._draw_mode_text()))
+        print(T('log.hud.hud.32', mode=self._mode_text()))
+        print(T('log.hud.hud.17', v1=self._draw_mode_text()))
         self._next_tick = 0.0
 
     def _set_sort_order(self, handle, order):
@@ -1520,12 +1505,12 @@ class HudPlateOverlay(object):
         try:
             err = self.vroverlay.setOverlaySortOrder(handle, order)
             if err:
-                print("[HUD Warning] setOverlaySortOrder({}) error {}".format(order, err))
+                print(T('log.hud.hudwarning.11', order=order, err=err))
             got = self.vroverlay.getOverlaySortOrder(handle)
             got = got[-1] if isinstance(got, tuple) else got
-            print("[HUD Info] overlay sort order = {}".format(got))
+            print(T('log.hud.hudinfo.04', got=got))
         except Exception as e:
-            print("[HUD Warning] 描画順を設定できません: {}: {}".format(type(e).__name__, e))
+            print(T('log.hud.hudwarning.12', exc=type(e).__name__, e=e))
 
     def _place(self):
         """板 (と 'far' の遠いオーバーレイ) をシート座標の決まった位置に置く。頭の動きでは動かさない。"""
@@ -1550,7 +1535,7 @@ class HudPlateOverlay(object):
         try:
             self.vroverlay.setOverlayTexelAspect(self._h_edge, float(cw / ch) * float(wh[1]) / float(wh[0]))
         except Exception as e:
-            print("[HUD Warning] ふちの線の縦横比を変えられません: {}".format(e))
+            print(T('log.hud.hudwarning.13', e=e))
 
     def _place_one(self, handle, center, width, tilt_deg=0.0):
         """(0.1.52) tilt_deg = 横の軸まわりの傾き [度]。プラスで上の端が奥 (-Z) へ倒れる (パネル用。HUD は 0 のまま)。"""
@@ -1685,7 +1670,7 @@ class HudPlateOverlay(object):
         self._edge_tex_wh = (bw, bh)             # 0.1.60: _edge_aspect が使う
         result, he = self.vroverlay.createOverlay(b'steam_vr_joystick_hud_edge', b'HUD edge')
         if result != 0:
-            print("[HUD Warning] 縦線のオーバーレイを作れません (code {})".format(result))
+            print(T('log.hud.hudwarning.14', result=result))
             return
         self._h_edge = he
         self.vroverlay.setOverlayColor(he, 1.0, 1.0, 1.0)
@@ -1693,9 +1678,9 @@ class HudPlateOverlay(object):
         self._set_sort_order(he, int(C.HUD_OVERLAY_SORT_ORDER))
         self._place()
         err = self._gfx.submit(self._fn_texture, he, ts)
-        self._clear_gl_errors('縦線')
+        self._clear_gl_errors(T('log.w.gl.vline'))
         if err != 0:
-            print("[HUD Warning] 縦線のテクスチャを渡せません (error {})".format(err))
+            print(T('log.hud.hudwarning.15', err=err))
 
     def _far_clip(self, eye):
         """
@@ -1731,10 +1716,9 @@ class HudPlateOverlay(object):
             self._map_key = None                 # 写し方を計算し直す
             if self.initialized:
                 self._place()                    # ふちの線のオーバーレイの幅 (_clip_size)
-            print("[HUD] 覗く窓: {:.3f} x {:.3f} m (全体 {:.2f}、横 {:.2f})".format(
-                lay.clip_w * self.mpp, lay.clip_h * self.mpp, float(ws), float(wws)))
+            print(T('log.hud.hud.18', v1=lay.clip_w * self.mpp, v2=lay.clip_h * self.mpp, v3=float(ws), v4=float(wws)))
         except Exception as e:
-            print("[HUD Error] set_window_scale failed: {}".format(e))
+            print(T('log.hud.huderror.05', e=e))
 
     def _clip_size(self):
         """0.1.60: 覗く窓の大きさ (幅, 高さ) [m]。'table' では板より小さい。'auto' では板と同じ。"""
@@ -1759,7 +1743,7 @@ class HudPlateOverlay(object):
                 self._place()
                 self._map_key = None
             except Exception as e:
-                print("[HUD Error] set_position failed: {}".format(e))
+                print(T('log.hud.huderror.06', e=e))
 
     # ---------------------------------------------------------------- HUD の中心の位置 (0.1.14)
     def _base_eye(self):
@@ -1793,7 +1777,7 @@ class HudPlateOverlay(object):
                 try:
                     self._place()
                 except Exception as e:
-                    print("[HUD Error] _place failed: {}".format(e))
+                    print(T('log.hud.huderror.07', e=e))
 
     def set_center(self, name, quiet=False):
         """HUD の中心を 'low' (HUD_PLATE_POS) / 'eye' (窓の中心を基準の目の真正面) にする (Y キー)。"""
@@ -1801,8 +1785,7 @@ class HudPlateOverlay(object):
         x, y = self._center_target(self.center)
         self._move_keep_eye(x, y)
         if not quiet:
-            print("[HUD] HUD の中心: {}".format(
-                "目の真正面 (SACC と同じ。VR 向け)" if self.center == 'eye' else "低い位置 (HUD_PLATE_POS。フラットのゲーム向け)"))
+            print(T('log.hud.hud.19', v1=T('log.w.hud.21') if self.center == 'eye' else T('log.w.hud.22')))
             self.save_position()            # 0.1.47
 
     def nudge_center(self, dy):
@@ -1811,8 +1794,7 @@ class HudPlateOverlay(object):
         adj[1] += dy
         x, y = self._center_target(self.center)
         self._move_keep_eye(x, y)
-        print("[HUD] HUD を{} {:.3f}m: HUD_CENTER_{}_ADJUST_M = ({:.3f}, {:.3f}) (users/ に保存。0.1.56 からプロファイルごと)".format(
-            "上へ" if dy > 0 else "下へ", abs(dy), 'EYE' if self.center == 'eye' else 'LOW', adj[0], adj[1]))
+        print(T('log.hud.hud.20', v1=T('log.w.hud.14') if dy > 0 else T('log.w.hud.15'), v2=abs(dy), v3='EYE' if self.center == 'eye' else 'LOW', v4=adj[0], v5=adj[1]))
         self.save_position()
 
     # ---------------------------------------------------------------- (0.1.47) HUD の位置の保存
@@ -1828,7 +1810,7 @@ class HudPlateOverlay(object):
         try:
             save_user_setting('hud.position', self.position_state(), self.position_profile)   # 0.1.56: プロファイルごと
         except Exception as e:
-            print("[HUD] Warning: HUD の位置を保存できません: {}".format(e))
+            print(T('log.hud.hud.21', e=e))
 
     def apply_position(self, st, src='users/vc_user.json'):
         """保存した 'hud.position' を効かせる (起動のあとと、0.1.56 からはプロファイルを切り替えたとき)。おかしい値は使わない。"""
@@ -1846,20 +1828,19 @@ class HudPlateOverlay(object):
             self.set_center(st.get('center', self.center), quiet=True)
             if self.far:
                 self._place()
-            print("[HUD] {} の HUD の位置を使います (中心 {}、上下 {:+.3f}m)".format(
-                src, self.center, self._center_adj[self.center][1]))
+            print(T('log.hud.hud.22', src=src, center=self.center, v3=self._center_adj[self.center][1]))
         except Exception as e:
-            print("[HUD] Warning: 保存した HUD の位置を使えません: {}".format(e))
-        self.log_base_eye('起動時')
+            print(T('log.hud.hud.23', e=e))
+        self.log_base_eye(T('log.w.why.startup'))
 
     def log_base_eye(self, when):
         """(0.1.47) 基準の目 E0 のシート座標を 1 行出す (目の位置を決める参考のログ。ユーザーの決定 2026-11-25)。"""
         try:
             e0 = self._base_eye()
-            src = 'RECENTER で保存' if self._eye_fixed is not None else ('シート座標の原点' if self._eye_auto else 'HUD_DEPTH_EYE_OFFSET')
-            print("[HUD] {}の基準の目 E0 (シート座標) = ({:.3f}, {:.3f}, {:.3f}) ({})".format(when, e0[0], e0[1], e0[2], src))
+            src = T('log.w.hud.saved_recenter') if self._eye_fixed is not None else (T('log.w.hud.seat_origin') if self._eye_auto else 'HUD_DEPTH_EYE_OFFSET')
+            print(T('log.hud.hud.24', when=when, v2=e0[0], v3=e0[1], v4=e0[2], src=src))
         except Exception as e:
-            print("[HUD] Warning: 基準の目の位置を出せません: {}".format(e))
+            print(T('log.hud.hud.25', e=e))
 
     def default_position(self):
         """(0.1.56) 位置を [CONFIG] の値にする (保存は消さない。保存の無いプロファイルに切り替えたとき)。"""
@@ -1882,10 +1863,10 @@ class HudPlateOverlay(object):
             pass
         g = load_user_settings(None).get('hud.position') if self.position_profile else None
         if isinstance(g, dict):
-            print("[HUD] このプロファイルの HUD の位置の保存を消しました")
-            self.apply_position(g, '全体の users/vc_user.json')
+            print(T('log.hud.hud.26'))
+            self.apply_position(g, T('log.w.where.global_user'))
             return
-        print("[HUD] HUD の位置を既定に戻しました (保存も消しました)")
+        print(T('log.hud.hud.27'))
 
     # ---------------------------------------------------------------- 奥行きの操作
     def recenter_depth(self):
@@ -1895,15 +1876,15 @@ class HudPlateOverlay(object):
         """
         off = self.depth.offset_from((self.x, self.y, self.z))
         if off is None:
-            print("[HUD] 頭の位置がまだ取れていません")
+            print(T('log.hud.hud.28'))
             return
         self.depth.eye_offset = off
         self._eye_fixed = (self.x + off[0], self.y + off[1], self.z + off[2])   # 0.1.47: HUD を上下しても目は止めたまま。保存する
         self._map_key = None
         if self.far:
             self._place()          # 遠いオーバーレイを新しい基準の目に合わせて置き直す
-        print("[HUD] 基準の目の位置を変更: HUD_DEPTH_EYE_OFFSET = ({:.3f}, {:.3f}, {:.3f})  (users/vc_user.json に保存)".format(*off))
-        print("[HUD] 基準の目 E0 (シート座標) = ({:.3f}, {:.3f}, {:.3f})".format(*self._eye_fixed))   # 0.1.47: 起動時の行と比べる用
+        print(T('log.hud.hud.33', x=off[0], y=off[1], z=off[2]))
+        print(T('log.hud.hud.34', x=self._eye_fixed[0], y=self._eye_fixed[1], z=self._eye_fixed[2]))   # 0.1.47: 起動時の行と比べる用
         self.save_position()
 
     def set_depth_distance(self, meters):
@@ -2304,18 +2285,18 @@ class HudPlateOverlay(object):
         src = str(C.HUD_POSE_SOURCE)
         if self._hybrid_on():
             if src == 'display' and C.HUD_DISPLAY_CONTINUOUS:
-                return "display (vsync を待たず {:.1f}ms ごとに、常に {:.1f}ms 先を予測して描いて渡し続ける{})".format(
+                return T('log.w.hud.draw.display_cont').format(
                     1000.0 * float(C.HUD_DISPLAY_INTERVAL_SEC), 1000.0 * (self._display_predict_sec() or 0.0),
-                    "、出力テクスチャ2枚を交互" if len(getattr(self, '_outs', ())) > 1 else "")
+                    T('log.w.hud.draw.two_tex') if len(getattr(self, '_outs', ())) > 1 else "")
             if src == 'display':
-                return "display (vsync ごとに、次の vsync の {:.1f}ms 前に最新の予測で描く)".format(
+                return T('log.w.hud.draw.display_lead').format(
                     1000.0 * float(C.HUD_DISPLAY_RENDER_LEAD_SEC))
-            return "hybrid (vsync ごとに描く。見える方向はゲームの画面の頭の位置から)"
+            return T('log.w.hud.draw.hybrid')
         if src in ('game', 'hybrid'):
-            return "game (ゲームのフレームごとに描く)"
+            return T('log.w.hud.draw.game')
         if src == 'display' and not self.far:
-            return "predict ('plate' では display は使えないため、vsync ごとに予測で描く)"
-        return "predict (vsync ごとに予測で描く)"
+            return T('log.w.hud.draw.predict_plate')
+        return T('log.w.hud.draw.predict')
 
     def _sync_next_time(self):
         """次の予約の時刻 (描画スレッドがそこまでに起きるため)。"""
@@ -2326,7 +2307,7 @@ class HudPlateOverlay(object):
         """統計の表示を入/切 (コンソールの S キー)。"""
         self._stats_sec = 0.0 if self._stats_sec > 0 else 5.0
         self._stats_reset(time.time())
-        print("[HUD] 統計の表示: {}".format("{:.0f} 秒ごと".format(self._stats_sec) if self._stats_sec > 0 else "切"))
+        print(T('log.hud.hud.29', v1=T('log.w.hud.17').format(self._stats_sec) if self._stats_sec > 0 else T('log.w.hud.16')))
 
     def _stats_reset(self, now):
         if getattr(self, '_comp_watch', None) is not None:
@@ -2411,42 +2392,29 @@ class HudPlateOverlay(object):
             st['skipped'] = max(0, games - st['drawn'])     # 予約したのに渡さずに次へ進んだフレーム
         if self._hybrid_on() and self._display_on() and C.HUD_DISPLAY_CONTINUOUS:
             dn = max(1, st.get('dl_n', 0))
-            print("[HUD 統計] display (描き続ける) | HUD を渡した {:.1f}回/s ({:.1f}ms ごと) | 頭の位置を読んでから渡し終わるまで "
-                  "平均 {:.1f}ms 最大 {:.1f}ms うち GPU 待ち 平均 {:.1f}ms | 先読み {:.1f}ms".format(
-                      st['submits'] / dt, 1000.0 * dt / max(1, st['submits']),
-                      1000.0 * st.get('dl_sum', 0.0) / dn, 1000.0 * st.get('dl_max', 0.0),
-                      1000.0 * st.get('fin_sum', 0.0) / dn, 1000.0 * (self._display_predict_sec() or 0.0))
-                  + (" | ずらし {:.0f}回/s 最大 {:.1f}mm 止まった最長 {:.1f}ms (切り替え: コピー + {} vsync 後, 待ち 平均 {:.1f}ms, 10ms 超 {} 回)".format(
-                      st.get('sh_n', 0) / dt, 1000.0 * st.get('sh_max', 0.0), 1000.0 * st.get('sh_gap', 0.0),
-                      int(C.HUD_LATE_SHIFT_SWITCH_VSYNC), 1000.0 * st.get('cw_sum', 0.0) / max(1, st.get('cw_n', 0)),
-                      st.get('sh_gap10', 0))
-                     if self._late_shift_on() else " | ずらし 切")
+            print(T('log.hud.stats.01', rate=st['submits'] / dt, every=1000.0 * dt / max(1, st['submits']),
+                            avg=1000.0 * st.get('dl_sum', 0.0) / dn, mx=1000.0 * st.get('dl_max', 0.0),
+                            gpu=1000.0 * st.get('fin_sum', 0.0) / dn, ahead=1000.0 * (self._display_predict_sec() or 0.0))
+                        + (T('log.hud.stats.02', rate=st.get('sh_n', 0) / dt, mm=1000.0 * st.get('sh_max', 0.0), gap=1000.0 * st.get('sh_gap', 0.0),
+                              vsync=int(C.HUD_LATE_SHIFT_SWITCH_VSYNC), wait=1000.0 * st.get('cw_sum', 0.0) / max(1, st.get('cw_n', 0)),
+                              over=st.get('sh_gap10', 0))
+                           if self._late_shift_on() else T('log.hud.stats.03'))
                   + (self._comp_watch.text(dt) if self._comp_watch is not None else ""))
             self._stats_reset(now)
             return
         if self._hybrid_on() and self._display_on():
             rn = max(1, st.get('rem_n', 0))
-            print("[HUD 統計] display | HUD を渡した {:.1f}回/s (vsync ごとが目標) | 渡し終えたとき次の vsync まで "
-                  "平均 {:.1f}ms 最小 {:.1f}ms (0 に近いほど間に合っていない恐れ)".format(
-                      st['submits'] / dt, 1000.0 * st.get('rem_sum', 0.0) / rn, 1000.0 * st.get('rem_min', 0.0)))
+            print(T('log.hud.misc.06', v1=st['submits'] / dt, v2=1000.0 * st.get('rem_sum', 0.0) / rn, v3=1000.0 * st.get('rem_min', 0.0)))
             self._stats_reset(now)
             return
         if _HUD_POSE.source == 'game':
             if self._hybrid_on():
-                print("[HUD 統計] hybrid | ゲーム {:.1f}fps | HUD を渡した {:.1f}回/s (vsync ごと) | ゲームのフレームが画面に出るまで "
-                      "平均 {:.1f}ms | 待った vsync 平均 {:.2f} | 予約を使わず飛ばしたフレーム {}回 | ゲームの1フレーム {:.1f}ms".format(
-                          games / dt, st['submits'] / dt, 1000.0 * st['lat_sum'] / n, float(st['k_sum']) / n,
-                          st['skipped'], 1000.0 * (self._game_dt or 0.0)))
+                print(T('log.hud.misc.07', v1=games / dt, v2=st['submits'] / dt, v3=1000.0 * st['lat_sum'] / n, v4=float(st['k_sum']) / n, v5=st['skipped'], v6=1000.0 * (self._game_dt or 0.0)))
                 self._stats_reset(now)
                 return
-            print("[HUD 統計] ゲーム {:.1f}fps | HUD を渡した {:.1f}回/s | ゲームのフレームに気づいてから渡し終わるまで "
-                  "平均 {:.1f}ms 最大 {:.1f}ms | vsync 直前 (<{:.0f}ms) {}回 ({:.0f}%) | 描かずに飛ばしたフレーム {}回 | "
-                  "同期: 待った vsync 平均 {:.2f} ゲームの1フレーム {:.1f}ms".format(
-                      games / dt, st['submits'] / dt, 1000.0 * st['lat_sum'] / n, 1000.0 * st['lat_max'],
-                      1000.0 * float(C.HUD_STATS_LATE_MARGIN_SEC), st['late'], 100.0 * st['late'] / n, st['skipped'],
-                      float(st['k_sum']) / n, 1000.0 * (self._game_dt or 0.0)))
+            print(T('log.hud.misc.08', v1=games / dt, v2=st['submits'] / dt, v3=1000.0 * st['lat_sum'] / n, v4=1000.0 * st['lat_max'], v5=1000.0 * float(C.HUD_STATS_LATE_MARGIN_SEC), v6=st['late'], v7=100.0 * st['late'] / n, v8=st['skipped'], v9=float(st['k_sum']) / n, v10=1000.0 * (self._game_dt or 0.0)))
         else:
-            print("[HUD 統計] 頭の位置は predict | HUD を渡した {:.1f}回/s".format(st['submits'] / dt))
+            print(T('log.hud.misc.09', v1=st['submits'] / dt))
         self._stats_reset(now)
 
     def _submit(self):
@@ -2681,7 +2649,7 @@ class HudPlateOverlay(object):
         self._gfx.submit_errors = []
         if codes and not self._gl_err_reported:
             self._gl_err_reported = True
-            print("[HUD Warning] SteamVR が{}のテクスチャを受け取るときに GL エラー {} (表示は続けます)".format(what, codes))
+            print(T('log.hud.hudwarning.16', what=what, codes=codes))
 
     # ---------------------------------------------------------------- 部品(層)の絵
     def _render_indicator(self, key):
@@ -3057,7 +3025,7 @@ class HudPlateOverlay(object):
             except Exception as e:
                 err += 1
                 if err <= 3:
-                    print("[HUD Error] 頭の位置の別スレッド: {}: {}".format(type(e).__name__, e))
+                    print(T('log.hud.huderror.08', exc=type(e).__name__, e=e))
             time.sleep(max(0.0005, float(C.HUD_POSE_THREAD_INTERVAL_SEC)))
 
     def _pose_full_fresh(self):
@@ -3083,7 +3051,7 @@ class HudPlateOverlay(object):
         if C.HUD_THREAD_HIGH_PRIORITY:
             _hud_raise_thread_priority()
         self._gfx.make_current()
-        print("[HUD] 描き方: {}".format(self._draw_mode_text()))
+        print(T('log.hud.hud.30', v1=self._draw_mode_text()))
         last = None
         while not self._stop.is_set():
             if self._hybrid_on():
@@ -3192,13 +3160,13 @@ class HudPlateOverlay(object):
                     p['ots'].append(ts)
                 p['oi'] = 0
             except Exception as e:
-                print("[Panel Warning] パネルの出力を作れないので、点 (◎) は出しません: {}: {}".format(type(e).__name__, e))
+                print(T('log.hud.panelwarning.01', exc=type(e).__name__, e=e))
                 p['outs'] = False
         if not p['outs']:
             if p.get('composed') is None or p['composed'][0] != p['ver']:
                 err = gfx.submit(self._fn_texture, p['h'], p['ts'])
                 if err:
-                    print("[Panel Warning] パネル {} の setOverlayTexture error {}".format(side, err))
+                    print(T('log.hud.panelwarning.02', side=side, err=err))
             p['composed'] = (p['ver'], None)
             return
         if getattr(self, '_panel_dot_tex', None) is None:
@@ -3218,7 +3186,7 @@ class HudPlateOverlay(object):
         gfx.finish()                                     # 描き終えてから渡す (小さい絵なので待ちは短い)
         err = gfx.submit(self._fn_texture, p['h'], p['ots'][p['oi']])
         if err:
-            print("[Panel Warning] パネル {} の setOverlayTexture error {}".format(side, err))
+            print(T('log.hud.panelwarning.03', side=side, err=err))
         p['composed'] = key
 
     def panel_request(self, side, img, pos=None, width_m=None, tilt_deg=0.0, texel_aspect=1.0):
@@ -3244,7 +3212,7 @@ class HudPlateOverlay(object):
                 except Exception as e:
                     if not getattr(self, '_panel_dot_warned', False):
                         self._panel_dot_warned = True
-                        print("[Panel Warning] スティックの点を出せません: {}: {}".format(type(e).__name__, e))
+                        print(T('log.hud.panelwarning.04', exc=type(e).__name__, e=e))
 
     def _panel_flush_req(self, req):
         """(0.1.61) _panel_flush の、届いたパネルの絵を上げる部分。"""
@@ -3281,7 +3249,7 @@ class HudPlateOverlay(object):
                     try:
                         self.vroverlay.setOverlayTexelAspect(p['h'], float(texel_aspect))
                     except Exception as e:
-                        print("[Panel Warning] パネルの縦横比を変えられません: {}".format(e))
+                        print(T('log.hud.panelwarning.05', e=e))
                     p['texel_aspect'] = texel_aspect
                 self._gfx.upload(p['tex'], img, 0, 0, p['size'][1])
                 p['ver'] = (p.get('ver') or 0) + 1              # 0.1.61: 渡すのは _panel_compose (点を重ねて)
@@ -3290,7 +3258,7 @@ class HudPlateOverlay(object):
                     p['shown'] = True
                 getattr(self, '_panel_retry', {}).pop(side, None)
             except Exception as e:
-                print("[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e))
+                print(T('log.hud.panelwarning.06', side=side, exc=type(e).__name__, e=e))
                 # 0.1.63 (本人 12-08 実機: プロファイルを切り替えると右パネルが出ないことがあった): 失敗した絵は捨てずに
                 # 次の描画でもう一度上げる (新しい絵が届いていればそちら)。同じ側は続けて 10 回まで。
                 if not hasattr(self, '_panel_retry'):
@@ -3341,7 +3309,7 @@ class HudPlateOverlay(object):
                 self._switch_mode()
                 force = True
             except Exception as e:
-                print("[HUD Error] 見せ方を切り替えられません: {}: {}".format(type(e).__name__, e))
+                print(T('log.hud.huderror.09', exc=type(e).__name__, e=e))
 
         sig = {'sig:always': True, 'sig:font_test': bool(C.HUD_FONT_TEST),
                'sig:left_app_menu': bool(bmark_pressed), 'sig:cece27': bool(cece27_toggle),
@@ -3361,9 +3329,7 @@ class HudPlateOverlay(object):
 
         if self.debug and now - self._last_debug_time >= 1.0:
             self._last_debug_time = now
-            print("[HUD Debug] thr={:.2f} pitch={:+.2f} roll={:+.2f} yaw={:+.2f} rows={} head={} map={} applies={}".format(
-                throttle_val, pitch_val, roll_val, yaw_val, board_key, self.depth.head, self._map_key,
-                self._apply_count))
+            print(T('log.hud.huddebug.01', throttle_val=throttle_val, pitch_val=pitch_val, roll_val=roll_val, yaw_val=yaw_val, board_key=board_key, head=self.depth.head, map_key=self._map_key, apply_count=self._apply_count))
 
         if self._thread is None and (not force) and (now - self._last_apply_time < self._min_interval):
             return
@@ -3452,8 +3418,7 @@ class HudPlateOverlay(object):
             self._map_key = None
             self._error_count += 1
             if self._error_count <= 5 or self._error_count % 200 == 0:
-                print("[HUD Error] update failed ({}x): {}: {}".format(
-                    self._error_count, type(e).__name__, e))
+                print(T('log.hud.huderror.10', error_count=self._error_count, exc=type(e).__name__, e=e))
 
     def show(self):
         if self.initialized:
@@ -3490,7 +3455,7 @@ class HudPlateOverlay(object):
             self._stop.set()
             th.join(3.0)                       # 0.1.62: HUD REBOOT 用に長めに待つ (描いている途中で GL を片付けない)
             if th.is_alive():
-                print("[HUD] Warning: 描画のスレッドが止まりません。GL は片付けずに残します (オーバーレイは消す)")
+                print(T('log.hud.hud.31'))
                 for h in (self._h_frame, self._h_edge, self._h_far) + tuple(p.get('h') for p in (getattr(self, '_panels', None) or {}).values()):
                     if self.vroverlay is not None and h is not None:
                         try:

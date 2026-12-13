@@ -52,13 +52,12 @@ from OVR_VC.vc_hud import (hud_cycle_shift_switch_vsync, hud_toggle_shift_vsync_
                            hud_adjust_predict_extra, hud_tracking_diagnose, _read_head_pose, HudGLContext, HudPlateOverlay)
 # (0.1.76) 入力 → 割り当て → vJoy へ出す道は vc_inout.py
 from OVR_VC.vc_inout import (VirtualDPad, InputBus, INPUT_PROFILE_DIR, startup_profile_file, load_input_profile, list_input_profiles,
-                             PanelState, ENGINE_SETTINGS, assist_cfg, InputLayer, vjoy_axis_id,
-                             DRIVE_ASSIST_SETTINGS, _assist_setting)
+                             PanelState, assist_cfg, InputLayer, vjoy_axis_id)
 # (0.1.77) 計算だけの道具は vc_math.py
 from OVR_VC.vc_math import get_controller_quaternion, deadzone_centered, ramp_centered, anti_deadzone_centered, anti_deadzone_one_sided
 # (0.1.77) パネルの描画とコンフィグモードは vc_panel.py
 from OVR_VC.vc_panel import ConfigPanelState, CONFIG_LABELS, config_value_text, ConfigMode, panel_bg_shape, draw_panel_image
-from OVR_VC.vc_usersettings import load_user_settings, save_user_setting   # (0.1.75) users/ の設定ファイルの読み書きは vc_usersettings.py
+from OVR_VC.vc_settings import (load_user_settings, save_user_setting, ENGINE_SETTINGS, DRIVE_ASSIST_SETTINGS, _assist_setting)   # (0.1.75) users/ の設定ファイルの読み書きは vc_usersettings.py
 from OVR_VC.vc_version import app_version_text   # (0.1.75) 版は vc_version.py
 from OVR_VC.pyvjoy.vjoydevice import (
     HID_USAGE_X, HID_USAGE_Y, HID_USAGE_Z,
@@ -66,6 +65,7 @@ from OVR_VC.pyvjoy.vjoydevice import (
     HID_USAGE_SL0, HID_USAGE_SL1             # 0.1.21: トリガーの軸 (InputLayer の 'vjoy_axis' が使う)
 )
 from OVR_VC._virtualpad import VirtualPad, RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin
+from OVR_VC.vc_lang import T
 
 
 # ==============================================================================
@@ -174,7 +174,7 @@ def query_component_offset(ctr, comp_name):
             return None
         return o
     except Exception as e:
-        print("[Throttle] レンダーモデル部品の取得に失敗: {}: {}".format(type(e).__name__, e))
+        print(T('log.cockpit.throttle.01', exc=type(e).__name__, e=e))
         return None
 
 
@@ -193,7 +193,7 @@ class PivotCalibrator:
     def solve(self, ridge=1e-9):
         n = len(self.samples)
         if n < 30:
-            return None, "サンプル不足 ({}件)".format(n)
+            return None, T('log.w.pivot.few', n=n)
         A = [[0.0] * 6 for _ in range(6)]
         B = [0.0] * 6
         for R, t in self.samples:
@@ -211,7 +211,7 @@ class PivotCalibrator:
         for c in range(6):
             piv = max(range(c, 6), key=lambda r: abs(M[r][c]))
             if abs(M[piv][c]) < 1e-12:
-                return None, "回転が足りません (特異)"
+                return None, T('log.w.pivot.rot')
             M[c], M[piv] = M[piv], M[c]
             for r in range(c + 1, 6):
                 f = M[r][c] / M[c][c]
@@ -222,7 +222,7 @@ class PivotCalibrator:
             x[r] = (M[r][6] - sum(M[r][k] * x[k] for k in range(r + 1, 6))) / M[r][r]
         o = (x[0], x[1], x[2])
         if max(abs(v) for v in o) > 0.4:
-            return None, "オフセットが大きすぎます {} (腕も動いた可能性)".format(tuple(round(v, 3) for v in o))
+            return None, T('log.w.pivot.big', o=tuple(round(v, 3) for v in o))
         return o, "ok"
 
 
@@ -358,13 +358,13 @@ def apply_startup_live(key, value):
             _STARTUP_BASE[name] = getattr(C, name)
         if value is None:
             setattr(C, name, _STARTUP_BASE[name])
-            return '既定'
+            return T('log.w.why.default')
         if kind == 'bool' and isinstance(value, bool):
             setattr(C, name, value)
         elif kind == 'float' and isinstance(value, (int, float)) and not isinstance(value, bool):
             setattr(C, name, max(float(lo), min(float(hi), float(value))))
         else:
-            print("[Settings] Warning: {} の値 {!r} は使えません ({})".format(key, value, kind))
+            print(T('log.cockpit.settings.01', key_=key, value=value, kind=kind))
             return None
         return config_value_text(key, getattr(C, name))
     return None
@@ -401,7 +401,7 @@ def apply_startup_settings(settings):
                 if v is not None and any(c not in HUD_TEXT_OK_CHARS for c in v):
                     raise ValueError
         except ValueError:
-            print("[Settings] Warning: {} の値 {!r} は使えません ({})。[CONFIG] の値のままにします".format(key, settings[key], kind))
+            print(T('log.cockpit.settings.02', key_=key, v2=settings[key], kind=kind))
             continue
         if key == 'hud.board_dist_m':
             k = float(v) / max(0.05, abs(float(C.HUD_PLATE_POS[2])))     # 板と覗く窓の実寸も同じ割合で (見える角度を保つ。[CONFIG] の値から)
@@ -413,7 +413,7 @@ def apply_startup_settings(settings):
         done.append('{} = {}'.format(key, v))
     C.HUD_NOTICE_ROWS = hud_build_notice_rows()
     if done:
-        print("[Settings] 起動時の設定: {}".format(', '.join(done)))
+        print(T('log.cockpit.settings.03', v1=', '.join(done)))
     return done
 
 
@@ -431,13 +431,12 @@ class DriveAssist(object):
         if 'cruise.double_click_sec' in settings and 'panel.double_click_sec' not in settings:   # 0.1.48: 改名した。古いプロファイルも読む
             settings = dict(settings)
             settings['panel.double_click_sec'] = settings['cruise.double_click_sec']
-            print("[Assist] 'cruise.double_click_sec' は 'panel.double_click_sec' に名前が変わりました。今の値をそのまま使います (プロファイルの名前を直すと、この行は出なくなる)")
+            print(T('log.cockpit.assist.01'))
         self.cfg = {}
         for key, cname, kind, lo, hi, choices in DRIVE_ASSIST_SETTINGS:
             self.cfg[key] = _assist_setting(settings, key, getattr(C, cname), kind, lo, hi, choices)
         if self.cfg['brake.start'] >= self.cfg['brake.full']:
-            print("[Assist] Warning: brake.start ({}) は brake.full ({}) より小さくしてください。[CONFIG] の値を使います".format(
-                self.cfg['brake.start'], self.cfg['brake.full']))
+            print(T('log.cockpit.assist.02', v1=self.cfg['brake.start'], v2=self.cfg['brake.full']))
             self.cfg['brake.start'], self.cfg['brake.full'] = C.BRAKE_START, C.BRAKE_FULL
         self.brake = 0.0             # なめらかにしたブレーキの量 0〜1 (brake.max を掛ける前)
         self.brake_out = 0.0         # brake.max を掛けた量 = 出すブレーキ
@@ -468,7 +467,7 @@ class DriveAssist(object):
             cfg = dict(self.cfg)
             for k, cname, kind, lo, hi, choices in DRIVE_ASSIST_SETTINGS:
                 if k.startswith('brake.') and k in sub:
-                    cfg[k] = _assist_setting(sub, k, self.cfg[k], kind, lo, hi, choices, where='ブレーキの項目の args')
+                    cfg[k] = _assist_setting(sub, k, self.cfg[k], kind, lo, hi, choices, where=T('log.w.where.brake_args'))
             if cfg['brake.start'] >= cfg['brake.full']:
                 cfg['brake.start'], cfg['brake.full'] = self.cfg['brake.start'], self.cfg['brake.full']
             self._item_cache[key] = cfg
@@ -477,22 +476,22 @@ class DriveAssist(object):
     def summary(self):
         c = self.cfg
         if c['throttle.mode'] == 'B':
-            thr = 'B (アクセル SL0 / ブレーキ SL1{})'.format('、レバーの真ん中がニュートラル' if c['throttle.b_center_neutral'] else '')
+            thr = T('log.w.assist.thr_b').format(T('log.w.assist.thr_b_center') if c['throttle.b_center_neutral'] else '')
         else:
             thr = 'A (RZ)'
-        return "[Assist] スロットル {}、ブレーキ {} (最大 {:.0f}%、曲がり {:.1f}、なめらか {:.2f} 秒、{:.2f}〜{:.2f})、クルーズ {} (ダブルクリック {:.2f} 秒)".format(
-            thr, self._method_text(c), c['brake.max'] * 100, c['brake.curve'], c['brake.smooth_sec'], c['brake.start'], c['brake.full'],
-            '使う' if C.CRUISE_MODE_ENABLED else '使わない', c['panel.double_click_sec'])
+        return T('log.assist.summary', thr=thr, method=self._method_text(c), bmax=c['brake.max'] * 100, curve=c['brake.curve'],
+                 smooth=c['brake.smooth_sec'], start=c['brake.start'], full=c['brake.full'],
+                 cruise=T('log.w.assist.cruise_on') if C.CRUISE_MODE_ENABLED else T('log.w.assist.cruise_off'), dbl=c['panel.double_click_sec'])
 
     def _method_text(self, cfg):
         if self.cfg['throttle.mode'] == 'B':
             return 'SL1'
         m = cfg['brake.method']
         if m == 'pseudo':
-            return '疑似 (RZ から引く)'
+            return T('log.w.assist.m_pseudo')
         if m == 'axis':
-            return '軸 {}'.format(_axis_short(cfg['brake.axis']))
-        return 'ボタン {} ({:.0f}% 以上)'.format(cfg['brake.button'], cfg['brake.button_on'] * 100)
+            return T('log.w.assist.m_axis').format(_axis_short(cfg['brake.axis']))
+        return T('log.w.assist.m_button').format(cfg['brake.button'], cfg['brake.button_on'] * 100)
 
     def throttle_axes_text(self):
         return 'SL0 / SL1' if self.cfg['throttle.mode'] == 'B' else 'RZ'
@@ -500,17 +499,17 @@ class DriveAssist(object):
     def brake_text(self, args, side):
         """BRAKE の項目を実行したときの [Panel] の行の後ろの文。"""
         cfg = self._item_cfg(args)
-        hand = '左' if side == 'left_game' else '右'
+        hand = T('log.w.side.left') if side == 'left_game' else T('log.w.side.right')
         m = cfg['brake.method']
         if self.cfg['throttle.mode'] == 'B':
-            dest = 'vJoy SL1 に出す (B モード)'
+            dest = T('log.w.brake.dest_b')
         elif m == 'pseudo':
-            dest = 'vJoy RZ (スロットル) から引く'
+            dest = T('log.w.brake.dest_pseudo')
         elif m == 'axis':
-            dest = 'vJoy {} に出す'.format(_axis_short(cfg['brake.axis']))
+            dest = T('log.w.brake.dest_axis').format(_axis_short(cfg['brake.axis']))
         else:
-            dest = '{:.0f}% 以上で vJoy ボタン {} を押す'.format(cfg['brake.button_on'] * 100, cfg['brake.button'])
-        return 'ブレーキ: {}トリガーの引き具合を {} (選んでいる間ずっと)'.format(hand, dest)
+            dest = T('log.w.brake.dest_button', pct=cfg['brake.button_on'] * 100, button=cfg['brake.button'])
+        return T('log.brake.text', hand=hand, dest=dest)
 
     # --- ブレーキ ---
     def brake_frame(self, value, active, args, now):
@@ -536,7 +535,7 @@ class DriveAssist(object):
         if self.brake_out > 0.0:
             self.brake_peak = max(self.brake_peak, self.brake_out)
         elif was > 0.0:
-            print("[Brake] 0 に戻った (いちばん強いとき {:.0f}%)".format(self.brake_peak * 100))
+            print(T('log.cockpit.brake.01', v1=self.brake_peak * 100))
             self.brake_peak = 0.0
         return self.brake_out
 
@@ -558,40 +557,39 @@ class DriveAssist(object):
     def cruise_command(self, action, lever, now):
         """CRUISE の項目をトリガーで実行した (半押しが成り立った)。返り値 = ログの文。"""
         if not C.CRUISE_MODE_ENABLED:
-            return 'vJoy へは出さない (CRUISE_MODE_ENABLED = False)'
+            return T('log.cruise.disabled')
         if action == 'toggle':
             last = self._last_click
             if last is None or now - last > self.cfg['panel.double_click_sec']:
                 self._last_click = now
-                return 'もう一度すぐ引くとクルーズを{} (まだ vJoy へは出さない)'.format('切る' if self.cruise_on else '入れる')
+                return T('log.cruise.click_off' if self.cruise_on else 'log.cruise.click_on')
             self._last_click = None
             action = 'off' if self.cruise_on else 'on'
         if action == 'on':
             if self.cruise_on:
-                return 'もうクルーズ中 (vJoy {} は {} のまま)'.format(self.throttle_axes_text(), self._pct(self.cruise_target()))
+                return T('log.cruise.already', axes=self.throttle_axes_text(), pct=self._pct(self.cruise_target()))
             self.cruise_on = True
             self.cruise_value = float(lever)
             self._lever_at_on = float(lever)
-            return 'クルーズに入る: vJoy {} を {} に保つ{}'.format(
-                self.throttle_axes_text(), self._pct(self.cruise_target()), ' (センター)' if self.cruise_center else '')
+            return T('log.cruise.enter_center' if self.cruise_center else 'log.cruise.enter', axes=self.throttle_axes_text(), pct=self._pct(self.cruise_target()))
         if action == 'off':
-            return self.cruise_off('トリガー')
+            return self.cruise_off(T('log.w.cruise.why_trigger'))
         return self.toggle_center()
 
     def cruise_off(self, why):
         if not self.cruise_on:
-            return 'クルーズ中ではない (vJoy へは出さない)'
+            return T('log.cruise.not_on')
         v = self.cruise_target()
         self.cruise_on = False
         self._events.append(('lever_to', v))
-        return 'クルーズを切る ({}): vJoy {} はスロットルに戻す ({} から続ける)'.format(why, self.throttle_axes_text(), self._pct(v))
+        return T('log.cruise.off', why=why, axes=self.throttle_axes_text(), pct=self._pct(v))
 
     def toggle_center(self):
         self.cruise_center = not self.cruise_center
-        mode = 'センター (50%、CRUISE C)' if self.cruise_center else '標準 (入ったときの値を保つ)'
         if self.cruise_on:
-            return 'クルーズを{}に切り替え: vJoy {} を {} に'.format(mode, self.throttle_axes_text(), self._pct(self.cruise_target()))
-        return '次のクルーズは{} (vJoy へはまだ出さない)'.format(mode)
+            return T('log.cruise.switch_center' if self.cruise_center else 'log.cruise.switch_normal',
+                     axes=self.throttle_axes_text(), pct=self._pct(self.cruise_target()))
+        return T('log.cruise.next_center' if self.cruise_center else 'log.cruise.next_normal')
 
     def cruise_tilt(self, now, key):
         """CRUISE ('toggle') の項目へスティックを倒した。2 回目なら標準 / センターを切り替えて、ログの文を返す。"""
@@ -610,7 +608,7 @@ class DriveAssist(object):
         if abs(float(lever) - self._lever_at_on) < lim:
             return None
         self.cruise_on = False
-        return 'スロットルを動かしたのでクルーズを切る: vJoy {} はスロットルの値 ({}) に戻す'.format(self.throttle_axes_text(), self._pct(lever))
+        return T('log.cruise.moved', axes=self.throttle_axes_text(), pct=self._pct(lever))
 
     def pop_events(self):
         ev, self._events = self._events, []
@@ -633,14 +631,14 @@ class DriveAssist(object):
             self._adjusting = False
             if mode == 'set':
                 return ('set', None)
-            return self.cruise_target(), 'スロットルを離したのでクルーズの値 ({}) に戻す'.format(self._pct(self.cruise_target()))
+            return self.cruise_target(), T('log.cruise.released', pct=self._pct(self.cruise_target()))
         return None, None
 
     def adjust_set(self, lever):
         """(0.1.43) 'set': 離したレバーの値を新しいクルーズの値にする (センターは外す)。"""
         self.cruise_value = float(lever)
         self.cruise_center = False
-        return 'クルーズの値を {} にした (スロットルを離したところ)'.format(self._pct(lever))
+        return T('log.cruise.set', pct=self._pct(lever))
 
     def throttle_outputs(self, lever):
         """今のレバーの値から、vJoy に出す値を返す: {'rz': 0〜1, 'sl0': 0〜1 か None, 'sl1': 0〜1 か None,
@@ -688,10 +686,9 @@ class DriveAssist(object):
 
     def status_lines(self):
         lines = [self.summary()]
-        lines.append("[Assist] ブレーキ {:.0f}% (方式 {})、クルーズ {}{}".format(
-            self.brake_out * 100, self._method_text(self.brake_cfg),
-            ('中 ' + self._pct(self.cruise_target())) if self.cruise_on else 'なし',
-            '、センター' if self.cruise_center else ''))
+        lines.append(T('log.assist.status', brake=self.brake_out * 100, method=self._method_text(self.brake_cfg),
+                       cruise=(T('log.w.assist.cruising').format(self._pct(self.cruise_target())) if self.cruise_on else T('log.w.assist.cruise_none')),
+                       center=T('log.w.assist.centre') if self.cruise_center else ''))
         return lines
 
 
@@ -724,7 +721,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         try:
             self.vclink = VcLink(self, list_input_profiles)     # 0.1.44: VC コンソールとのつなぎ (状態・命令・コンソールの窓)
         except Exception as e:
-            print("[GUI] Warning: VC コンソールとつなげません: {}".format(e))
+            print(T('log.cockpit.gui.01', e=e))
         if C.VC_GUI_AUTOSTART and not vc_gui_alive():
             vc_gui_start()             # 0.1.42: PC の画面の窓 (ログ・設定・パネルの編集)。0.1.44: もう開いていれば、それを使う
         self.cfgmode = ConfigMode(self)  # 0.1.43: コンフィグモード
@@ -788,7 +785,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._cal_t = 0.0
         self._component_tried = False
         self._load_pivot_file()
-        print("[Throttle] Cキー(コンソール)で手首ピボット計測 (3秒後に開始/振動1回→5秒回す→振動2回で完了)")
+        print(T('log.cockpit.throttle.02'))
         self.hud_swap_yaw_roll = HUD_SWAP_YAW_ROLL
 
         # --- HUD 初期化 --- (位置・大きさは [CONFIG] HUD_PLATE_POS ほか。失敗しても操作は続けられる)
@@ -798,7 +795,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             apply_startup_settings((prof0 or {}).get('settings') or {})
             self._hud_startup_sig = startup_settings_sig((prof0 or {}).get('settings') or {})   # 0.1.62
         except Exception as e:
-            print("[Settings] Warning: 起動時の設定を読めません: {}: {}".format(type(e).__name__, e))
+            print(T('log.cockpit.settings.04', exc=type(e).__name__, e=e))
         self.hud = HudPlateOverlay(debug=False)
         if not self.hud.initialized:
             self.hud = None
@@ -807,7 +804,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             if self.hud is not None and st0.get('engine.start_off') is True:
                 self.hud.hide(keep_window=st0.get('engine.keep_window', ENGINE_SETTINGS['engine.keep_window']) is not False)
         except Exception as e:
-            print("[Engine] Warning: 起動時に HUD を隠せません: {}: {}".format(type(e).__name__, e))
+            print(T('log.cockpit.engine.01', exc=type(e).__name__, e=e))
 
     def _hook_vjoy_buttons(self):
         """vJoy へ出すボタンの状態を見張り、HUD の通知 ('vbtn:番号') に使えるようにする。
@@ -820,11 +817,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self.bus = InputBus(self.device)
                 self.device = self.bus
                 self._vbtn_state = self.bus.buttons
-                print("[Bus] vJoy への出力を InputBus 経由にしました (INPUT_BUS_ENABLED)")
+                print(T('log.cockpit.bus.01'))
                 return
             except Exception as e:
                 self.bus = None
-                print("[Bus] Warning: InputBus を作れません。直接書き込みで続けます: {}".format(e))
+                print(T('log.cockpit.bus.02', e=e))
         try:
             dev = self.device
             orig = dev.set_button
@@ -835,7 +832,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 return orig(b_id, value, *a, **k)
             dev.set_button = hooked
         except Exception as e:
-            print("[HUD Warning] vJoyボタンの監視を付けられません: {}".format(e))
+            print(T('log.cockpit.hudwarning.01', e=e))
 
     def _make_input_layer(self):
         """0.1.21: InputLayer を作る (INPUT_BINDINGS_ENABLED かつバスがあるとき)。作れなければ 0.1.20 の道で続ける。"""
@@ -855,33 +852,30 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                         got = self.inputs._bind.get(in_name, [])
                         ok = any(c == want and (want != 'vjoy_button' or a.get('button') == b_id) for c, a in got)
                         if not ok:
-                            print("[Input] Warning: 割り当ての既定値が _virtualpad.BUTTONS と違います: {} -> {}".format(
-                                in_name, b_id))
+                            print(T('log.cockpit.input.01', in_name=in_name, b_id=b_id))
             except Exception as e:
-                print("[Input] Warning: BUTTONS との照合をできません: {}".format(e))
+                print(T('log.cockpit.input.02', e=e))
             if self.trackpad_left_enabled or self.trackpad_right_enabled:
-                print("[Input] Warning: スティックの軸の出力 (trackpad_*_enabled) は InputLayer にまだ無いので出ません")
+                print(T('log.cockpit.input.03'))
             self._print_input_layer()
         except Exception as e:
             self.inputs = None
-            print("[Input] Warning: InputLayer を作れません。0.1.20 の道で続けます: {}".format(e))
+            print(T('log.cockpit.input.04', e=e))
 
     def _print_input_layer(self):
         inp = self.inputs
-        print("[Input] 生の入力を InputLayer 経由にしました (INPUT_BINDINGS_ENABLED)。プロファイル: {}。トリガーのボタン: {}".format(
-            inp.profile_name,
-            'アナログの引き切り ({:.2f} で押す / {:.2f} で離す)'.format(inp.thresholds[1], inp.thresholds[2])
-            if inp.trigger_button_from != 'steamvr' else 'SteamVR の「押した」'))
+        print(T('log.cockpit.input.05', profile_name=inp.profile_name, v2=T('log.w.cockpit.02').format(inp.thresholds[1], inp.thresholds[2])
+            if inp.trigger_button_from != 'steamvr' else T('log.w.cockpit.01')))
 
     def input_profile_next(self):
         """(0.1.25) コマンド 'input_profile_next': profiles/ の中の次のプロファイルに切り替える。
         押しているボタンを全部離してから、新しい InputLayer を作る (トリガーのロックなどの状態は始めから)。"""
         if self.inputs is None:
-            print("[Input] InputLayer を使っていないので切り替えられません (INPUT_BINDINGS_ENABLED = False)")
+            print(T('log.cockpit.input.06'))
             return
         names = list_input_profiles()
         if not names:
-            print("[Input] プロファイルがありません ({} と {})".format(vc_paths.panel_dir(), INPUT_PROFILE_DIR))
+            print(T('log.cockpit.input.07', v1=vc_paths.panel_dir(), input_profile_dir=INPUT_PROFILE_DIR))
             return
         cur = os.path.basename(self.inputs.profile_path) if self.inputs.profile_path else None
         nxt = names[(names.index(cur) + 1) % len(names)] if cur in names else names[0]
@@ -896,7 +890,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return False
         prof = load_input_profile(name)
         if prof is None:
-            print("[Input] {} を読めなかったので、今のプロファイルのままにします".format(name))
+            print(T('log.cockpit.input.08', name=name))
             return False
         old = self.inputs
         cur = os.path.basename(old.profile_path) if old.profile_path else None
@@ -906,22 +900,22 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self.inputs.trigger_test = old.trigger_test
         if not keep_prev and cur and cur != name:
             self.cfgmode.prev_profile = cur
-        print("[Input] プロファイルを切り替えました: {} ({})".format(prof['name'], name))
+        print(T('log.cockpit.input.09', v1=prof['name'], name=name))
         if not keep_prev:
             save_user_setting('profile.last', os.path.basename(name), None)   # 0.1.47: 次の起動でこれを読む
         self._print_input_layer()
         self._make_drive_assist()          # 0.1.42: ブレーキとクルーズも新しい settings で作り直す (クルーズは切れる)
-        self._apply_profile_hud_mode('プロファイルの切り替え')   # 0.1.55
-        self._apply_profile_hud_position('プロファイルの切り替え')   # 0.1.56
+        self._apply_profile_hud_mode(T('log.w.why.profile_switch'))   # 0.1.55
+        self._apply_profile_hud_position(T('log.w.why.profile_switch'))   # 0.1.56
         if engine:
-            self.engine_set(not self.engine_setting('engine.start_off'), 'プロファイルの読み込み')   # 0.1.62
+            self.engine_set(not self.engine_setting('engine.start_off'), T('log.w.why.profile_load'))   # 0.1.62
         # 0.1.62: 起動時の設定もプロファイルに合わせる (本人 12-07: 切り替えと HUD REBOOT を繰り返すと視差や段がずれた。
         # 読み込みだけでは HUD を作るときの値が前のプロファイルのまま残り、いつ REBOOT したかで見え方が変わっていた)。
         st = self.inputs.settings if self.inputs is not None else {}
         for k in STARTUP_LIVE_KEYS:
             apply_startup_live(k, st.get(k))          # その場で効く値 (無ければ [CONFIG] に戻す)
         if self.hud is not None and getattr(self, '_hud_startup_sig', None) != startup_settings_sig(st):
-            print("[HUD] プロファイルの起動時の設定が今の HUD と違うので、HUD REBOOT します")
+            print(T('log.cockpit.hud.01'))
             self.hud_reboot()
         return True
 
@@ -937,7 +931,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         a = getattr(self, 'assist', None)
         if a is not None and a.cruise_on:
-            print("[Cruise] " + a.cruise_off('ENGINE'))
+            print("[Cruise] " + a.cruise_off(T('log.w.cruise.why_engine')))
         if not on and self.inputs is not None:
             self.inputs.release_all()             # 押しているボタンとキーを離してから止める
             self.inputs.release_panel_buttons()
@@ -952,7 +946,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 if ps.selected is not None and not ps.selectable(ps.selected):
                     ps.select('0')
         if on:
-            print("[Engine] ENGINE START ({})".format(why))
+            print(T('log.cockpit.engine.02', why=why))
             skip = bool(self.engine_setting('engine.boot_once') and self._boot_shown)   # 0.1.65: 2 回目以降は省く
             if self.engine_setting('engine.reboot_on_start'):
                 self.hud_reboot()                 # 新しい HUD は最初の描画で起動の表示 (splash) を出す
@@ -965,11 +959,10 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 elif hasattr(self.hud, 'show_splash'):
                     self.hud.show_splash()        # 0.1.62: かけるたびに起動の表示をもう一度 (本人 12-06)
             if skip:
-                print("[Engine] 起動の流れは省きます (engine.boot_once)")
+                print(T('log.cockpit.engine.03'))
             self._boot_shown = True
         else:
-            print("[Engine] ENGINE STOP ({}): ゲームへの出力を止める{}".format(
-                why, '' if not self.engine_setting('engine.off_pad') else '。ボタンと十字キーは出す'))
+            print(T('log.cockpit.engine.04', why=why, v2='' if not self.engine_setting('engine.off_pad') else T('log.w.cockpit.05')))
             self._update_joystick_normal(0.5, 0.5, 0.5)   # 操縦桿は中立
             if self.hud is not None:
                 self.hud.hide(keep_window=self.engine_setting('engine.keep_window'))
@@ -978,7 +971,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         """(0.1.61 2026-12-06) HUD だけを作り直す。今のプロファイルの起動時の設定 (STARTUP_SETTINGS) を入れてから作るので、
         HUD の段・文字・板の距離・描画の細かさが、プログラムを再起動せずに効く。操作・vJoy・パネルの状態は止めない。
         メインのループ (コマンド、コンフィグ、VC コンソール) から呼ぶ。描画のスレッドは close() で止まる。"""
-        print("[HUD] HUD REBOOT: HUD を作り直します")
+        print(T('log.cockpit.hud.02'))
         # 0.1.62: GL の環境 (glfw の見えないウィンドウ) は作り直さずに使い続ける。最後の release で glfw.terminate すると、
         # SteamVR がこのプロセスで覚えている GL の受け渡し (テクスチャの共有) が古い環境を指したままになり、
         # 新しい HUD の描画が GL エラー 1282 (glBindFramebuffer / glBindTexture) になった (本人 12-06 実機)。
@@ -992,12 +985,12 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 try:
                     old.close()
                 except Exception as e:
-                    print("[HUD] Warning: 前の HUD を閉じられません: {}: {}".format(type(e).__name__, e))
+                    print(T('log.cockpit.hud.03', exc=type(e).__name__, e=e))
             try:
                 apply_startup_settings(self.inputs.settings if self.inputs is not None else {})
                 self._hud_startup_sig = startup_settings_sig(self.inputs.settings if self.inputs is not None else {})   # 0.1.62
             except Exception as e:
-                print("[Settings] Warning: 起動時の設定を入れられません: {}: {}".format(type(e).__name__, e))
+                print(T('log.cockpit.settings.05', exc=type(e).__name__, e=e))
             hud = HudPlateOverlay(debug=False)
         finally:
             if pin is not None:
@@ -1007,7 +1000,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self.hud.hide(keep_window=self.engine_setting('engine.keep_window'))   # 0.1.61: エンジンを止めている間は隠したまま
         self._panel_sent = {}             # パネルの絵を新しい HUD に送り直す
         self._user_applied = False        # HUD MODE と位置を次のフレームで入れ直す
-        print("[HUD] HUD REBOOT: {}".format("できました" if self.hud is not None else "HUD を作れませんでした (操作は続けられます)"))
+        print(T('log.cockpit.hud.04', v1=T('log.w.cockpit.03') if self.hud is not None else T('log.w.cockpit.04')))
 
     def _apply_profile_hud_position(self, why):
         """(0.1.56) HUD の位置をプロファイルごとに。プロファイルの 'hud.position' (users/ の保存を含む) → users/vc_user.json の
@@ -1022,14 +1015,14 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if not isinstance(st, dict) and inp is not None:
             st = inp.settings.get('hud.position')            # プロファイルの JSON に直接書いた位置
         if isinstance(st, dict):
-            hud.apply_position(st, 'プロファイル {}'.format(prof_name))
+            hud.apply_position(st, T('log.w.why.profile_named').format(prof_name))
             return
         g = load_user_settings(None).get('hud.position')
         if isinstance(g, dict):
-            hud.apply_position(g, '全体の users/vc_user.json')
+            hud.apply_position(g, T('log.w.where.global_user'))
             return
         hud.default_position()
-        print("[HUD] HUD の位置は [CONFIG] の値です ({}、{} に保存なし)".format(why, prof_name or '-'))
+        print(T('log.cockpit.hud.05', why=why, v2=prof_name or '-'))
         if hasattr(hud, 'log_base_eye'):
             hud.log_base_eye(why)
 
@@ -1041,13 +1034,13 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         modes = getattr(hud, 'MODES', ())
         s = self.inputs.settings if self.inputs is not None else {}
-        mode, src = s.get('hud.mode'), 'プロファイル'
+        mode, src = s.get('hud.mode'), T('log.w.why.profile')
         if mode not in modes:
             mode, src = load_user_settings(None).get('hud.mode'), 'users/vc_user.json'
         if mode not in modes:
-            mode, src = C.HUD_DEPTH_MODE, '既定'
+            mode, src = C.HUD_DEPTH_MODE, T('log.w.why.default')
         if getattr(hud, 'mode', None) != mode:
-            print("[Config] HUD MODE {} ({}、{})".format(str(mode).upper(), src, why))
+            print(T('log.cockpit.config.01', v1=str(mode).upper(), src=src, why=why))
             hud.set_mode(mode)
 
     def gui_setting(self, c):
@@ -1059,7 +1052,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         f = os.path.basename(str(c.get('file') or ''))
         key = str(c.get('key') or '')
         if not cur or f.lower() != cur.lower():
-            print("[GUI] VC コンソールの設定 {} は、今のプロファイル ({}) のものではないので使いません".format(key, cur or '-'))
+            print(T('log.cockpit.gui.02', key_=key, v2=cur or '-'))
             return
         remove = bool(c.get('remove'))
         value = c.get('value')
@@ -1087,19 +1080,19 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             inp.settings[key] = value
         spec = [r for r in DRIVE_ASSIST_SETTINGS if r[0] == key]
         if key == 'hud.mode':
-            self._apply_profile_hud_mode('VC コンソール')
+            self._apply_profile_hud_mode(T('log.w.why.console'))
             what = str(getattr(self.hud, 'mode', '-')).upper() if self.hud is not None else '-'
         elif key == 'hud.position':                       # 0.1.61: VC コンソールの「HUD の上下」(その場で効く。保存は VC コンソール)
             if self.hud is None:
                 return
             if isinstance(value, dict):
-                self.hud.apply_position(value, 'VC コンソール')
+                self.hud.apply_position(value, T('log.w.why.console'))
                 self.hud.save_position()     # users/ の保存もそろえる (起動時は users/ がプロファイルより先に効くため。レビュー 2026-12-05)
             else:
                 self.hud.reset_position()    # users/ の保存も消す
             what = '{} {:+.3f} M'.format(str(self.hud.center).upper(), self.hud._center_adj[self.hud.center][1])
         elif key == 'hud.indicators':                    # 0.1.61: 自分で決める通知の段。次のフレームから効く
-            what = '{} 個'.format(len(hud_indicator_defs(inp.settings)[0]))
+            what = T('log.w.count').format(len(hud_indicator_defs(inp.settings)[0]))
         elif any(r[0] == key for r in STARTUP_SETTINGS):   # 0.1.61: 起動時の設定
             if value is None:
                 inp.settings.pop(key, None)
@@ -1110,24 +1103,24 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 if what is None:
                     return
             else:
-                print("[GUI] VC コンソールから: {} は HUD REBOOT で効きます".format(key))
+                print(T('log.cockpit.gui.03', key_=key))
                 return
         elif spec and key != 'throttle.mode' and self.assist is not None:
             k, cname, kind, lo, hi, choices = spec[0]
             src = {k: value} if value is not None else {}
-            self.assist.cfg[k] = _assist_setting(src, k, getattr(C, cname), kind, lo, hi, choices, where='VC コンソール')
+            self.assist.cfg[k] = _assist_setting(src, k, getattr(C, cname), kind, lo, hi, choices, where=T('log.w.why.console'))
             self.assist._item_cache = {}
             self.assist.brake_cfg = self.assist.cfg
             what = config_value_text(k, self.assist.cfg[k])
         else:
-            print("[GUI] VC コンソールから: {} はその場では変えられません。保存すると読み直して効きます".format(key))
+            print(T('log.cockpit.gui.04', key_=key))
             return
-        print("[GUI] VC コンソールから: {} → {} (その場で使う。保存はまだ)".format(CONFIG_LABELS.get(key, key), what))
+        print(T('log.cockpit.gui.05', v1=CONFIG_LABELS.get(key, key), what=what))
         if self.cfgmode.active:
             try:
                 self.cfgmode._sync_right()         # 0.1.57: コンフィグ中なら、右の補助のパネルの今の値を作り直す
             except Exception as e:
-                print("[Config] Warning: 補助のパネルを作り直せません: {}".format(e))
+                print(T('log.cockpit.config.02', e=e))
 
     def _make_drive_assist(self):
         """(0.1.42) DriveAssist をプロファイルの settings から作る。前のものがクルーズ中なら切って、スロットルをその値から続ける。
@@ -1135,18 +1128,18 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         old = self.assist
         if old is not None:
             if old.cruise_on:
-                print("[Cruise] プロファイルを切り替えたのでクルーズを切ります")
+                print(T('log.cockpit.cruise.01'))
                 self._throttle_lever_to(old.cruise_target())
             self._drive_buttons(old.release())
         settings = self.inputs.settings if self.inputs is not None else {}
         try:
             self.assist = DriveAssist(settings)
         except Exception as e:
-            print("[Assist] Warning: プロファイルの設定でブレーキとクルーズを作れません。[CONFIG] の値で作ります: {}".format(e))
+            print(T('log.cockpit.assist.03', e=e))
             self.assist = DriveAssist({})
         self._claimed_axes = set()
         if self.assist.cfg['throttle.mode'] == 'B':
-            self._claim_axes(['HID_USAGE_SL0', 'HID_USAGE_SL1'], 'スロットル B モード')
+            self._claim_axes(['HID_USAGE_SL0', 'HID_USAGE_SL1'], T('log.w.claim.throttle_b'))
         print(self.assist.summary())
 
     def _claim_axes(self, axes, why):
@@ -1179,12 +1172,12 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if not self._user_applied and self.hud is not None and getattr(self.hud, 'initialized', False):
             self._user_applied = True
             us = load_user_settings(None)
-            self._apply_profile_hud_mode('起動時')          # 0.1.55: プロファイル → vc_user.json → 既定
-            self._apply_profile_hud_position('起動時')      # 0.1.56: 位置も同じ順
+            self._apply_profile_hud_mode(T('log.w.why.startup'))          # 0.1.55: プロファイル → vc_user.json → 既定
+            self._apply_profile_hud_position(T('log.w.why.startup'))      # 0.1.56: 位置も同じ順
         if not self._engine_init:
             self._engine_init = True
             if self.engine_setting('engine.start_off'):
-                self.engine_set(False, '起動時 engine.start_off')
+                self.engine_set(False, T('log.w.why.startup_engine'))
             else:
                 self._boot_shown = True   # 0.1.65: 起動したときの流れを 1 回目と数える (engine.boot_once)
         g = self.cfgmode.gesture.frame(lx, ly, rx, ry, now, allowed=not self.is_pov_mode)
@@ -1215,7 +1208,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 else:
                     self.device.set_button(num, on)
             except Exception as e:
-                print("[Brake] Warning: vJoy ボタン {} を{}せん: {}".format(num, '押せま' if on else '離せま', e))
+                print(T('log.cockpit.brake.02', num=num, v2=T('log.w.cockpit.06') if on else T('log.w.cockpit.07'), e=e))
 
     def _drive_frame(self, lever):
         """(0.1.42) 毎フレーム: ブレーキの量を進め、クルーズとブレーキを入れたスロットルの出力を vJoy に書く。
@@ -1267,7 +1260,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self.device.set_axis(HID_USAGE_SL1, self._clamp_vjoy(out['sl1'] * 0x8000))
         if out['axis'] is not None:
             axis, v = out['axis']
-            self._claim_axes([axis], 'ブレーキの軸')
+            self._claim_axes([axis], T('log.w.claim.brake_axis'))
             self.device.set_axis(vjoy_axis_id(axis), self._clamp_vjoy(v * 0x8000))
         self._drive_buttons(out['buttons'])
         return out
@@ -1285,9 +1278,9 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self._ind_defs = self._ind_defs[:int(C.HUD_IND_SLOTS)]
             self._ind_state = [{'prev': False, 'until': 0.0, 'on': False} for _ in self._ind_defs]
             for w in warns:
-                print("[HUD] Warning: {}".format(w))
+                print(T('log.cockpit.hud.06', w=w))
             if self._ind_defs:
-                print("[HUD] 通知の段: {}".format(' / '.join('{} ({})'.format(d['label'], d['mode']) for d in self._ind_defs)))
+                print(T('log.cockpit.hud.07', v1=' / '.join('{} ({})'.format(d['label'], d['mode']) for d in self._ind_defs)))
         labels, shown = [], []
         btn = self._vbtn_state or {}
         for d, st in zip(self._ind_defs, self._ind_state):
@@ -1503,7 +1496,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         except Exception as e:
             if not getattr(self, '_view_warned', False):
                 self._view_warned = True
-                print("[View] Warning: 頭の向きを読めません: {}".format(e))
+                print(T('log.cockpit.view.01', e=e))
             return None
         if p is None:
             return None
@@ -1524,7 +1517,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             except Exception as e:
                 if not getattr(self, '_view_hud_warned', False):
                     self._view_hud_warned = True
-                    print("[View] Warning: HUD の中心の向きが取れないので、ルームの正面を基準にします: {}".format(e))
+                    print(T('log.cockpit.view.02', e=e))
         yaw = (yaw + 180.0) % 360.0 - 180.0
         return (yaw, pitch)
 
@@ -1665,22 +1658,22 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                     if ok and fixed:
                         save_user_setting(THROTTLE_PIVOT_LOCK_KEY, True)
                     if ok:
-                        print("[Throttle] throttle_pivot.json の値を設定 ({}) へ移しました{}".format(THROTTLE_PIVOT_KEY, ' (読み取り専用だったので固定)' if fixed else ''))
+                        print(T('log.cockpit.throttle.03', throttle_pivot_key=THROTTLE_PIVOT_KEY, v2=T('log.w.cockpit.08') if fixed else ''))
                         try:
                             os.rename(THROTTLE_PIVOT_FILE, THROTTLE_PIVOT_FILE + '.migrated')
                         except Exception as e:
-                            print("[Throttle] Warning: throttle_pivot.json の名前を変えられません (値は移し済みで、以後は設定が優先): {}".format(e))
+                            print(T('log.cockpit.throttle.04', e=e))
             if o is not None:
                 self.throttle_pivot_offset = o
                 self._pivot_source = 'file'
-                print("[Throttle] 計測済みオフセットを読込: {}".format(self.throttle_pivot_offset))
+                print(T('log.cockpit.throttle.05', throttle_pivot_offset=self.throttle_pivot_offset))
         except Exception as e:
-            print("[Throttle] ピボットの計測値の読込に失敗: {}".format(e))
+            print(T('log.cockpit.throttle.06', e=e))
 
     def _save_pivot_file(self):
         """(0.1.70) 計測値を設定 (throttle.pivot) へ書く。"""
         if save_user_setting(THROTTLE_PIVOT_KEY, list(self.throttle_pivot_offset)) is None:
-            print("[Throttle] Warning: 計測値を保存できませんでした ({})".format(THROTTLE_PIVOT_KEY))
+            print(T('log.cockpit.throttle.07', throttle_pivot_key=THROTTLE_PIVOT_KEY))
 
     def _haptic_pulse(self, ctr, strength, pulses=1, interval=0.012):
         """(0.1.26) トリガーの半押しの合図の振動。0.1.27: pulses 回続けて出す (2 回目以降はタイマー)。失敗しても止めない。"""
@@ -1693,7 +1686,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         except Exception as e:
             if not getattr(self, '_haptic_pulse_warned', False):
                 self._haptic_pulse_warned = True
-                print("[Input] Warning: トリガーの振動に失敗しました (以後は出しません): {}".format(e))
+                print(T('log.cockpit.input.10', e=e))
 
     def _haptic_pulse_later(self, idx, us):
         try:
@@ -1759,11 +1752,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         """
         hud = self.hud
         if name == 'hud_recenter' and not C.HUD_RECENTER_ENABLED:
-            print("[HUD] RECENTER は使わない設定です (HUD_RECENTER_ENABLED)。上下は HUD UP / DOWN か VC コンソールで合わせてください")
+            print(T('log.cockpit.hud.08'))
         elif name == 'hud_recenter':
             if hud is not None and hasattr(hud, 'recenter_depth'):
                 hud.recenter_depth()
-                print("[HUD] 視差の基準を今の頭の位置にしました")
+                print(T('log.cockpit.hud.09'))
         elif name == 'hud_cycle_mode':
             if hud is not None:
                 hud.cycle_mode()
@@ -1784,30 +1777,30 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             hud_adjust_predict_extra(None)
         elif name == 'pivot_calibration':
             if self._cal_phase is None and pivot_locked():
-                print("[Throttle] ピボットの値は固定してあります ({} = true)。計測はしません".format(THROTTLE_PIVOT_LOCK_KEY))   # 2026-12-06 ユーザーの依頼
+                print(T('log.cockpit.throttle.08', throttle_pivot_lock_key=THROTTLE_PIVOT_LOCK_KEY))   # 2026-12-06 ユーザーの依頼
             elif self._cal_phase is None:
                 self._cal_phase = 'wait'
                 self._cal_t = time.time()
-                print("[Throttle] ピボット計測: {:.0f} 秒後に開始".format(PIVOT_CAL_DELAY_SEC))
-                print("[Throttle] 左コントローラーを持って待つ")
+                print(T('log.cockpit.throttle.09', pivot_cal_delay_sec=PIVOT_CAL_DELAY_SEC))
+                print(T('log.cockpit.throttle.10'))
             else:
                 self._cal_phase = None
                 self._pivot_cal = None
-                print("[Throttle] 計測をキャンセルしました")
+                print(T('log.cockpit.throttle.11'))
         elif name == 'hud_log_cycle':
             m = HUD_LOG.cycle()
-            print("[HUD] デバッグログ: {}".format({'normal': "普通", 'large': "大きく", 'hidden': "隠す"}.get(m, m)))
+            print(T('log.cockpit.hud.10', v1={'normal': T('log.w.cockpit.09'), 'large': T('log.w.cockpit.10'), 'hidden': T('log.w.cockpit.11')}.get(m, m)))
         elif name == 'hud_log_toggle':
             on = HUD_LOG.toggle()
-            print("[HUD] デバッグログ: {}".format("出す" if on else "隠す"))
+            print(T('log.cockpit.hud.11', v1=T('log.w.cockpit.12') if on else T('log.w.cockpit.13')))
         elif name == 'hud_log_clear':
             HUD_LOG.clear()
         elif name == 'hud_debug_rows':                   # 0.1.46
             self.hud_debug_rows = not self.hud_debug_rows
-            print("[HUD] デバッグ用の段: {}".format("出す" if self.hud_debug_rows else "隠す"))
+            print(T('log.cockpit.hud.12', v1=T('log.w.cockpit.14') if self.hud_debug_rows else T('log.w.cockpit.15')))
         elif name == 'dpad_debug':
             self.dpad_debug_hud = not self.dpad_debug_hud
-            print("[DPAD] 数値の段: {}".format("出す" if self.dpad_debug_hud else "隠す"))
+            print(T('log.cockpit.dpad.01', v1=T('log.w.cockpit.16') if self.dpad_debug_hud else T('log.w.cockpit.17')))
         elif name == 'dpad_log':
             hud_toggle_dpad_log()
         elif name == 'hud_late_shift_toggle':
@@ -1837,7 +1830,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             self.input_profile_next()
         elif name == 'trigger_test':
             if self.inputs is None:
-                print("[TRG] InputLayer を使っていないので確かめられません (INPUT_BINDINGS_ENABLED = False)")
+                print(T('log.cockpit.trg.01'))
             else:
                 self.inputs.cycle_trigger_test()
         elif name == 'drive_status':
@@ -1845,31 +1838,30 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 print(line)
         elif name == 'bus_status':
             if self.bus is None:
-                print("[Bus] InputBus は使っていません (INPUT_BUS_ENABLED = False)。直接書き込みです")
+                print(T('log.cockpit.bus.03'))
             else:
                 for line in self.bus.status_lines():
                     print(line)
             if self.inputs is None:
-                print("[Input] InputLayer は使っていません (INPUT_BINDINGS_ENABLED = False か、バスが無い)")
+                print(T('log.cockpit.input.11'))
             else:
                 for line in self.inputs.status_lines():
                     print(line)
         elif name == 'button_log':
             self._button_log = not getattr(self, '_button_log', False)
-            print("[Debug] ボタンのログ ([BTN]): {}".format('オン (押すと番号と名前を出す)' if self._button_log else 'オフ'))
+            print(T('log.cockpit.debug.01', v1=T('log.w.cockpit.18') if self._button_log else T('log.w.cockpit.19')))
         elif name == 'version':
             print(app_version_text())
             if hud is not None and hasattr(hud, 'show_splash'):
                 hud.show_splash()
         else:
-            print("[Debug] 知らないコマンド '{}'。使えるもの: {}".format(
-                name, ', '.join(n for n, _ in self.DEBUG_COMMANDS)))
+            print(T('log.cockpit.debug.02', name=name, v2=', '.join(n for n, _ in self.DEBUG_COMMANDS)))
             return False
         return True
 
     def vc_quit(self):
         """(0.1.44) VC コンソールの「終了」: 押しているボタンを離し、コンソールの窓を出してから、プロセスを終える。"""
-        print("[GUI] VC コンソールから終了の命令。ボタンを離して終了します")
+        print(T('log.cockpit.gui.06'))
         try:
             if self.inputs is not None:
                 self.inputs.release_panel_buttons()
@@ -1878,7 +1870,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             if self.assist is not None:
                 self._drive_buttons(self.assist.release())
         except Exception as e:
-            print("[GUI] Warning: 離すときに失敗: {}".format(e))
+            print(T('log.cockpit.gui.07', e=e))
         console_window_show(True)
         try:
             openvr.shutdown()
@@ -1913,9 +1905,9 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                     self.debug_command(cmd)
                 elif cmd and not getattr(self, '_keys_off_said', False):
                     self._keys_off_said = True      # 0.1.45: 1 回だけ知らせる
-                    print("[Debug] コンソールのキーは無効です (コンフィグの LOG ▸ KEYS か DEBUG_KEYS_ENABLED でオン)")
+                    print(T('log.cockpit.debug.03'))
         except Exception as e:
-            print("[Debug] キー入力の処理に失敗: {}: {}".format(type(e).__name__, e))
+            print(T('log.cockpit.debug.04', exc=type(e).__name__, e=e))
 
     def _tick_calibration(self, left_ctr):
         if self._cal_phase is None:
@@ -1952,10 +1944,9 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             if o is not None:
                 self.throttle_pivot_offset = o
                 self._pivot_source = 'component'
-                print("[Throttle] レンダーモデル部品 '{}' の位置をオフセットに採用: ({:.4f}, {:.4f}, {:.4f}) m".format(
-                    THROTTLE_REF_COMPONENT, *o))
+                print(T('log.cockpit.throttle.18', component=THROTTLE_REF_COMPONENT, x=o[0], y=o[1], z=o[2]))
             else:
-                print("[Throttle] 部品 '{}' を取得できないため、THROTTLE_PIVOT_OFFSET を使用します".format(THROTTLE_REF_COMPONENT))
+                print(T('log.cockpit.throttle.12', throttle_ref_component=THROTTLE_REF_COMPONENT))
         m = self._pose_matrix(left_ctr)
         if m is None:
             return y, z
@@ -1970,20 +1961,20 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
 
     def start_throttle_pivot_calibration(self):
         self._pivot_cal = PivotCalibrator()
-        print("[Throttle] ピボット計測開始 ({:.0f} 秒)".format(PIVOT_CAL_RECORD_SEC))      # 2026-12-06: HUD のログで崩れないよう短い行に
-        print("[Throttle] 手首を支点に、縦・横・ひねりを大きく")
-        print("[Throttle] 腕は動かさない")
+        print(T('log.cockpit.throttle.13', pivot_cal_record_sec=PIVOT_CAL_RECORD_SEC))      # 2026-12-06: HUD のログで崩れないよう短い行に
+        print(T('log.cockpit.throttle.14'))
+        print(T('log.cockpit.throttle.15'))
 
     def finish_throttle_pivot_calibration(self, apply=True):
         cal, self._pivot_cal = self._pivot_cal, None
         if cal is None:
-            print("[Throttle] 計測は開始されていません")
+            print(T('log.cockpit.throttle.16'))
             return None
         o, msg = cal.solve()
         if o is None:
-            print("[Throttle] ピボット計測失敗: {}".format(msg))
+            print(T('log.cockpit.throttle.17', msg=msg))
             return None
-        print("[Throttle] ピボット計測完了: ({:.4f}, {:.4f}, {:.4f}) m".format(*o))
+        print(T('log.cockpit.throttle.19', x=o[0], y=o[1], z=o[2]))
         if apply:
             self.throttle_pivot_offset = o
         return o
@@ -2055,7 +2046,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 'chg': dp.dbg_changes, 'ms': (now - dp.dbg_change_time) * 1000.0,
             }
         except Exception as e:
-            print("[DPAD] Warning: 数値を作れませんでした: {}".format(e))
+            print(T('log.cockpit.dpad.02', e=e))
         return self._dpad_dbg_vals
 
     def _panel_pos(self, side):
@@ -2167,7 +2158,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self.__dict__.get('_panel_err_said', {}).pop(side, None)
             except Exception as e:
                 # 0.1.66 (全コードのチェック): 同じエラーは 1 回だけ出す (前は 'error' を覚えても毎フレーム描き直して、秒 60 行出ていた)
-                msg = "[Panel Warning] パネル {} を描けません: {}: {}".format(side, type(e).__name__, e)
+                msg = T('log.panel.draw_failed', side=side, exc=type(e).__name__, e=e)
                 said = self.__dict__.setdefault('_panel_err_said', {})
                 if said.get(side) != msg:
                     said[side] = msg
