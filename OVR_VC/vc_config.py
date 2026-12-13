@@ -271,7 +271,7 @@ HUD_INDICATORS = []                        # [CONFIG] (0.1.61) プロファイ�
 
 HUD_CLOCK_ENABLED = True                   # [CONFIG] 通知の段に現在時刻 (PC の時計、時:分:秒) を出す。動画・CSV・ログと見比べる目印
 HUD_CLOCK_FORMAT = '%H:%M:%S'              # [CONFIG] time.strftime の書式。Hornet は大文字・数字・':' '.' '-' は描ける
-HUD_CLOCK_TENTHS = True                    # [CONFIG] (デバッグ用) 秒の後ろに 0.1 秒の桁を出す (動画と CSV を合わせるため)。
+HUD_CLOCK_TENTHS = False                   # [CONFIG] (デバッグ用) 秒の後ろに 0.1 秒の桁を出す (動画と CSV を合わせるため)。
                                            #   文字が 1 秒に 10 回変わるので描き直しが 10 回/秒増える。普段使いでは False
 
 # --- Q29-3 調査用: スティックと VirtualDPad の数値の段 (デバッグ版だけ) ---------------------
@@ -291,7 +291,7 @@ TRIGGER_HUD_HOLD_SEC = 0.5                 # [CONFIG] (0.1.26) 戻してから�
 # --- (0.1.31) パネルの段: 左右のパネルの今の階層と選んでいるスロットを出す (パネルのデバッグ用) -----------
 PANEL_HUD = True                           # [CONFIG] (0.1.31) パネルが定義されているとき、パネルの段を出す
 
-HUD_FONT_TEST = True                       # [CONFIG] フォント確認用の段を HUD に置く (場所を取る)。0.1.46: 出すかは HUD_DEBUG_ROWS。
+HUD_FONT_TEST = False                      # [CONFIG] フォント確認用の段を HUD に置く (場所を取る)。0.1.46: 出すかは HUD_DEBUG_ROWS。
                                            #   False にすると段が無くなり、窓が縮んで十字とパネルの位置が動くので注意
 HUD_DEBUG_ROWS = False                     # [CONFIG] (0.1.46) デバッグ用の段 (トリガーの区間 dbg_trg・パネルの階層 dbg_pnl・フォントの確かめ) を出す。
                                            #   出さないときも段の場所は取る (窓の大きさを変えない)。コマンド 'hud_debug_rows' / コンフィグの LOG ▸ HUD DBG で切り替え

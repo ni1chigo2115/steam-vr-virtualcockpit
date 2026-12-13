@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 from OVR_VC import vc_config as C
 from OVR_VC.vc_version import APP_NAME, APP_VERSION, APP_BASE_VERSION, app_version_short
 from OVR_VC.vc_lang import T
+from OVR_VC import vc_settings
 
 
 # ==============================================================================
@@ -166,11 +167,16 @@ def hud_row_cruise():
                       {'text_fn': hud_text_cruise_power, 'reserve': '100%', 'align': 'right'}]}
 
 
+def _clock_tenths_on():
+    """(0.1.94) 0.1 秒の桁を出すか。デバッグ扱い = HUD_CLOCK_TENTHS が True で、かつ debug.enabled が入のときだけ。"""
+    return bool(C.HUD_CLOCK_TENTHS) and vc_settings.debug_enabled()
+
+
 def hud_text_clock(v):
     """現在時刻 (HUD_CLOCK_FORMAT)。秒が変わったときだけ文字が変わるので、描き直しは 1 秒に 1 回増えるだけ。"""
     now = time.time()
     t = time.strftime(C.HUD_CLOCK_FORMAT, time.localtime(now))
-    if C.HUD_CLOCK_TENTHS:
+    if _clock_tenths_on():
         t += '.{}'.format(int((now % 1.0) * 10.0) % 10)
     return t
 
@@ -178,7 +184,7 @@ def hud_text_clock(v):
 def hud_row_clock():
     """現在時刻の段 (いつも出す)。幅は '00:00:00' 分で固定。"""
     return {'id': 'clock', 'on': ['sig:always'],
-            'parts': [{'text_fn': hud_text_clock, 'reserve': '00:00:00.0' if C.HUD_CLOCK_TENTHS else '00:00:00',
+            'parts': [{'text_fn': hud_text_clock, 'reserve': '00:00:00.0' if _clock_tenths_on() else '00:00:00',
                        'align': 'left'}]}
 
 

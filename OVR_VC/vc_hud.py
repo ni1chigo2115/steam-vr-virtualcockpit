@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw
 
 from OVR_VC import vc_config as C
 from OVR_VC import vc_paths
+from OVR_VC import vc_settings
 from OVR_VC.vc_log import HUD_LOG
 from OVR_VC.vc_settings import load_user_settings, save_user_setting
 from OVR_VC.vc_hud_parts import (hud_ss, hud_glow, hud_fade, hud_fade_by, _hud_blit_ko, _hud_clamp, hud_ease,
@@ -3312,7 +3313,7 @@ class HudPlateOverlay(object):
             except Exception as e:
                 print(T('log.hud.huderror.09', exc=type(e).__name__, e=e))
 
-        sig = {'sig:always': True, 'sig:font_test': bool(C.HUD_FONT_TEST),
+        sig = {'sig:always': True, 'sig:font_test': bool(C.HUD_FONT_TEST) and vc_settings.debug_enabled(),
                'sig:left_app_menu': bool(bmark_pressed), 'sig:cece27': bool(cece27_toggle),
                'sig:pov_mode': bool(pov_mode)}
         if values:
