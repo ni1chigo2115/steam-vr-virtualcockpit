@@ -1019,6 +1019,7 @@
     "log.w.log.06": "the VC console was closed",
     "log.cockpit.throttle.18": "[Throttle] Using the position of the render model component '{component}' as the offset: ({x:.4f}, {y:.4f}, {z:.4f}) m",
     "log.cockpit.throttle.19": "[Throttle] Pivot measurement finished: ({x:.4f}, {y:.4f}, {z:.4f}) m",
+    "log.cockpit.throttle.20": "[Throttle] The measurement runs in the game panels: go back to the game panels (and start the engine if it is stopped). Run PIVOT again to cancel",
     "log.hud.hudinfo.05": "[HUD Info] View mode: {mode}  (switch with the F key in the console)",
     "log.hud.hud.32": "[HUD] View mode: {mode}",
     "log.hud.hud.33": "[HUD] Changed the reference eye position: HUD_DEPTH_EYE_OFFSET = ({x:.3f}, {y:.3f}, {z:.3f})  (saved in users/vc_user.json)",

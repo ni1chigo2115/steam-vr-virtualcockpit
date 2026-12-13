@@ -1749,10 +1749,14 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 print(T('log.cockpit.throttle.08', throttle_pivot_lock_key=THROTTLE_PIVOT_LOCK_KEY))   # 2026-12-06 ユーザーの依頼
             elif self._cal_phase is None:
                 self._cal_phase = 'wait'
-                self._cal_t = time.time()
+                held = self.cfgmode.active or not self.engine_on     # 0.1.84: 計測の時計は軸が動いている間 (ゲームのパネル・エンジン入) だけ進む
+                self._cal_t = None if held else time.time()
                 HUD_LOG.force('large')          # 0.1.83: 案内 (3 秒後に始まる・動かす・止める) を読めるよう、HUD のログを大きく強制表示する (終わると元の表示に戻す)
-                print(T('log.cockpit.throttle.09', pivot_cal_delay_sec=PIVOT_CAL_DELAY_SEC))
-                print(T('log.cockpit.throttle.10'))
+                if held:
+                    print(T('log.cockpit.throttle.20'))      # 0.1.84: コンフィグ中・エンジン停止中は進まない。ゲームのパネルへ戻るよう案内する (もう一度 PIVOT で中止)
+                else:
+                    print(T('log.cockpit.throttle.09', pivot_cal_delay_sec=PIVOT_CAL_DELAY_SEC))
+                    print(T('log.cockpit.throttle.10'))
             else:
                 self._cal_phase = None
                 self._pivot_cal = None
@@ -1882,6 +1886,11 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         if self._cal_phase is None:
             return
         now = time.time()
+        if self._cal_phase == 'wait' and self._cal_t is None:
+            self._cal_t = now                 # 0.1.84: ゲームのパネルに戻った (軸が動き出した) ときから数え始める
+            print(T('log.cockpit.throttle.09', pivot_cal_delay_sec=PIVOT_CAL_DELAY_SEC))
+            print(T('log.cockpit.throttle.10'))
+            return
         if self._cal_phase == 'wait' and now - self._cal_t >= PIVOT_CAL_DELAY_SEC:
             self._cal_phase = 'record'
             self._cal_t = now
