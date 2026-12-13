@@ -50,6 +50,9 @@ jobs:
           python3 head/tools/check_joystick.py head/OVR_VC/vc_panel.py --no-version
           python3 head/tools/check_joystick.py head/OVR_VC/VC_joystick.py --no-version
           python3 head/tools/check_joystick.py head/run_vc.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/vc_migrate.py --no-version
+          python3 head/tools/check_joystick.py head/legacy/run_legacy.py --no-version
+          python3 head/tools/check_joystick.py head/tools/make_dist.py --no-version
 
       - name: VC の起動が wx・numpy・使わないモードを読まないか確かめる
         run: |
@@ -62,3 +65,7 @@ jobs:
       - name: 本体を偽物の部品で import し、設定の通り道を確かめる
         run: |
           python3 head/tools/check_stub_import.py head
+
+      - name: 配布フォルダの組み立てと引き継ぎを確かめる
+        run: |
+          python3 head/tools/check_dist.py head
