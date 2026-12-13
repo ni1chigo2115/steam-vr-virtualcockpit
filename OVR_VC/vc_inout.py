@@ -6,7 +6,7 @@ OVR_VC/vc_inout.py ― 入力 → 割り当て → vJoy へ出す道 (InputLayer
 道すじ: VR コントローラーの生のボタン (RAW_BUTTON_NAMES) → InputLayer (割り当て = プロファイルの bindings、トリガーは TriggerState) → 命令
   → InputBus (vJoy への書き込みを 1 か所にまとめる。同じ値は書かない) / KeyboardOut (キー出力) / VirtualDPad (十字キー)。
   パネルの定義と状態 (PanelState)、プロファイルの読み込み (load_input_profile) もここ。スティックやスロットルの値を軸に書く所は Joystick (_joystick.py) に残る。
-import の向き: この道は _joystick.py を読まない (vc_config / vc_hud_parts / vc_usersettings だけ)。HUD (vc_hud*) がこの道を読む形は作らない。
+import の向き: この道は _joystick.py を読まない (vc_config / vc_hud_parts / vc_settings だけ)。HUD (vc_hud*) がこの道を読む形は作らない。
 """
 import json
 import math
@@ -18,10 +18,9 @@ import openvr
 
 from OVR_VC import vc_config as C
 from OVR_VC import vc_paths
-from OVR_VC import vc_settings
 from OVR_VC.pyvjoy import vjoydevice
 from OVR_VC.vc_hud_parts import _DPAD_DIR_NAMES, hud_indicator_defs
-from OVR_VC.vc_usersettings import load_user_settings
+from OVR_VC.vc_settings import load_user_settings, ENGINE_SETTINGS
 
 def vjoy_axis_id(name):
     """(0.1.76) 'HID_USAGE_X' のような軸の名前を、vJoy の軸の番号にする。以前は _joystick.py の globals()[名前] で引いていたが、
@@ -629,19 +628,6 @@ def build_panel_states(profile):
 
 PANEL_TILT_EXECS = ('centre', 'threshold')
 PANEL_ITEM_COMMANDS = ('vjoy_button', 'brake', 'cruise', 'config', 'key', 'view', 'engine_start')   # (0.1.34) パネルの項目に書ける命令 (0.1.42: 'brake' と 'cruise' は DriveAssist。0.1.43: 'config' = コンフィグモードへ。0.1.47: 'key' = キーボード、'view' = 頭の向きを RX / RY へ)
-# (0.1.73) エンジンの設定の既定は vc_settings.py の表から作る (where = engine の行)。0.1.72 までの手書きの説明は次のとおり:
-#   ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの settings のキー → 既定
-#   'engine.start_off': False,
-#   'engine.reboot_on_start': False,
-#   'engine.off_pad': False,
-#   'engine.off_allow_all': False,         # (0.1.67) True = 止めている間も、パネルの全項目を見せて使える (ENGINE START / CONFIG / VIEW 以外も)。
-#   #   ゲームへの出力の停止 (軸・スロットル 0・クルーズ切り) は変えない。False = 今までの動き (許した項目だけ。ほかは文字なしで選べるだけ)
-#   'engine.keep_window': True,            # (0.1.62) 止めている間も覗く窓のふち (縦線) は出す。窓は物理的にある物なので (本人 12-06)
-#   'engine.boot_once': False,             # (0.1.65) True = 起動の流れ (HUD_BOOT_SEQUENCE) を出すのは、エンジンが動いている状態で
-#   #   1 回目だけ。2 回目以降のエンジン始動では出さず、すぐいつもの HUD にする (本人 12-10)。
-#   #   False = かけるたびに出す (0.1.62 から)。HUD REBOOT とプロファイルの読み込みの作り直しは別で、出す。
-#   }
-ENGINE_SETTINGS = dict((r[vc_settings.KEY], r[vc_settings.DEFAULT]) for r in vc_settings.SETTINGS if r[vc_settings.WHERE] == 'engine')
 PANEL_ITEM_HUD_MARKS = ('mnvr', 'brake')  # (0.1.42) 項目の "hud" に書ける印 (そのボタンを押している間 'sig:<印>' が入る)
 
 
@@ -1644,50 +1630,3 @@ def read_panel_glyph_settings(settings):
             print("[Panel] Warning: 'panel.glyph_map' の番号 {!r} は数ではありません。捨てます".format(k))
     return side, gmap
 
-
-# --- (0.1.76) 設定の読み方 (ブレーキ・クルーズ・視点などの選べる値と、プロファイルの settings を読む関数)。_joystick の DriveAssist とコンフィグ (vc_panel) が使う ---
-VIEW_REFS = ('hud', 'room')
-VIEW_DOUBLES = ('button', 'key', 'off')
-THROTTLE_MODES = ('A', 'B')
-BRAKE_METHODS = ('pseudo', 'axis', 'button')
-BRAKE_AXES = ('HID_USAGE_X', 'HID_USAGE_Y', 'HID_USAGE_Z', 'HID_USAGE_RX', 'HID_USAGE_RY', 'HID_USAGE_RZ', 'HID_USAGE_SL0', 'HID_USAGE_SL1')
-CRUISE_ADJUSTS = ('temporary', 'set', 'locked')
-
-# (0.1.73) 一覧は vc_settings.py の表から作る (where = drive の行)。(settings の名前, [CONFIG] の変数名, 種類, 下限, 上限, 選べる値)。
-#   表の種類 'floatnull' は、ここでは 'float_or_none'。各設定の説明は言語ファイル (setting.<キー>.help)。
-DRIVE_ASSIST_SETTINGS = [(r[vc_settings.KEY], r[vc_settings.VAR], 'float_or_none' if r[vc_settings.KIND] == 'floatnull' else r[vc_settings.KIND],
-                          r[vc_settings.LO], r[vc_settings.HI], r[vc_settings.CHOICES])
-                         for r in vc_settings.SETTINGS if r[vc_settings.WHERE] == 'drive']
-
-def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None, where='settings'):
-    """(0.1.42) settings[key] を読む。kind = 'float' / 'int' / 'bool' / 'choice' / 'float_or_none'。
-    書いていなければ default。形がおかしい値なら警告して default。範囲の外は警告して端に丸める (0.1.67)。"""
-    if key not in settings:
-        return default
-    v = settings[key]
-    try:
-        if kind == 'bool':
-            if isinstance(v, bool):
-                return v
-            raise ValueError('true か false')
-        if kind == 'choice':
-            if v in choices:
-                return v
-            raise ValueError(' / '.join(str(c) for c in choices) + ' のどれか')
-        if kind == 'float_or_none' and v is None:
-            return None
-        if isinstance(v, bool):
-            raise ValueError('数で書く')
-        v = int(v) if kind == 'int' else float(v)
-        if (lo is not None and v < lo) or (hi is not None and v > hi):     # 0.1.67: 範囲の外は端に丸める (既定には戻さない)
-            c = v
-            if lo is not None and c < lo:
-                c = lo
-            if hi is not None and c > hi:
-                c = hi
-            print("[Assist] Warning: {} の '{}' = {!r} は範囲 ({} 〜 {}) の外です。{!r} に丸めます".format(where, key, v, lo, hi, c))
-            return c
-        return v
-    except Exception as e:
-        print("[Assist] Warning: {} の '{}' = {!r} は使えません ({})。{!r} を使います".format(where, key, settings[key], e, default))
-        return default

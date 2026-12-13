@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 
 from OVR_VC import vc_config as C
 from OVR_VC.vc_log import HUD_LOG
-from OVR_VC.vc_usersettings import load_user_settings, save_user_setting
+from OVR_VC.vc_settings import load_user_settings, save_user_setting
 from OVR_VC.vc_hud_parts import (hud_ss, hud_glow, hud_fade, hud_fade_by, _hud_blit_ko, _hud_clamp, hud_ease,
                                  hud_normalize_notice_rows, hud_row_texts, HudAssets, HudLayout)
 

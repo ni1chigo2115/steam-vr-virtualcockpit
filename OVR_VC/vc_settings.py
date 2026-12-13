@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 vc_settings.py (0.1.72 2026-12-12): プロファイルの settings に書ける設定の一覧 (表)。1 つの設定の情報をここに集める。
-データだけで、ほかのモジュールを読まない (os も使わない)。Python 3.5 で動く書き方。
+データ (表) と、users/ の設定ファイルの読み書き・設定の読み方 (0.1.78 で vc_usersettings.py をここへ統合)。
+読むのは標準ライブラリと vc_paths だけ。Python 3.5 で動く書き方。
 
   (0.1.35) VC コンソール (vc_gui.py) の設定の一覧 SETTING_SPECS は、この表から作る (表が正本)。
   本体 (_joystick.py) はまだ今までどおり、[CONFIG] の変数と STARTUP_SETTINGS / DRIVE_ASSIST_SETTINGS / ENGINE_SETTINGS が動きを決める。
@@ -19,6 +20,11 @@ vc_settings.py (0.1.72 2026-12-12): プロファイルの settings に書ける�
     where   いつ効くか: 'startup' = HUD を作るとき (HUD REBOOT で効く) / 'startup_live' = その場で効く起動時の設定 /
             'drive' = 操縦の設定 (読み込みで効く) / 'engine' = エンジンの設定 / 'profile' = 上のどれでもない (本体の別の場所で読む)
 """
+import json
+import os
+
+from OVR_VC import vc_paths
+
 KEY, VAR, KIND, DEFAULT, LO, HI, CHOICES, STEP, WHERE = range(9)
 
 SETTINGS = [
@@ -163,3 +169,144 @@ BY_KEY = dict((row[KEY], row) for row in SETTINGS)
 def keys_where(where):
     """where が同じ設定のキーの一覧 (表の順)。"""
     return [row[KEY] for row in SETTINGS if row[WHERE] == where]
+
+
+# ==============================================================================
+# (0.1.78) ここから下: users/ の設定ファイルの読み書き (旧 vc_usersettings.py) と、設定の読み方
+#   上の表 (データ) と同じファイルにまとめた (本人 12-13: 設定まわりは分けすぎ)。表は上、関数は下。
+# ==============================================================================
+# --- (0.1.43) ユーザーの設定ファイル (users/) ------------------------------------------------------------------
+# 01 の 3.5: 変えた設定は自動でユーザーの JSON に保存し、以後それを使う。置き場所は vc_paths.py が決める (最上位の users/、無ければ旧い app/users/ から写す、書けなければ media/users/)。
+#   users/Config/<プロファイルのファイル名>  {"format": "vc-user-settings", "format_version": 1, "settings": {...}}
+#       プロファイルの settings に重ねる (プロファイルのファイルは書き換えない)。コンフィグメニューの「既定に戻す」でキーを消す。
+#   users/vc_user.json  プロファイルによらない設定 ('hud.mode' など)。
+_users_noted = [False]   # 置き場所を決めた知らせを 1 回だけ出す
+
+
+def _users_dir():
+    """(0.1.70) users/ の置き場所。決める所は vc_paths.py の 1 か所 (VC コンソールと言語も同じ場所を使う)。"""
+    d = vc_paths.users_dir()
+    if not _users_noted[0]:
+        _users_noted[0] = True
+        for line in vc_paths.notes():
+            print(line)
+    return d
+
+
+def _user_json_path(kind, profile_path=None):
+    d = _users_dir()
+    if d is None:
+        return None
+    if kind == 'profile':
+        return os.path.join(d, vc_paths.CONFIG_NAME, os.path.basename(profile_path or 'none.json'))   # (0.1.70) users/profiles/ → users/Config/
+    return os.path.join(d, 'vc_user.json')
+
+
+def _read_user_json(path):
+    try:
+        if path and os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get('settings'), dict):
+                return dict(data['settings'])
+    except Exception as e:
+        print("[Config] Warning: {} を読めません: {}".format(path, e))
+    return {}
+
+
+def _write_user_json(path, settings):
+    try:
+        d = os.path.dirname(path)
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump({'format': 'vc-user-settings', 'format_version': 1, 'settings': settings}, f,
+                      ensure_ascii=False, indent=2, sort_keys=True)
+        if os.path.exists(path):
+            os.remove(path)
+        os.rename(tmp, path)
+        return True
+    except Exception as e:
+        print("[Config] Warning: {} に書けません: {}".format(path, e))
+        return False
+
+
+def load_user_settings(profile_path=None):
+    """(0.1.43) profile_path があればそのプロファイルの上書き、無ければ vc_user.json の settings。"""
+    return _read_user_json(_user_json_path('profile' if profile_path else 'user', profile_path))
+
+
+def save_user_setting(key, value, profile_path=None, remove=False):
+    """(0.1.43) 1 つの値を保存する (remove = True ならキーを消す)。返り値 = 書いたファイル (書けなければ None)。"""
+    path = _user_json_path('profile' if profile_path else 'user', profile_path)
+    if path is None:
+        return None
+    s = _read_user_json(path)
+    if remove:
+        s.pop(key, None)
+    else:
+        s[key] = value
+    return path if _write_user_json(path, s) else None
+
+
+# (0.1.73) エンジンの設定の既定は py の表から作る (where = engine の行)。0.1.72 までの手書きの説明は次のとおり:
+#   ENGINE_SETTINGS = {                        # (0.1.61) プロファイルの settings のキー → 既定
+#   'engine.start_off': False,
+#   'engine.reboot_on_start': False,
+#   'engine.off_pad': False,
+#   'engine.off_allow_all': False,         # (0.1.67) True = 止めている間も、パネルの全項目を見せて使える (ENGINE START / CONFIG / VIEW 以外も)。
+#   #   ゲームへの出力の停止 (軸・スロットル 0・クルーズ切り) は変えない。False = 今までの動き (許した項目だけ。ほかは文字なしで選べるだけ)
+#   'engine.keep_window': True,            # (0.1.62) 止めている間も覗く窓のふち (縦線) は出す。窓は物理的にある物なので (本人 12-06)
+#   'engine.boot_once': False,             # (0.1.65) True = 起動の流れ (HUD_BOOT_SEQUENCE) を出すのは、エンジンが動いている状態で
+#   #   1 回目だけ。2 回目以降のエンジン始動では出さず、すぐいつもの HUD にする (本人 12-10)。
+#   #   False = かけるたびに出す (0.1.62 から)。HUD REBOOT とプロファイルの読み込みの作り直しは別で、出す。
+#   }
+ENGINE_SETTINGS = dict((r[KEY], r[DEFAULT]) for r in SETTINGS if r[WHERE] == 'engine')
+
+# --- (0.1.76) 設定の読み方 (ブレーキ・クルーズ・視点などの選べる値と、プロファイルの settings を読む関数)。_joystick の DriveAssist とコンフィグ (vc_panel) が使う ---
+VIEW_REFS = ('hud', 'room')
+VIEW_DOUBLES = ('button', 'key', 'off')
+THROTTLE_MODES = ('A', 'B')
+BRAKE_METHODS = ('pseudo', 'axis', 'button')
+BRAKE_AXES = ('HID_USAGE_X', 'HID_USAGE_Y', 'HID_USAGE_Z', 'HID_USAGE_RX', 'HID_USAGE_RY', 'HID_USAGE_RZ', 'HID_USAGE_SL0', 'HID_USAGE_SL1')
+CRUISE_ADJUSTS = ('temporary', 'set', 'locked')
+
+# (0.1.73) 一覧は py の表から作る (where = drive の行)。(settings の名前, [CONFIG] の変数名, 種類, 下限, 上限, 選べる値)。
+#   表の種類 'floatnull' は、ここでは 'float_or_none'。各設定の説明は言語ファイル (setting.<キー>.help)。
+DRIVE_ASSIST_SETTINGS = [(r[KEY], r[VAR], 'float_or_none' if r[KIND] == 'floatnull' else r[KIND],
+                          r[LO], r[HI], r[CHOICES])
+                         for r in SETTINGS if r[WHERE] == 'drive']
+
+def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None, where='settings'):
+    """(0.1.42) settings[key] を読む。kind = 'float' / 'int' / 'bool' / 'choice' / 'float_or_none'。
+    書いていなければ default。形がおかしい値なら警告して default。範囲の外は警告して端に丸める (0.1.67)。"""
+    if key not in settings:
+        return default
+    v = settings[key]
+    try:
+        if kind == 'bool':
+            if isinstance(v, bool):
+                return v
+            raise ValueError('true か false')
+        if kind == 'choice':
+            if v in choices:
+                return v
+            raise ValueError(' / '.join(str(c) for c in choices) + ' のどれか')
+        if kind == 'float_or_none' and v is None:
+            return None
+        if isinstance(v, bool):
+            raise ValueError('数で書く')
+        v = int(v) if kind == 'int' else float(v)
+        if (lo is not None and v < lo) or (hi is not None and v > hi):     # 0.1.67: 範囲の外は端に丸める (既定には戻さない)
+            c = v
+            if lo is not None and c < lo:
+                c = lo
+            if hi is not None and c > hi:
+                c = hi
+            print("[Assist] Warning: {} の '{}' = {!r} は範囲 ({} 〜 {}) の外です。{!r} に丸めます".format(where, key, v, lo, hi, c))
+            return c
+        return v
+    except Exception as e:
+        print("[Assist] Warning: {} の '{}' = {!r} は使えません ({})。{!r} を使います".format(where, key, settings[key], e, default))
+        return default

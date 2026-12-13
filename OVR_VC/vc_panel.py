@@ -12,9 +12,9 @@ from PIL import Image, ImageDraw
 
 from OVR_VC import vc_config as C
 from OVR_VC.vc_hud_parts import HUD_GLYPH_TOKEN_RE, hud_glyph_token_name
-from OVR_VC.vc_inout import (PanelState, PANEL_BACK_SLOT, list_input_profiles, panel_slot_from_stick, assist_cfg, VIEW_REFS, THROTTLE_MODES,
-                             BRAKE_METHODS, CRUISE_ADJUSTS, DRIVE_ASSIST_SETTINGS, _assist_setting)
-from OVR_VC.vc_usersettings import load_user_settings, save_user_setting, _users_dir
+from OVR_VC.vc_inout import (PanelState, PANEL_BACK_SLOT, list_input_profiles, panel_slot_from_stick, assist_cfg)
+from OVR_VC.vc_settings import (load_user_settings, save_user_setting, _users_dir, VIEW_REFS, THROTTLE_MODES,
+                                BRAKE_METHODS, CRUISE_ADJUSTS, DRIVE_ASSIST_SETTINGS, _assist_setting)
 
 
 

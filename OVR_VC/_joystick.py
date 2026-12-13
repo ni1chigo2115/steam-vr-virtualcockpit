@@ -52,13 +52,12 @@ from OVR_VC.vc_hud import (hud_cycle_shift_switch_vsync, hud_toggle_shift_vsync_
                            hud_adjust_predict_extra, hud_tracking_diagnose, _read_head_pose, HudGLContext, HudPlateOverlay)
 # (0.1.76) 入力 → 割り当て → vJoy へ出す道は vc_inout.py
 from OVR_VC.vc_inout import (VirtualDPad, InputBus, INPUT_PROFILE_DIR, startup_profile_file, load_input_profile, list_input_profiles,
-                             PanelState, ENGINE_SETTINGS, assist_cfg, InputLayer, vjoy_axis_id,
-                             DRIVE_ASSIST_SETTINGS, _assist_setting)
+                             PanelState, assist_cfg, InputLayer, vjoy_axis_id)
 # (0.1.77) 計算だけの道具は vc_math.py
 from OVR_VC.vc_math import get_controller_quaternion, deadzone_centered, ramp_centered, anti_deadzone_centered, anti_deadzone_one_sided
 # (0.1.77) パネルの描画とコンフィグモードは vc_panel.py
 from OVR_VC.vc_panel import ConfigPanelState, CONFIG_LABELS, config_value_text, ConfigMode, panel_bg_shape, draw_panel_image
-from OVR_VC.vc_usersettings import load_user_settings, save_user_setting   # (0.1.75) users/ の設定ファイルの読み書きは vc_usersettings.py
+from OVR_VC.vc_settings import (load_user_settings, save_user_setting, ENGINE_SETTINGS, DRIVE_ASSIST_SETTINGS, _assist_setting)   # (0.1.75) users/ の設定ファイルの読み書きは vc_usersettings.py
 from OVR_VC.vc_version import app_version_text   # (0.1.75) 版は vc_version.py
 from OVR_VC.pyvjoy.vjoydevice import (
     HID_USAGE_X, HID_USAGE_Y, HID_USAGE_Z,
