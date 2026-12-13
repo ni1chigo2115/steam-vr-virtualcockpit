@@ -1431,7 +1431,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self.left_app_menu_pressed = True
 
         if hand == 'right' and button == openvr.k_EButton_Grip:
-            if self.config.joystick_grabbing_switch:
+            if vc_settings.pad_option('joystick_grabbing_switch'):
                 self.joystick_grabbed = not self.joystick_grabbed
             else:
                 self.joystick_grabbed = True
@@ -1449,7 +1449,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             elif button == openvr.k_EButton_ApplicationMenu:
                 self.left_app_menu_pressed = False
 
-        if hand == 'right' and button == openvr.k_EButton_Grip and (not self.config.joystick_grabbing_switch):
+        if hand == 'right' and button == openvr.k_EButton_Grip and (not vc_settings.pad_option('joystick_grabbing_switch')):
             self.joystick_grabbed = False
 
     def _view_rxry(self, thr_x, thr_y):
@@ -2109,7 +2109,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         hold_axes = (self.cfgmode.active and C.CONFIG_HOLD_AXES) or not self.engine_on   # 0.1.43 / 0.1.61: コンフィグ中とエンジンを止めている間は軸を動かさない
         if hold_axes:
             pass
-        elif self.config.joystick_updates_only_when_grabbed:
+        elif vc_settings.pad_option('joystick_updates_only_when_grabbed'):
             self._hud_axes = self._update_grabbable_joystick(axisX, axisY, axisZ)
         else:
             self._hud_axes = self._update_joystick_normal(axisX, axisY, axisZ)

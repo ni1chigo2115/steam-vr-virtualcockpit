@@ -192,7 +192,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.39'
+VC_GUI_VERSION = '0.1.40'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = vc_paths.temp_path('vc_log.txt')
@@ -2350,13 +2350,17 @@ class ConfigTab(wx.Panel):
         self.debug_check.SetValue(bool(vc_lang.user_setting('debug.enabled', False)))
         self.debug_check.Bind(wx.EVT_CHECKBOX, self.on_debug_enabled)
         v.Add(self.debug_check, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        # 0.1.40: 旧設定のうち VC が使う 7 項目は vc_user.json の 'pad.<名前>' (その場で効く)。残りは今までどおり users/pad_config.json (wheel 用)
+        ubox = wx.StaticBox(self, label=T('gui.config.user_head'))
+        ubs = wx.StaticBoxSizer(ubox, wx.VERTICAL)
         box = wx.StaticBox(self, label=T('gui.config.head'))
         bs = wx.StaticBoxSizer(box, wx.VERTICAL)
         for key, kind, en, jp in CONFIG_ITEMS:
+            bs_use = ubs if key in vc_settings.PAD_USER_KEYS else bs
             if kind == 'bool':
                 c = wx.CheckBox(self, label=config_item_label(jp, en))
                 c.Bind(wx.EVT_CHECKBOX, lambda e, k=key: self.on_change(k))
-                bs.Add(c, 0, wx.ALL, 3)
+                bs_use.Add(c, 0, wx.ALL, 3)
             else:
                 c = wx.SpinCtrl(self, min=0, max=CONFIG_INT_MAX.get(key, 100), size=(120, -1))
                 c.Bind(wx.EVT_SPINCTRL, lambda e, k=key: self.on_change(k))
@@ -2364,8 +2368,9 @@ class ConfigTab(wx.Panel):
                 row = wx.BoxSizer(wx.HORIZONTAL)
                 row.Add(c, 0, wx.RIGHT, 8)
                 row.Add(wx.StaticText(self, label=config_item_label(jp, en)), 0, wx.ALIGN_CENTER_VERTICAL)
-                bs.Add(row, 0, wx.ALL, 3)
+                bs_use.Add(row, 0, wx.ALL, 3)
             self.ctrls[key] = c
+        v.Add(ubs, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         v.Add(bs, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
         self.btn_reload = wx.Button(self, label=T('gui.config.reload'))
         self.btn_reload.Bind(wx.EVT_BUTTON, lambda e: self.read_config(ask=False))
@@ -2374,11 +2379,17 @@ class ConfigTab(wx.Panel):
         self.read_config(ask=True)
 
     def _set_enabled(self, flag):
-        for c in self.ctrls.values():
-            c.Enable(flag)
+        for k, c in self.ctrls.items():
+            if k not in vc_settings.PAD_USER_KEYS:         # 0.1.40: vc_user.json の項目は pad_config.json が壊れていても使える
+                c.Enable(flag)
 
     def read_config(self, ask=True):
         """PadConfig を作って値を出す。壊れていたら古い configurator と同じく、既定値で作り直すかを聞く。"""
+        for k in vc_settings.PAD_USER_KEYS:                  # 0.1.40: 7 項目は vc_user.json から (無ければ pad_config.json から 1 回写す)
+            try:
+                self.ctrls[k].SetValue(bool(vc_settings.pad_option(k)))
+            except Exception:
+                pass
         if self.config is None:
             try:
                 from OVR_VC import PadConfig, ConfigException
@@ -2414,6 +2425,8 @@ class ConfigTab(wx.Panel):
         self.loading = True
         try:
             for key, c in self.ctrls.items():
+                if key in vc_settings.PAD_USER_KEYS:
+                    continue
                 try:
                     c.SetValue(getattr(self.config, key))
                 except Exception as e:
@@ -2422,6 +2435,13 @@ class ConfigTab(wx.Panel):
             self.loading = False
 
     def on_change(self, key):
+        if key in vc_settings.PAD_USER_KEYS:                 # 0.1.40: vc_user.json に書き、動いているコクピットへ知らせる (その場で効く)
+            on = bool(self.ctrls[key].GetValue())
+            path = vc_lang.save_user_setting('pad.' + key, on)
+            vc_settings.set_pad_option(key, on)
+            self.frame.send_cmd({'cmd': 'pad_option', 'name': key, 'value': on})
+            self.frame.set_status(T('gui.config.saved').format(key) if path else T('gui.config.save_failed').format(key, ''))
+            return
         if self.loading or self.config is None:
             return
         try:

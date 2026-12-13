@@ -6,6 +6,7 @@ import time
 from OVR_VC.pyvjoy.vjoydevice import VJoyDevice, HID_USAGE_SL0, HID_USAGE_SL1, HID_USAGE_X, HID_USAGE_Y, HID_USAGE_RX, HID_USAGE_RY
 from OVR_VC.vrcontroller import Controller
 from . import PadConfig, ConfigException
+from OVR_VC import vc_settings
 import multiprocessing
 
 BUTTONS = {}
@@ -69,7 +70,7 @@ class VirtualPad:
                 time.sleep(1)
 
     def get_trackpad_zone(self, right=True):
-        if self.config.multibutton_trackpad:
+        if vc_settings.pad_option('multibutton_trackpad'):
             if right:
                 X, Y = self.trackpadRX, self.trackpadRY
             else:
@@ -117,7 +118,7 @@ class VirtualPad:
 
     def set_button_press(self, button, hand):
         if button == openvr.k_EButton_SteamVR_Trigger:
-            if not self.config.trigger_press_button:
+            if not vc_settings.pad_option('trigger_press_button'):
                 return
         try:
             btn_id = BUTTONS[hand][button]
@@ -145,11 +146,11 @@ class VirtualPad:
             pass
 
     def set_trigger_touch_left(self):
-        if self.config.trigger_pre_press_button:
+        if vc_settings.pad_option('trigger_pre_press_button'):
             self.device.set_button(31, True)
 
     def set_trigger_touch_right(self):
-        if self.config.trigger_pre_press_button:
+        if vc_settings.pad_option('trigger_pre_press_button'):
             self.device.set_button(32, True)
 
     def set_trigger_untouch_left(self):
@@ -172,7 +173,7 @@ class VirtualPad:
 
     def _check_zone_change(self, zone, prev_zone):
         # check config, return False
-        if self.config.multibutton_trackpad and self.config.multibutton_trackpad_center_haptic:
+        if vc_settings.pad_option('multibutton_trackpad') and vc_settings.pad_option('multibutton_trackpad_center_haptic'):
             if prev_zone != zone:
                 return True
         return False
@@ -191,7 +192,7 @@ class VirtualPad:
         if crossed:
             openvr.VRSystem().triggerHapticPulse(left_ctr.id, 0, haptic_pulse_strength)
 
-        if (self.trackpadLtouch or self.config.touchpad_always_updates) and self.trackpad_left_enabled:
+        if (self.trackpadLtouch or vc_settings.pad_option('touchpad_always_updates')) and self.trackpad_left_enabled:
             self.device.set_axis(HID_USAGE_RX, int((left_ctr.trackpadX+1)/2 * 0x8000))
             self.device.set_axis(HID_USAGE_RY, int(((-left_ctr.trackpadY+1)/2) * 0x8000))
         self.trackpadRX = right_ctr.trackpadX
@@ -203,7 +204,7 @@ class VirtualPad:
         if crossed:
             openvr.VRSystem().triggerHapticPulse(right_ctr.id, 0, haptic_pulse_strength)
 
-        if (self.trackpadRtouch or self.config.touchpad_always_updates) and self.trackpad_right_enabled:
+        if (self.trackpadRtouch or vc_settings.pad_option('touchpad_always_updates')) and self.trackpad_right_enabled:
             self.device.set_axis(HID_USAGE_X, int((right_ctr.trackpadX + 1) / 2 * 0x8000))
             self.device.set_axis(HID_USAGE_Y, int(((-right_ctr.trackpadY + 1) / 2) * 0x8000))
 

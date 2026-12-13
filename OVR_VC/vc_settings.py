@@ -164,6 +164,14 @@ SETTINGS = [
     ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', False, None, None, None, None, 'startup_live'),
     ('debug.keys', None, 'bool', False, None, None, None, None, 'profile'),
     ('debug.enabled', 'DEBUG_ENABLED', 'bool', False, None, None, None, None, 'user'),     # 0.1.86: false = 調査用・入力系のデバッグ命令を隠す (キー・コンフィグ・VC コンソール・HUD のデバッグ段)
+    # (0.1.91) 旧設定 (users/pad_config.json) のうち VC が使う 7 項目。vc_user.json の 'pad.<名前>' に置く (初回だけ pad_config.json から写す)
+    ('pad.trigger_pre_press_button', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.trigger_press_button', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.multibutton_trackpad', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.multibutton_trackpad_center_haptic', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.touchpad_always_updates', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.joystick_updates_only_when_grabbed', None, 'bool', False, None, None, None, None, 'user'),
+    ('pad.joystick_grabbing_switch', None, 'bool', False, None, None, None, None, 'user'),
 ]
 
 BY_KEY = dict((row[KEY], row) for row in SETTINGS)
@@ -419,3 +427,58 @@ def debug_allowed(name):
 def debug_console_names():
     """VC コンソールにボタンを出すコマンドの名前 (表の順)。使えないもの (debug_allowed が False) は出さない。"""
     return [n for n, gui, _ in DEBUG_COMMANDS if gui and debug_allowed(n)]
+
+
+PAD_USER_KEYS = ['trigger_pre_press_button', 'trigger_press_button', 'multibutton_trackpad', 'multibutton_trackpad_center_haptic', 'touchpad_always_updates', 'joystick_updates_only_when_grabbed', 'joystick_grabbing_switch']
+_pad_state = {'v': None}
+
+
+def _pad_default(name):
+    for row in SETTINGS:
+        if row[KEY] == 'pad.' + name:
+            return row[DEFAULT]
+    return False
+
+
+def _pad_load():
+    """(0.1.91) 旧設定の 7 項目を読む。vc_user.json に無いものは users/pad_config.json の値を 1 回だけ写す (書いてある値は上書きしない)。
+    bool でない値は既定にする。pad_config.json は wheel 用に残す (消さない)。"""
+    st = load_user_settings(None)
+    old = None
+    out = {}
+    moved = []
+    for name in PAD_USER_KEYS:
+        v = st.get('pad.' + name)
+        if not isinstance(v, bool):
+            if old is None:
+                old = {}
+                try:
+                    with open(vc_paths.pad_config_path(), 'r') as f:
+                        old = json.load(f)
+                except Exception:
+                    old = {}
+            v = old.get(name)
+            if not isinstance(v, bool):
+                v = _pad_default(name)
+            if 'pad.' + name not in st:
+                moved.append((name, v))
+        out[name] = v
+    for name, v in moved:
+        save_user_setting('pad.' + name, v)
+    if moved:
+        print(T('log.settings.pad_moved', n=len(moved)))
+    return out
+
+
+def pad_option(name):
+    """(0.1.91) 旧設定 7 項目の今の値 (最初に 1 回読む。VC コンソールの変更は vc_cmd の pad_option でその場で差し替わる)。"""
+    if _pad_state['v'] is None:
+        _pad_state['v'] = _pad_load()
+    return _pad_state['v'].get(name, _pad_default(name))
+
+
+def set_pad_option(name, v):
+    """pad_option の値を差し替える (保存はしない。保存は呼ぶ側が save_user_setting で済ませる)。"""
+    if name in PAD_USER_KEYS and isinstance(v, bool):
+        pad_option(name)
+        _pad_state['v'][name] = v
