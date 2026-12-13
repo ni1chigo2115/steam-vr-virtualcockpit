@@ -374,7 +374,16 @@ def debug_enabled():
     v = _debug_state['enabled']
     if v is None:
         from OVR_VC import vc_config as C
-        v = bool(load_user_settings(None).get('debug.enabled', C.DEBUG_ENABLED))
+        v = load_user_settings(None).get('debug.enabled')
+        if v is None:        # (0.1.87) 'settings' の外 (ファイルの一番上) に書かれていても読む。書き間違えやすいので
+            try:
+                path = _user_json_path('user')
+                if path and os.path.exists(path):
+                    with open(path, 'r', encoding='utf-8') as f:
+                        v = json.load(f).get('debug.enabled')
+            except Exception:
+                v = None
+        v = bool(C.DEBUG_ENABLED if v is None else v)
         _debug_state['enabled'] = v
     return v
 
