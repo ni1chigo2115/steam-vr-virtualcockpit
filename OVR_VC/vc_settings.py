@@ -311,3 +311,56 @@ def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None
     except Exception as e:
         print(T('log.settings.assist.02', where=where, key_=key, v3=settings[key], e=e, default=default))
         return default
+
+
+# --- (0.1.82) デバッグコマンドの表 -----------------------------------------------------------------------------------
+# ここは「設定」ではなく「命令」の名前の表 (本体の Joystick.debug_command と VC コンソールの両方が読む。二重の表を 1 つにした)。
+# (名前, VC コンソールのボタンにするか)。並び順 = 一覧の表示順。説明は言語ファイルの 'debug.<名前>'、VC コンソールのボタンの文字は
+# 'gui.debug.<名前>'。名前を足すときは、Joystick.debug_command に分岐を足し、両方の言語ファイルに 'debug.<名前>' を足す
+# (tools/check_settings.py が、表・言語ファイル・debug_command の名前の食い違いを確かめる)。動きの決まり (エンジン停止中・コンフィグ中は
+# デバッグキーとピボットの再計測を止める、デバッグで変えた設定は保存しない) は本体 (_joystick.py) にあり、ここでは変えない。
+DEBUG_COMMANDS = [
+    ('hud_recenter', True),
+    ('hud_cycle_mode', False),
+    ('hud_stats', False),
+    ('hud_diagnose', False),
+    ('hud_shift_switch_vsync', False),
+    ('hud_shift_vsync_target', False),
+    ('hud_predict_down', False),
+    ('hud_predict_up', False),
+    ('hud_predict_reset', False),
+    ('pivot_calibration', False),
+    ('hud_log_cycle', False),
+    ('hud_log_toggle', False),
+    ('hud_log_clear', False),
+    ('version', True),
+    ('input_profile_next', False),
+    ('trigger_test', False),
+    ('bus_status', True),
+    ('drive_status', True),
+    ('button_log', False),
+    ('dpad_debug', False),
+    ('dpad_log', False),
+    ('hud_late_shift_toggle', False),
+    ('hud_texture_freeze', False),
+    ('hud_jitter_csv', False),
+    ('hud_pose_thread', False),
+    ('hud_fixed_ref', False),
+    ('hud_crosshair', False),
+    ('hud_center_toggle', False),
+    ('hud_center_down', False),
+    ('hud_center_up', False),
+    ('hud_reboot', False),
+    ('hud_position_reset', False),
+]
+DEBUG_COMMAND_NAMES = [n for n, _ in DEBUG_COMMANDS]
+
+
+def debug_help(name):
+    """コマンド name の説明 (今の言語)。"""
+    return T('debug.' + name)
+
+
+def debug_console_names():
+    """VC コンソールにボタンを出すコマンドの名前 (表の順)。"""
+    return [n for n, gui in DEBUG_COMMANDS if gui]

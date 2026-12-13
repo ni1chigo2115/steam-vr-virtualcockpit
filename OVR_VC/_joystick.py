@@ -1710,40 +1710,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
     # キーボード以外 (SteamVR Wheel のメニューやコントローラーの操作など) からも同じ名前で呼べるようにしてある:
     #     joystick.debug_command('hud_stats')
     # 呼ぶのは Joystick.update() と同じスレッドから (今はキー入力もそこで処理している)。
-    DEBUG_COMMANDS = [   # (名前, 説明)。並び順 = 一覧の表示順
-        ('hud_recenter', "HUD 奥行き表示の基準の目の位置を今の頭の位置にする (0.1.47 から users/vc_user.json に保存。0.1.61: HUD_RECENTER_ENABLED が True のときだけ)"),
-        ('hud_cycle_mode', "HUD の見せ方を 'fakefar' → 'far' → 'plate' の順に切り替える"),
-        ('hud_stats', "HUD の統計を 5 秒ごとに表示 / やめる"),
-        ('hud_diagnose', "頭の姿勢の届き方を 3 秒測る"),
-        ('hud_shift_switch_vsync', "'fakefar' のずらしの切り替えを、コピー完了から 0→1→2→3 vsync 後に"),
-        ('hud_shift_vsync_target', "'fakefar' のずらしの予測を「次に合成される画面が光る時刻」/「一定時間先」で切り替え"),
-        ('hud_predict_down', "頭の位置の予測に足す時間を -2ms"),
-        ('hud_predict_up', "頭の位置の予測に足す時間を +2ms"),
-        ('hud_predict_reset', "頭の位置の予測に足す時間を 0 に戻す"),
-        ('pivot_calibration', "左手首のピボット計測を予約 / 取り消し (設定 throttle.pivot に保存)"),
-        ('hud_log_cycle', "HUD のデバッグログ (操作インジゲータの上) を 普通 → 大きく → 隠す の順に切り替える"),
-        ('hud_log_toggle', "HUD のデバッグログを隠す / 出す (出すときは隠す前の大きさ)"),
-        ('hud_log_clear', "HUD のデバッグログを消す (コンソールの表示はそのまま)"),
-        ('version', "システム名とバージョンを表示する (コンソール + HUD の中央に大きく)"),
-        ('input_profile_next', "入力の仮想化: profiles/ の中の次のプロファイル (割り当てとトリガーの設定) に切り替える"),
-        ('trigger_test', "入力の仮想化: トリガーの確かめ用の仮の割り当てを なし → 引き切りだけ → 半押しと引き切り の順に (ゲームへは出さない。[TRG] のログ)"),
-        ('bus_status', "入力の仮想化: 出力のバス (InputBus) と InputLayer の今の状態を 1 回表示する (押下中のボタンと経路、軸、POV、書き込み回数、押している入力)"),
-        ('drive_status', "(0.1.42) ブレーキとクルーズとスロットルの出し方 (DriveAssist) の今の設定と状態を 1 回表示する"),
-        ('button_log', "(0.1.45) コントローラーのボタンを押すたびに [BTN] の行 (SteamVR の番号と入力の名前) を出す / やめる"),
-        ('dpad_debug', "Q29-3 調査用: スティックと VirtualDPad の数値の段を出す / 隠す"),
-        ('dpad_log', "Q29-3 調査用: VirtualDPad の方向が変わるたびの [DPAD] の1行ログを出す / 止める"),
-        ('hud_late_shift_toggle', "HUD 揺れ調査用: 'fakefar' のずらし (HUD_LATE_SHIFT) を入 / 切"),
-        ('hud_texture_freeze', "HUD 揺れ調査用: 'fakefar' の絵の描き直しを 通常 → 240 → 120 → 80 → 60 → 40 → 20 → 10 → 5 → 1 回/秒 に絞る (ずらしはそのまま)"),
-        ('hud_jitter_csv', "HUD 揺れ調査用: 1枚ごとの時刻とずらし量の CSV の記録を始める / 止める"),
-        ('hud_pose_thread', "検証用: 位置の計算を別スレッドで 切 → 姿勢だけ → 全部 (写し方・拡大縮小・ずらしも。描く側は読むだけ)"),
-        ('hud_fixed_ref', "検証用: 'fakefar' の絵を基準の目の形で描き、頭の動きはずらしで直す (入 / 切)"),
-        ('hud_crosshair', "検証用: 基準の目の真正面 (HUD の中心) の十字線を出す / 隠す"),
-        ('hud_center_toggle', "HUD の中心を 低い位置 (フラットのゲーム向け) ⇔ 目の真正面 (SACC と同じ) に切り替える"),
-        ('hud_center_down', "HUD を少し下へ (HUD_CENTER_NUDGE_M。0.1.47 から users/vc_user.json に保存)"),
-        ('hud_center_up', "HUD を少し上へ (同上)"),
-        ('hud_reboot', "(0.1.61) HUD だけを作り直す (起動時の設定を効かせる。操作は止めない)"),
-        ('hud_position_reset', "(0.1.47) 保存した HUD の位置 (上下・中心・RECENTER の目) を消して [CONFIG] の値に戻す"),
-    ]
+    # 命令の名前の表と説明は vc_settings.py の DEBUG_COMMANDS (0.1.82 で動かした。説明は言語ファイルの 'debug.<名前>')
+    DEBUG_COMMANDS = vc_settings.DEBUG_COMMAND_NAMES
 
     def debug_command(self, name):
         """
@@ -1855,7 +1823,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             if hud is not None and hasattr(hud, 'show_splash'):
                 hud.show_splash()
         else:
-            print(T('log.cockpit.debug.02', name=name, v2=', '.join(n for n, _ in self.DEBUG_COMMANDS)))
+            print(T('log.cockpit.debug.02', name=name, v2=', '.join(self.DEBUG_COMMANDS)))
             return False
         return True
 

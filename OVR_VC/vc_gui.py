@@ -192,7 +192,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.36'
+VC_GUI_VERSION = '0.1.37'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = vc_paths.temp_path('vc_log.txt')
@@ -356,8 +356,7 @@ INPUT_KEY_ORDER = ['base', 'unbind', 'bindings']
 BINDING_KEY_ORDER = ['input', 'command', 'args']
 PROFILE_KEY_ORDER = ['id', 'name', 'note']
 
-DEBUG_COMMANDS = [('hud_recenter', T('gui.debug.hud_recenter')), ('version', T('gui.debug.version')),
-                  ('drive_status', 'drive_status'), ('bus_status', 'bus_status')]   # 本体の debug 命令の名前
+DEBUG_COMMANDS = [(n, T('gui.debug.' + n)) for n in vc_settings.debug_console_names()]   # 0.1.37: 本体と同じ表 (vc_settings.py の DEBUG_COMMANDS で gui = True のもの)
 
 # (0.1.28 2026-12-10 本人) 窓の文字と見本の色の組。'classic' = 0.1.27 までの色。'contrast' = 背景に対して
 #   コントラスト 4.5:1 以上 (WCAG の本文の基準。作業所の ui-ux-pro-max の指針、連絡箱 #163) に暗くした色。

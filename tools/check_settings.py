@@ -294,6 +294,34 @@ def check_lang(root):
                 if any(ord(c) > 126 for c in st[k]):
                     problem('言語: HUD 用の %s (%s) に HUD のフォントにない字がある' % (k, name))
 
+
+    # (0.1.82) デバッグコマンドの表 (vc_settings.DEBUG_COMMANDS): 説明の言語 id と、本体の debug_command の分岐が揃っているか。
+    try:
+        stree = read_tree(os.path.join(root, 'OVR_VC', 'vc_settings.py'))
+        dcmds = None
+        for node in stree.body:
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') == 'DEBUG_COMMANDS':
+                dcmds = [(e.elts[0].value, e.elts[1].value) for e in node.value.elts]
+        if dcmds is None:
+            problem('デバッグ: vc_settings.py に DEBUG_COMMANDS の表が見つからない')
+        else:
+            jsrc = open(os.path.join(root, 'OVR_VC', '_joystick.py'), 'rb').read().decode('utf-8')
+            body = jsrc[jsrc.index('def debug_command'):jsrc.index('def vc_quit')]
+            names = [n for n, _ in dcmds]
+            if len(set(names)) != len(names):
+                problem('デバッグ: DEBUG_COMMANDS に同じ名前が 2 回ある')
+            for n, gui in dcmds:
+                for lid in (['debug.' + n] + (['gui.debug.' + n] if gui else [])):
+                    if lid not in ja or lid not in en:
+                        problem('デバッグ: 言語ファイルに %s が無い' % lid)
+                if ("'%s'" % n) not in body:
+                    problem('デバッグ: コマンド %s の分岐が Joystick.debug_command に無い' % n)
+            for k in sorted(ja):
+                if k.startswith('debug.') and k[6:] not in names:
+                    problem('デバッグ: 言語ファイルの %s が表にない名前' % k)
+    except Exception as e:
+        problem('デバッグ: 表の確認に失敗 (%s)' % e)
+
     used = set()
     for fname in ('vc_gui.py', 'vc_lang.py', '_joystick.py', 'vc_config.py', 'vc_inout.py', 'vc_panel.py', 'vc_hud.py', 'vc_hud_parts.py', 'vc_log.py', 'vc_settings.py', 'VC_joystick.py'):
         path = os.path.join(root, 'OVR_VC', fname)

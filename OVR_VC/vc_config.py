@@ -415,7 +415,7 @@ DEBUG_KEYMAP = [                           # [CONFIG] コンソールのキー �
     ('n', 'input_profile_next'),           #   (0.1.25) 入力の仮想化: 次のプロファイルに切り替える
     ('r', 'trigger_test'),                 #   (0.1.23) 入力の仮想化: トリガーの半押し・引き切りの確かめ ([TRG] のログ)
     ('i', 'bus_status'),                   #   (0.1.19) 入力の仮想化: 出力のバスの状態を 1 回表示
-    ('h', 'hud_recenter'),                 #   大文字・小文字は区別しない。コマンドの一覧は Joystick.DEBUG_COMMANDS
+    ('h', 'hud_recenter'),                 #   大文字・小文字は区別しない。コマンドの一覧は vc_settings.py の DEBUG_COMMANDS
     ('f', 'hud_cycle_mode'),
     ('s', 'hud_stats'),
     ('d', 'hud_diagnose'),
