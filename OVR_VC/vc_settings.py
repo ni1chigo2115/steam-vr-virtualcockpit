@@ -125,7 +125,7 @@ SETTINGS = [
     ('hud.scale', 'HUD_SCALE', 'float', 0.85, 0.4, 1.5, None, 0.01, 'startup'),
     ('hud.row_bg_alpha', 'HUD_PANEL_ALPHA', 'float', 0.35, 0.0, 1.0, None, 0.05, 'startup'),
     ('hud.clock', 'HUD_CLOCK_ENABLED', 'bool', True, None, None, None, None, 'startup'),
-    ('hud.clock_tenths', 'HUD_CLOCK_TENTHS', 'bool', True, None, None, None, None, 'startup'),
+    ('hud.clock_tenths', 'HUD_CLOCK_TENTHS', 'bool', False, None, None, None, None, 'startup'),
     ('hud.version_show', 'HUD_VERSION_SHOW', 'bool', True, None, None, None, None, 'startup'),
     ('hud.splash_sec', 'HUD_SPLASH_SEC', 'float', 5.0, 0.0, 30.0, None, 0.5, 'startup'),
     ('hud.log', 'HUD_LOG_ENABLED', 'bool', True, None, None, None, None, 'startup'),
@@ -145,7 +145,7 @@ SETTINGS = [
     ('hud.bank_radius_deg', 'HUD_BANK_RADIUS_DEG', 'float', 11.8, 5.0, 25.0, None, 0.1, 'startup'),
     ('hud.indicator_wide_x_deg', 'HUD_INDICATOR_WIDE_X_DEG', 'float', -12.7, -30.0, 0.0, None, 0.1, 'startup'),
     ('hud.indicator_wide_y_deg', 'HUD_INDICATOR_WIDE_Y_DEG', 'float', -10.0, -30.0, 10.0, None, 0.1, 'startup'),
-    ('hud.debug_crosshair', 'HUD_DEBUG_CROSSHAIR', 'bool', True, None, None, None, None, 'startup_live'),
+    ('hud.crosshair', 'HUD_CROSSHAIR', 'bool', True, None, None, None, None, 'startup_live'),
     ('hud.crosshair_gap_px', 'HUD_CROSSHAIR_GAP_PX', 'float', 30.0, 0.0, 50.0, None, 1.0, 'startup_live'),
     ('hud.crosshair_dot', 'HUD_CROSSHAIR_DOT', 'bool', True, None, None, None, None, 'startup_live'),
     ('hud.crosshair_dot_px', 'HUD_CROSSHAIR_DOT_PX', 'float', 4.833, 1.0, 20.0, None, 1.0, 'startup_live'),
@@ -213,13 +213,24 @@ def _user_json_path(kind, profile_path=None):
     return os.path.join(d, 'vc_user.json')
 
 
+# (0.1.97) 付け直した設定のキー。古い名前だけ書かれていたら新しい名前として読む (新しい名前があればそちらが勝つ)
+RENAMED_SETTING_KEYS = {'hud.debug_crosshair': 'hud.crosshair'}
+
+
 def _read_user_json(path):
     try:
         if path and os.path.exists(path):
             with open(path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
             if isinstance(data, dict) and isinstance(data.get('settings'), dict):
-                return dict(data['settings'])
+                s = dict(data['settings'])
+                for old, new in RENAMED_SETTING_KEYS.items():
+                    if old in s:
+                        v = s.pop(old)
+                        if new not in s:
+                            s[new] = v
+                            print(T('log.settings.renamed', path=path, old=old, new=new))
+                return s
     except Exception as e:
         print(T('log.settings.config.01', path=path, e=e))
     return {}

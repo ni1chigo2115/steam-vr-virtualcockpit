@@ -60,7 +60,7 @@ vJoy への出し方・[CONFIG]) は、今も _joystick.py の先頭にある。
     (= SACC の設計どおりの見え方。HUD_DEPTH_EYE_OFFSET) から見た形で描き、頭の動きはすべてずらし (上下左右 + 前後) で直す。
     絵の中身 (計器・数字) はこれまでどおり更新するが、絵に焼き込む頭の位置が変わらないので、絵が届くたびの跳びが出ない (はず)。
     2026-10-17 の実機 (GPU 待ちが約 100ms の VRSNS) で、絵の描き直しのたびに HUD が跳ぶことがわかったため。
-    U キー = 基準の十字線 (HUD_DEBUG_CROSSHAIR): 基準の目の真正面 (20m 先に見える HUD の中心) に十字を描く。
+    U キー = 基準の十字線 (HUD_CROSSHAIR): 基準の目の真正面 (20m 先に見える HUD の中心) に十字を描く。
     HUD のログを短くする (HUD_LOG_SHORTEN: 括弧の中の説明を省く。コンソールには全文が残る)。折り返しは 6 行まで。
   0.1.14: HUD の中心の位置を選べるようにした (HUD_CENTER)。'low' (既定) = 今まで通り HUD_PLATE_POS (目より下。
     フラットのゲームの画面にかぶりにくい) / 'eye' = 窓の中心を基準の目の真正面に (SACC と同じ。VR 向け)。
@@ -75,7 +75,7 @@ vJoy への出し方・[CONFIG]) は、今も _joystick.py の先頭にある。
   0.1.17: 窓 (板) を HUD の中心 (十字線) を真ん中にした左右上下対称の大きさにした (HUD_PLATE_CENTER_ON_CORE)。
     部品の置き場所と見え方は変わらず、窓の枠だけが十字線のまわりに対称に広がる (テクスチャは少し大きくなる)。
     立体視のずれの分の余白 (左右) はそのまま足す。
-  0.1.18: 窓は 0.1.16 の大きさに戻した (HUD_PLATE_CENTER_ON_CORE = False が既定)。十字線は窓の真ん中 (HUD_DEBUG_CROSSHAIR_AT = 'window')。
+  0.1.18: 窓は 0.1.16 の大きさに戻した (HUD_PLATE_CENTER_ON_CORE = False が既定)。十字線は窓の真ん中 (HUD_CROSSHAIR_AT = 'window')。
     部品のまとまりの真ん中に出すなら 'center'。
   0.1.19: 入力の仮想化の層の段階 1。vJoy への出力を InputBus (出力のバス) 経由にした。動きは変えていない。
     Joystick.__init__ が self.device を InputBus に差し替える (INPUT_BUS_ENABLED = False で 0.1.18 までの直接書き込みに戻る)。

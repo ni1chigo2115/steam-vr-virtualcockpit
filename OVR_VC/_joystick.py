@@ -46,7 +46,7 @@ vc_single_instance_guard()
 vc_log_install()
 
 # (0.1.75) HUD は vc_hud.py (本体) と vc_hud_parts.py (GL を使わない下回り) に分けた
-from OVR_VC.vc_hud_parts import HudFonts, hud_indicator_defs, hud_build_notice_rows
+from OVR_VC.vc_hud_parts import HudFonts, hud_indicator_defs, hud_build_notice_rows, font_test_visible
 from OVR_VC.vc_hud import (hud_debug_command, _read_head_pose, HudGLContext, HudPlateOverlay)   # 0.1.85: HUD のデバッグ命令は vc_hud.py の hud_debug_command にまとめた
 # (0.1.76) 入力 → 割り当て → vJoy へ出す道は vc_inout.py
 from OVR_VC.vc_inout import (VirtualDPad, InputBus, INPUT_PROFILE_DIR, startup_profile_file, load_input_profile, list_input_profiles,
@@ -2185,7 +2185,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                          'sig:dpad_debug': (vc_settings.debug_enabled() and bool(C.DPAD_DEBUG_HUD)),
                          'sig:trigger_zone': trg_active and (vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS)),          # 0.1.46: デバッグ用の段は HUD_DEBUG_ROWS のときだけ
                          'sig:panel': pnl_values is not None and (vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS)),
-                         'sig:font_test': bool(C.HUD_FONT_TEST) and (vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS))}, **ind_sigs),
+                         'sig:font_test': font_test_visible()}, **ind_sigs),
                 buttons=self._vbtn_state,
                 values={'throttle': self.throttle_z.x,
                         'cruise_power': drive['hud_throttle'] if self.assist.cruise_on else self.throttle_z.x,

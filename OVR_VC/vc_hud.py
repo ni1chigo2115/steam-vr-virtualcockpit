@@ -16,9 +16,10 @@ from PIL import Image, ImageDraw
 
 from OVR_VC import vc_config as C
 from OVR_VC import vc_paths
+from OVR_VC import vc_settings
 from OVR_VC.vc_log import HUD_LOG
 from OVR_VC.vc_settings import load_user_settings, save_user_setting
-from OVR_VC.vc_hud_parts import (hud_ss, hud_glow, hud_fade, hud_fade_by, _hud_blit_ko, _hud_clamp, hud_ease,
+from OVR_VC.vc_hud_parts import (font_test_visible, hud_ss, hud_glow, hud_fade, hud_fade_by, _hud_blit_ko, _hud_clamp, hud_ease,
                                  hud_normalize_notice_rows, hud_row_texts, HudAssets, HudLayout)
 from OVR_VC.vc_lang import T
 
@@ -135,9 +136,9 @@ def hud_toggle_fixed_ref():
 
 
 def hud_toggle_crosshair():
-    """HUD_DEBUG_CROSSHAIR を入/切 (コンソールの U キー。0.1.13)。"""
-    C.HUD_DEBUG_CROSSHAIR = not C.HUD_DEBUG_CROSSHAIR
-    print(T('log.hud.hud.05', v1=T('log.w.hud.10') if C.HUD_DEBUG_CROSSHAIR else T('log.w.hud.11')))
+    """HUD_CROSSHAIR を入/切 (コンソールの U キー。0.1.13)。"""
+    C.HUD_CROSSHAIR = not C.HUD_CROSSHAIR
+    print(T('log.hud.hud.05', v1=T('log.w.hud.10') if C.HUD_CROSSHAIR else T('log.w.hud.11')))
 
 
 def hud_toggle_late_shift():
@@ -1646,19 +1647,19 @@ class HudPlateOverlay(object):
         self._setup_hud_overlay(h, int(C.HUD_OVERLAY_SORT_ORDER) + 1)
         self._place()
         # 板の位置: デバッグ用の縦線だけ (動かないので1回描けばよい)
-        e = int(round(float(C.HUD_DEBUG_EDGE_PX)))
+        e = int(round(float(C.HUD_WINDOW_EDGE_PX)))
         if e <= 0:
             return
         cw, ch = self._clip_size()
         bw, bh = max(16, int(cw / self.mpp / self.ss)), max(16, int(ch / self.mpp / self.ss))      # 0.1.60: 覗く窓の大きさ
         img = Image.new('RGBA', (bw, bh), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        d.rectangle([0, 0, e - 1, bh - 1], fill=tuple(C.HUD_DEBUG_EDGE_COLOR))
-        d.rectangle([bw - e, 0, bw - 1, bh - 1], fill=tuple(C.HUD_DEBUG_EDGE_COLOR))
-        if C.HUD_DEBUG_EDGE_INNER_COLOR:
+        d.rectangle([0, 0, e - 1, bh - 1], fill=tuple(C.HUD_WINDOW_EDGE_COLOR))
+        d.rectangle([bw - e, 0, bw - 1, bh - 1], fill=tuple(C.HUD_WINDOW_EDGE_COLOR))
+        if C.HUD_WINDOW_EDGE_INNER_COLOR:
             e2 = max(1, e // 2)
-            d.rectangle([e, 0, e + e2 - 1, bh - 1], fill=tuple(C.HUD_DEBUG_EDGE_INNER_COLOR))
-            d.rectangle([bw - e - e2, 0, bw - e - 1, bh - 1], fill=tuple(C.HUD_DEBUG_EDGE_INNER_COLOR))
+            d.rectangle([e, 0, e + e2 - 1, bh - 1], fill=tuple(C.HUD_WINDOW_EDGE_INNER_COLOR))
+            d.rectangle([bw - e - e2, 0, bw - e - 1, bh - 1], fill=tuple(C.HUD_WINDOW_EDGE_INNER_COLOR))
         gfx = self._gfx
         self._tex_edge = gfx.new_texture(bw, bh)
         gfx.upload(self._tex_edge, img, 0, 0, bh)
@@ -1939,7 +1940,7 @@ class HudPlateOverlay(object):
             gfx.gen_mipmap(self._tex)          # 中身が変わったときだけ縮小用の絵を作り直す
             self._src_dirty = False
         gfx.begin_output(self._fbo, W, H, self.out_w, self.out_h, self._n_eyes())
-        e = float(C.HUD_DEBUG_EDGE_PX) * self.ss
+        e = float(C.HUD_WINDOW_EDGE_PX) * self.ss
         off = getattr(self, '_content_off', False)   # 0.1.62: エンジン停止中は中身を描かない (窓のふちだけ)
         for i, mp in enumerate(maps):
             gfx.set_eye(i)
@@ -1952,7 +1953,7 @@ class HudPlateOverlay(object):
                     gfx.draw_textured(self._tex, qx0, qy0, qx1, qy1, clip=(x0, y0, x1, y1))
                     if not C.HUD_LOG_CLIP:
                         self._draw_log_unclipped(qx0, qy0, qx1, qy1)
-                    if C.HUD_DEBUG_CROSSHAIR and not getattr(self, '_boot_hide', False):   # 0.1.62: 起動の流れの途中は出さない
+                    if C.HUD_CROSSHAIR and not getattr(self, '_boot_hide', False):   # 0.1.62: 起動の流れの途中は出さない
                         self._draw_crosshair(qx0, qy0, qx1, qy1, clip=(x0, y0, x1, y1))   # 0.1.67: 窓の切り抜きも同じに (本人 12-11)
                 continue
             if mp is not None:
@@ -1966,12 +1967,12 @@ class HudPlateOverlay(object):
                 el = (float(W) - cwp) / 2.0              # 左の線の外側の x
                 er = el + cwp                            # 右の線の外側の x
                 et, eb = (float(H) - chp) / 2.0, (float(H) + chp) / 2.0   # 0.1.60: 線の高さも覗く窓の高さ ('auto' では板の高さ)
-                gfx.fill_rect(C.HUD_DEBUG_EDGE_COLOR, el, et, el + e, eb)
-                gfx.fill_rect(C.HUD_DEBUG_EDGE_COLOR, er - e, et, er, eb)
-                if C.HUD_DEBUG_EDGE_INNER_COLOR:
+                gfx.fill_rect(C.HUD_WINDOW_EDGE_COLOR, el, et, el + e, eb)
+                gfx.fill_rect(C.HUD_WINDOW_EDGE_COLOR, er - e, et, er, eb)
+                if C.HUD_WINDOW_EDGE_INNER_COLOR:
                     e2 = e / 2.0
-                    gfx.fill_rect(C.HUD_DEBUG_EDGE_INNER_COLOR, el + e, et, el + e + e2, eb)
-                    gfx.fill_rect(C.HUD_DEBUG_EDGE_INNER_COLOR, er - e - e2, et, er - e, eb)
+                    gfx.fill_rect(C.HUD_WINDOW_EDGE_INNER_COLOR, el + e, et, el + e + e2, eb)
+                    gfx.fill_rect(C.HUD_WINDOW_EDGE_INNER_COLOR, er - e - e2, et, er - e, eb)
         gfx.end_output(self._fbo)
 
     def _draw_log_unclipped(self, qx0, qy0, qx1, qy1):
@@ -2018,11 +2019,11 @@ class HudPlateOverlay(object):
                 self._gfx.fill_rect(col, x0, y0, x1, y1)
             eo = self.depth.eye_offset
             wl, wt = self.layout.window[0], self.layout.window[1]
-            if C.HUD_DEBUG_CROSSHAIR_AT == 'plate':
+            if C.HUD_CROSSHAIR_AT == 'plate':
                 u, v = -wl, -wt                             # HUD の基準点
-            elif C.HUD_DEBUG_CROSSHAIR_AT == 'window':
+            elif C.HUD_CROSSHAIR_AT == 'window':
                 u, v = self.plate_w / 2.0, self.plate_h / 2.0     # 0.1.18: 窓 (板) の真ん中
-            elif C.HUD_DEBUG_CROSSHAIR_AT == 'center':
+            elif C.HUD_CROSSHAIR_AT == 'center':
                 cc = getattr(self.layout, 'core_center', None)      # 0.1.16: HUD の中心 (部品のまとまりの真ん中)
                 u, v = (cc[0] - wl, cc[1] - wt) if cc else (self.plate_w / 2.0, self.plate_h / 2.0)
             else:
@@ -2031,9 +2032,9 @@ class HudPlateOverlay(object):
             W, H = float(self.plate_w), float(self.plate_h)
             sx, sy = (qx1 - qx0) / W, (qy1 - qy0) / H
             cx, cy = qx0 + u * sx, qy0 + v * sy
-            a = float(C.HUD_DEBUG_CROSSHAIR_PX) * self.ss * sx
-            w = max(1.0, float(C.HUD_DEBUG_CROSSHAIR_WIDTH_PX) * self.ss * sx) / 2.0
-            col = C.HUD_DEBUG_CROSSHAIR_COLOR if C.HUD_DEBUG_CROSSHAIR_COLOR is not None else C.HUD_TEXT_COLOR
+            a = float(C.HUD_CROSSHAIR_PX) * self.ss * sx
+            w = max(1.0, float(C.HUD_CROSSHAIR_WIDTH_PX) * self.ss * sx) / 2.0
+            col = C.HUD_CROSSHAIR_COLOR if C.HUD_CROSSHAIR_COLOR is not None else C.HUD_TEXT_COLOR
             g = max(0.0, float(C.HUD_CROSSHAIR_GAP_PX)) * self.ss * sx      # 0.1.64: 真ん中の空き (本人 12-09)
             if g <= 0.0:
                 fill(col, cx - a, cy - w, cx + a, cy + w)
@@ -3312,7 +3313,7 @@ class HudPlateOverlay(object):
             except Exception as e:
                 print(T('log.hud.huderror.09', exc=type(e).__name__, e=e))
 
-        sig = {'sig:always': True, 'sig:font_test': bool(C.HUD_FONT_TEST),
+        sig = {'sig:always': True, 'sig:font_test': font_test_visible(),
                'sig:left_app_menu': bool(bmark_pressed), 'sig:cece27': bool(cece27_toggle),
                'sig:pov_mode': bool(pov_mode)}
         if values:
