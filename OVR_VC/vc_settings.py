@@ -18,7 +18,8 @@ vc_settings.py (0.1.72 2026-12-12): プロファイルの settings に書ける�
     choices 選べる値 (choice の形。無ければ None)
     step    GUI の矢印で動かす刻み (無ければ None)
     where   いつ効くか: 'startup' = HUD を作るとき (HUD REBOOT で効く) / 'startup_live' = その場で効く起動時の設定 /
-            'drive' = 操縦の設定 (読み込みで効く) / 'engine' = エンジンの設定 / 'profile' = 上のどれでもない (本体の別の場所で読む)
+            'drive' = 操縦の設定 (読み込みで効く) / 'engine' = エンジンの設定 / 'profile' = 上のどれでもない (本体の別の場所で読む) /
+            'user' = プロファイルではなく users/vc_user.json の settings だけに置く (0.1.89。VC コンソールの設定タブのスイッチで変える。プロファイルの表には出さない)
 """
 import json
 import os
@@ -162,7 +163,7 @@ SETTINGS = [
     ('exp.throttle_limit_ratio', 'THROTTLE_ACCEL_LIMIT_RATIO', 'float', 0.8, 0.1, 1.0, None, 0.01, 'startup_live'),
     ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', False, None, None, None, None, 'startup_live'),
     ('debug.keys', None, 'bool', False, None, None, None, None, 'profile'),
-    ('debug.enabled', 'DEBUG_ENABLED', 'bool', False, None, None, None, None, 'profile'),     # 0.1.86: false = 調査用・入力系のデバッグ命令を隠す (キー・コンフィグ・VC コンソール・HUD のデバッグ段)
+    ('debug.enabled', 'DEBUG_ENABLED', 'bool', False, None, None, None, None, 'user'),     # 0.1.86: false = 調査用・入力系のデバッグ命令を隠す (キー・コンフィグ・VC コンソール・HUD のデバッグ段)
 ]
 
 BY_KEY = dict((row[KEY], row) for row in SETTINGS)
@@ -370,14 +371,12 @@ _debug_state = {'enabled': None, 'profile': None}
 
 def debug_enabled():
     """(0.1.86) 調査用・入力系のデバッグ命令を使うか。最初に 1 回だけ読む (変えたら再起動で効く)。
-    (0.1.88) 読む順 = 起動するプロファイルの settings > users/vc_user.json の settings (その外の一番上でも可) > [CONFIG] の DEBUG_ENABLED。
-    VC コンソールの設定の表はプロファイルへ書くので、そこから変えたものが効く。どこから読んだかを起動ログに 1 行出す。"""
+    (0.1.89) 読む先は users/vc_user.json の settings だけ (その外の一番上に書かれていても読む)。無ければ [CONFIG] の DEBUG_ENABLED。
+    プロファイルに書かれていても読まない (起動ログに「無視した」と出す)。どこから読んだかも起動ログに 1 行出す。"""
     v = _debug_state['enabled']
     if v is None:
         from OVR_VC import vc_config as C
-        v, src = _debug_state['profile'], 'profile'
-        if v is None:
-            v, src = load_user_settings(None).get('debug.enabled'), 'vc_user.json'
+        v, src = load_user_settings(None).get('debug.enabled'), 'vc_user.json'
         if v is None:        # 'settings' の外 (ファイルの一番上) に書かれていても読む。書き間違えやすいので
             try:
                 path = _user_json_path('user')
@@ -392,15 +391,16 @@ def debug_enabled():
         _debug_state['enabled'] = v
         try:
             print(T('log.cockpit.debug.06', v=v, src=src))
+            if _debug_state['profile'] is not None:
+                print(T('log.cockpit.debug.07'))
         except Exception:
             pass
     return v
 
 
 def set_debug_from_profile(settings):
-    """(0.1.87) 起動するプロファイルの settings の 'debug.enabled' を覚える (vc_user.json に無いときだけ使う。最初の debug_enabled() より前に呼ぶ)。"""
-    v = settings.get('debug.enabled') if isinstance(settings, dict) else None
-    _debug_state['profile'] = v if isinstance(v, bool) else None
+    """(0.1.89) 起動するプロファイルの settings に 'debug.enabled' があるかを覚える (値は使わない。起動ログで「無視した」と知らせるだけ)。"""
+    _debug_state['profile'] = True if (isinstance(settings, dict) and 'debug.enabled' in settings) else None
 
 
 def set_debug_enabled(v):

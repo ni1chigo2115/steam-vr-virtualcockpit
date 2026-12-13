@@ -192,7 +192,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.37'
+VC_GUI_VERSION = '0.1.38'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = vc_paths.temp_path('vc_log.txt')
@@ -506,6 +506,8 @@ def _spec(key, title, kind, default, help_text, choices=None, lo=None, hi=None, 
 def _specs_from_table():
     out = []
     for row in vc_settings.SETTINGS:
+        if row[vc_settings.WHERE] == 'user':          # 0.1.38: プロファイルの表に出さない (設定タブのスイッチで vc_user.json へ書く)
+            continue
         key = row[vc_settings.KEY]
         ch = row[vc_settings.CHOICES]
         out.append(_spec(key, vc_lang.get('setting.{}.title'.format(key), key), row[vc_settings.KIND], row[vc_settings.DEFAULT],
@@ -2286,6 +2288,12 @@ class ConfigTab(wx.Panel):
             path = vc_lang.save_user_setting('ui.color_preset', self.color_names[i])
             self.msg.SetLabel(T('gui.color_preset.saved', path=path) if path else T('gui.color_preset.failed'))
 
+    def on_debug_enabled(self, evt):
+        """0.1.38: デバッグ命令を使うか。users/vc_user.json の 'debug.enabled' に書く (コクピットを次に起動したときから)。"""
+        on = bool(self.debug_check.GetValue())
+        path = vc_lang.save_user_setting('debug.enabled', on)
+        self.msg.SetLabel(T('gui.debug_enabled.saved', path=path) if path else T('gui.debug_enabled.failed'))
+
     def on_grid_font(self, evt):
         """0.1.29: 表の文字の大きさを選んだ。users/vc_user.json の ui.grid_font_px に書き、プロファイルの表にすぐ効かせる。"""
         i = self.font_choice.GetSelection()
@@ -2332,6 +2340,11 @@ class ConfigTab(wx.Panel):
         self.font_choice.Bind(wx.EVT_CHOICE, self.on_grid_font)
         lrow.Add(self.font_choice, 0)
         v.Add(lrow, 0, wx.ALL, 8)
+        # 0.1.38: デバッグ命令のスイッチ (利用者全体の設定なので vc_user.json 1 か所。コクピットは次の起動から)
+        self.debug_check = wx.CheckBox(self, label=T('gui.debug_enabled'))
+        self.debug_check.SetValue(bool(vc_lang.user_setting('debug.enabled', False)))
+        self.debug_check.Bind(wx.EVT_CHECKBOX, self.on_debug_enabled)
+        v.Add(self.debug_check, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         box = wx.StaticBox(self, label=T('gui.config.head'))
         bs = wx.StaticBoxSizer(box, wx.VERTICAL)
         for key, kind, en, jp in CONFIG_ITEMS:

@@ -333,6 +333,11 @@ def check_lang(root):
                     problem('デバッグ: %s に %s の debug.enabled の判定 (%s) が無い' % (fn, why, needle))
             if 'debug_allowed(n)' not in open(os.path.join(root, 'OVR_VC', 'vc_settings.py'), 'rb').read().decode('utf-8'):
                 problem('デバッグ: VC コンソールのボタン (debug_console_names) が debug_allowed を通っていない')
+            # (0.1.89) debug.* は users/vc_user.json だけ。同梱の見本プロファイルに書かれていたら止める
+            import glob as _glob
+            for pf in _glob.glob(os.path.join(root, 'OVR_VC', 'profiles', '*.json')):
+                if '"debug.' in open(pf, 'rb').read().decode('utf-8'):
+                    problem('デバッグ: 同梱のプロファイル %s に debug.* がある (vc_user.json だけに置く)' % os.path.basename(pf))
             for n, gui in dcmds:
                 for lid in (['debug.' + n] + (['gui.debug.' + n] if gui else [])):
                     if lid not in ja or lid not in en:
