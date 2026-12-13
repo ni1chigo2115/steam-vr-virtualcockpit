@@ -333,7 +333,7 @@ def config_menu_folders(profiles, has_prev):
             '4': {'label': 'BUS', 'act': 'cmd', 'cmd': 'bus_status'},
             '5': {'label': 'DRIVE', 'act': 'cmd', 'cmd': 'drive_status'},
             '6': {'label': 'TRG TEST', 'act': 'cmd', 'cmd': 'trigger_test'},
-            '7': {'label': 'PIVOT', 'act': 'cmd', 'cmd': 'pivot_calibration'},
+            '7': {'label': 'PIVOT', 'act': 'cmd', 'cmd': 'pivot_calibration', 'hold_exec': True},   # 0.1.95: 倒したまま CONFIG_HOLD_EXEC_SEC 待ってから始める (本人 12-13: 長押しを要る)
             '8': {'label': 'DPAD', 'act': 'cmd', 'cmd': 'dpad_debug'},
         },
     }
