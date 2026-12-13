@@ -307,6 +307,13 @@ def check_lang(root):
         else:
             jsrc = open(os.path.join(root, 'OVR_VC', '_joystick.py'), 'rb').read().decode('utf-8')
             body = jsrc[jsrc.index('def debug_command'):jsrc.index('def vc_quit')]
+            # (0.1.85) HUD に関わる命令は vc_hud.py の HUD_DEBUG_COMMANDS (辞書) に移した。そのキーも「分岐がある名前」に数える
+            hud_keys = set()
+            for hn in read_tree(os.path.join(root, 'OVR_VC', 'vc_hud.py')).body:
+                if isinstance(hn, ast.Assign) and getattr(hn.targets[0], 'id', '') == 'HUD_DEBUG_COMMANDS' and isinstance(hn.value, ast.Dict):
+                    hud_keys = set(k.value for k in hn.value.keys if isinstance(k, ast.Constant))
+            if not hud_keys:
+                problem('デバッグ: vc_hud.py に HUD_DEBUG_COMMANDS の辞書が見つからない')
             names = [n for n, _ in dcmds]
             if len(set(names)) != len(names):
                 problem('デバッグ: DEBUG_COMMANDS に同じ名前が 2 回ある')
@@ -314,10 +321,11 @@ def check_lang(root):
                 for lid in (['debug.' + n] + (['gui.debug.' + n] if gui else [])):
                     if lid not in ja or lid not in en:
                         problem('デバッグ: 言語ファイルに %s が無い' % lid)
-                if ("'%s'" % n) not in body:
+                if ("'%s'" % n) not in body and n not in hud_keys:
                     problem('デバッグ: コマンド %s の分岐が Joystick.debug_command に無い' % n)
             import re as _re
             handled = set(_re.findall(r"'(\w+)'", ' '.join(_re.findall(r"name (?:==|in) [^:]+:", body))))
+            handled |= hud_keys
             for n in sorted(handled - set(names)):
                 problem('デバッグ: Joystick.debug_command が扱う %s が DEBUG_COMMANDS の表に無い' % n)
             for k in sorted(ja):

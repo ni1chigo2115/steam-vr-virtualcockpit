@@ -316,7 +316,7 @@ def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None
 # --- (0.1.82) デバッグコマンドの表 -----------------------------------------------------------------------------------
 # ここは「設定」ではなく「命令」の名前の表 (本体の Joystick.debug_command と VC コンソールの両方が読む。二重の表を 1 つにした)。
 # (名前, VC コンソールのボタンにするか)。並び順 = 一覧の表示順。説明は言語ファイルの 'debug.<名前>'、VC コンソールのボタンの文字は
-# 'gui.debug.<名前>'。名前を足すときは、Joystick.debug_command に分岐を足し、両方の言語ファイルに 'debug.<名前>' を足す
+# 'gui.debug.<名前>'。名前を足すときは、HUD に関わるものは vc_hud.py の HUD_DEBUG_COMMANDS に、それ以外は Joystick.debug_command に分岐を足し、両方の言語ファイルに 'debug.<名前>' を足す
 # (tools/check_settings.py が、表・言語ファイル・debug_command の名前の食い違いを確かめる)。動きの決まり (エンジン停止中・コンフィグ中は
 # デバッグキーとピボットの再計測を止める、デバッグで変えた設定は保存しない) は本体 (_joystick.py) にあり、ここでは変えない。
 DEBUG_COMMANDS = [
