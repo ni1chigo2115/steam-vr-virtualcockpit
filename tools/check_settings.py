@@ -317,6 +317,22 @@ def check_lang(root):
             names = [n for n, _ in dcmds]
             if len(set(names)) != len(names):
                 problem('デバッグ: DEBUG_COMMANDS に同じ名前が 2 回ある')
+            # (0.1.86) 区分と debug.enabled: 区分は 3 種類だけ。入口 (debug_command・キー・パネル・VC コンソール) と HUD のデバッグ段が debug_allowed / debug_enabled を通っているか
+            kinds = dict((e.elts[0].value, e.elts[2].value) for e in [x for x in stree.body if isinstance(x, ast.Assign) and getattr(x.targets[0], 'id', '') == 'DEBUG_COMMANDS'][0].value.elts)
+            for n, k in sorted(kinds.items()):
+                if k not in ('user', 'input', 'investigate'):
+                    problem('デバッグ: %s の区分 %r は user / input / investigate のどれでもない' % (n, k))
+            for need in ('version', 'pivot_calibration', 'button_log', 'hud_reboot', 'hud_position_reset'):
+                if kinds.get(need) != 'user':
+                    problem('デバッグ: %s は利用者が普段使うので区分 user のはず (debug.enabled が false でも使えるように)' % need)
+            for fn, needle, why in (('_joystick.py', 'vc_settings.debug_allowed(name)', 'debug_command の入口'),
+                                    ('_joystick.py', 'vc_settings.debug_allowed(cmd)', 'キーの入口'),
+                                    ('_joystick.py', 'vc_settings.debug_enabled() and', 'HUD のデバッグ段'),
+                                    ('vc_panel.py', 'debug_allowed', 'コンフィグの DEBUG の項目')):
+                if needle not in open(os.path.join(root, 'OVR_VC', fn), 'rb').read().decode('utf-8'):
+                    problem('デバッグ: %s に %s の debug.enabled の判定 (%s) が無い' % (fn, why, needle))
+            if 'debug_allowed(n)' not in open(os.path.join(root, 'OVR_VC', 'vc_settings.py'), 'rb').read().decode('utf-8'):
+                problem('デバッグ: VC コンソールのボタン (debug_console_names) が debug_allowed を通っていない')
             for n, gui in dcmds:
                 for lid in (['debug.' + n] + (['gui.debug.' + n] if gui else [])):
                     if lid not in ja or lid not in en:

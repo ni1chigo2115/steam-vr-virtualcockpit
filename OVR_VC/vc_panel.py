@@ -11,6 +11,7 @@ import re
 from PIL import Image, ImageDraw
 
 from OVR_VC import vc_config as C
+from OVR_VC import vc_settings
 from OVR_VC.vc_hud_parts import HUD_GLYPH_TOKEN_RE, hud_glyph_token_name
 from OVR_VC.vc_inout import (PanelState, PANEL_BACK_SLOT, list_input_profiles, panel_slot_from_stick, assist_cfg)
 from OVR_VC.vc_settings import (load_user_settings, save_user_setting, _users_dir, VIEW_REFS, THROTTLE_MODES,
@@ -360,6 +361,17 @@ def config_menu_folders(profiles, has_prev):
             continue
         f[page] = table
         break
+    # (0.1.86) 使えないデバッグ命令 (調査用・入力系。debug.enabled が false のとき) の項目は出さない。中身が空になったフォルダも出さない
+    for fname in list(f.keys()):
+        for slot in list(f[fname].keys()):
+            it = f[fname][slot]
+            if it.get('act') == 'cmd' and not vc_settings.debug_allowed(it.get('cmd')):
+                del f[fname][slot]
+    for fname in list(f.keys()):
+        for slot in list(f[fname].keys()):
+            it = f[fname][slot]
+            if it.get('folder') and not f.get(it['folder']):
+                del f[fname][slot]
     return f
 
 

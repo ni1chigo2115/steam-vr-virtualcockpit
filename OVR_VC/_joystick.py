@@ -1716,6 +1716,9 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         キーボード (DEBUG_KEYMAP) も、将来の SteamVR Wheel からの操作も、ここを通す。
         """
         hud = self.hud
+        if not vc_settings.debug_allowed(name):      # 0.1.86: 調査用・入力系は debug.enabled が true のときだけ (入口はキー・VC コンソール・パネルのどれもここを通る)
+            print(T('log.cockpit.debug.05', name=name))
+            return False
         if hud_debug_command(name, hud):      # 0.1.85: HUD に関わる命令は vc_hud.py の HUD_DEBUG_COMMANDS が持つ
             return True
         if name == 'pivot_calibration':
@@ -1813,7 +1816,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             while msvcrt.kbhit():
                 ch = msvcrt.getwch()
                 cmd = keymap.get(ch.lower())
-                if cmd and on:
+                if cmd and on and vc_settings.debug_allowed(cmd):      # 0.1.86: 使えない命令のキーは、押されても何も出さない
                     self.debug_command(cmd)
                 # 0.1.83: キーを使わない設定 (debug.keys = false) のときは、押されても何も出さない (0.1.82 までは 1 回だけ知らせていた)
         except Exception as e:
@@ -2177,15 +2180,15 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                          'sig:config': self.cfgmode.active,                       # 0.1.43
                          'sig:config_gesture': self.cfgmode.gesture.state == 'hold',
                          'sig:brake': brake_on,
-                         'sig:dpad_debug': bool(C.DPAD_DEBUG_HUD),
-                         'sig:trigger_zone': trg_active and bool(C.HUD_DEBUG_ROWS),          # 0.1.46: デバッグ用の段は HUD_DEBUG_ROWS のときだけ
-                         'sig:panel': pnl_values is not None and bool(C.HUD_DEBUG_ROWS),
-                         'sig:font_test': bool(C.HUD_FONT_TEST) and bool(C.HUD_DEBUG_ROWS)}, **ind_sigs),
+                         'sig:dpad_debug': (vc_settings.debug_enabled() and bool(C.DPAD_DEBUG_HUD)),
+                         'sig:trigger_zone': trg_active and (vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS)),          # 0.1.46: デバッグ用の段は HUD_DEBUG_ROWS のときだけ
+                         'sig:panel': pnl_values is not None and (vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS)),
+                         'sig:font_test': bool(C.HUD_FONT_TEST) and (vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS))}, **ind_sigs),
                 buttons=self._vbtn_state,
                 values={'throttle': self.throttle_z.x,
                         'cruise_power': drive['hud_throttle'] if self.assist.cruise_on else self.throttle_z.x,
                         'cruise_center': self.assist.cruise_center,
                         'cfg': self.cfgmode.hud_text(now),
-                        'dbg': self._dpad_debug_values(left_ctr, right_ctr) if bool(C.DPAD_DEBUG_HUD) else None,
+                        'dbg': self._dpad_debug_values(left_ctr, right_ctr) if (vc_settings.debug_enabled() and bool(C.DPAD_DEBUG_HUD)) else None,
                         'trg': trg_values, 'pnl': pnl_values, 'ind': ind_labels}
             )

@@ -162,6 +162,7 @@ SETTINGS = [
     ('exp.throttle_limit_ratio', 'THROTTLE_ACCEL_LIMIT_RATIO', 'float', 0.8, 0.1, 1.0, None, 0.01, 'startup_live'),
     ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', False, None, None, None, None, 'startup_live'),
     ('debug.keys', None, 'bool', False, None, None, None, None, 'profile'),
+    ('debug.enabled', 'DEBUG_ENABLED', 'bool', False, None, None, None, None, 'profile'),     # 0.1.86: false = 調査用・入力系のデバッグ命令を隠す (キー・コンフィグ・VC コンソール・HUD のデバッグ段)
 ]
 
 BY_KEY = dict((row[KEY], row) for row in SETTINGS)
@@ -315,46 +316,47 @@ def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None
 
 # --- (0.1.82) デバッグコマンドの表 -----------------------------------------------------------------------------------
 # ここは「設定」ではなく「命令」の名前の表 (本体の Joystick.debug_command と VC コンソールの両方が読む。二重の表を 1 つにした)。
-# (名前, VC コンソールのボタンにするか)。並び順 = 一覧の表示順。説明は言語ファイルの 'debug.<名前>'、VC コンソールのボタンの文字は
+# (名前, VC コンソールのボタンにするか, 区分)。区分 = 'user' (利用者向け: version / pivot_calibration / button_log / hud_reboot / hud_position_reset / HUD のログの大きさと消去。いつでも使える) /
+# 'input' (入力系: 開発者が見る) / 'investigate' (調査用: HUD 揺れ・検証系)。user 以外は debug.enabled が true のときだけ使える (0.1.86)。並び順 = 一覧の表示順。説明は言語ファイルの 'debug.<名前>'、VC コンソールのボタンの文字は
 # 'gui.debug.<名前>'。名前を足すときは、HUD に関わるものは vc_hud.py の HUD_DEBUG_COMMANDS に、それ以外は Joystick.debug_command に分岐を足し、両方の言語ファイルに 'debug.<名前>' を足す
 # (tools/check_settings.py が、表・言語ファイル・debug_command の名前の食い違いを確かめる)。動きの決まり (エンジン停止中・コンフィグ中は
 # デバッグキーとピボットの再計測を止める、デバッグで変えた設定は保存しない) は本体 (_joystick.py) にあり、ここでは変えない。
 DEBUG_COMMANDS = [
-    ('hud_recenter', True),
-    ('hud_cycle_mode', False),
-    ('hud_stats', False),
-    ('hud_diagnose', False),
-    ('hud_shift_switch_vsync', False),
-    ('hud_shift_vsync_target', False),
-    ('hud_predict_down', False),
-    ('hud_predict_up', False),
-    ('hud_predict_reset', False),
-    ('pivot_calibration', False),
-    ('hud_log_cycle', False),
-    ('hud_log_toggle', False),
-    ('hud_log_clear', False),
-    ('version', True),
-    ('input_profile_next', False),
-    ('trigger_test', False),
-    ('bus_status', True),
-    ('drive_status', True),
-    ('button_log', False),
-    ('dpad_debug', False),
-    ('dpad_log', False),
-    ('hud_late_shift_toggle', False),
-    ('hud_texture_freeze', False),
-    ('hud_jitter_csv', False),
-    ('hud_pose_thread', False),
-    ('hud_fixed_ref', False),
-    ('hud_crosshair', False),
-    ('hud_center_toggle', False),
-    ('hud_center_down', False),
-    ('hud_center_up', False),
-    ('hud_reboot', False),
-    ('hud_position_reset', False),
-    ('hud_debug_rows', False),
+    ('hud_recenter', True, 'investigate'),
+    ('hud_cycle_mode', False, 'investigate'),
+    ('hud_stats', False, 'investigate'),
+    ('hud_diagnose', False, 'investigate'),
+    ('hud_shift_switch_vsync', False, 'investigate'),
+    ('hud_shift_vsync_target', False, 'investigate'),
+    ('hud_predict_down', False, 'investigate'),
+    ('hud_predict_up', False, 'investigate'),
+    ('hud_predict_reset', False, 'investigate'),
+    ('pivot_calibration', False, 'user'),
+    ('hud_log_cycle', False, 'user'),
+    ('hud_log_toggle', False, 'user'),
+    ('hud_log_clear', False, 'user'),
+    ('version', True, 'user'),
+    ('input_profile_next', False, 'input'),
+    ('trigger_test', False, 'input'),
+    ('bus_status', True, 'input'),
+    ('drive_status', True, 'input'),
+    ('button_log', False, 'user'),
+    ('dpad_debug', False, 'input'),
+    ('dpad_log', False, 'input'),
+    ('hud_late_shift_toggle', False, 'investigate'),
+    ('hud_texture_freeze', False, 'investigate'),
+    ('hud_jitter_csv', False, 'investigate'),
+    ('hud_pose_thread', False, 'investigate'),
+    ('hud_fixed_ref', False, 'investigate'),
+    ('hud_crosshair', False, 'investigate'),
+    ('hud_center_toggle', False, 'investigate'),
+    ('hud_center_down', False, 'investigate'),
+    ('hud_center_up', False, 'investigate'),
+    ('hud_reboot', False, 'user'),
+    ('hud_position_reset', False, 'user'),
+    ('hud_debug_rows', False, 'investigate'),
 ]
-DEBUG_COMMAND_NAMES = [n for n, _ in DEBUG_COMMANDS]
+DEBUG_COMMAND_NAMES = [n for n, _, _ in DEBUG_COMMANDS]
 
 
 def debug_help(name):
@@ -362,6 +364,34 @@ def debug_help(name):
     return T('debug.' + name)
 
 
+DEBUG_KIND = dict((n, k) for n, _, k in DEBUG_COMMANDS)
+_debug_state = {'enabled': None}
+
+
+def debug_enabled():
+    """(0.1.86) 調査用・入力系のデバッグ命令を使うか (users/vc_user.json の 'debug.enabled'、無ければ [CONFIG] の DEBUG_ENABLED)。
+    最初に 1 回だけ読む (変えたら再起動で効く)。"""
+    v = _debug_state['enabled']
+    if v is None:
+        from OVR_VC import vc_config as C
+        v = bool(load_user_settings(None).get('debug.enabled', C.DEBUG_ENABLED))
+        _debug_state['enabled'] = v
+    return v
+
+
+def set_debug_enabled(v):
+    """debug_enabled() の値を差し替える (テスト用。None = 読み直す)。"""
+    _debug_state['enabled'] = None if v is None else bool(v)
+
+
+def debug_allowed(name):
+    """デバッグ命令 name を使ってよいか。利用者向け ('user') は常に True、表にない名前も True (呼んだ側が「知らない名前」と言う)、
+    それ以外は debug_enabled() のとき。命令の入口 (キー・VC コンソール・パネル) と、見せる側 (コンフィグの項目・VC コンソールのボタン・
+    HUD のデバッグ段) は、すべてここを通す。"""
+    k = DEBUG_KIND.get(name)
+    return k is None or k == 'user' or debug_enabled()
+
+
 def debug_console_names():
-    """VC コンソールにボタンを出すコマンドの名前 (表の順)。"""
-    return [n for n, gui in DEBUG_COMMANDS if gui]
+    """VC コンソールにボタンを出すコマンドの名前 (表の順)。使えないもの (debug_allowed が False) は出さない。"""
+    return [n for n, gui, _ in DEBUG_COMMANDS if gui and debug_allowed(n)]
