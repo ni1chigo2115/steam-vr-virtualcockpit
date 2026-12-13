@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 from OVR_VC import vc_config as C
 from OVR_VC.vc_version import APP_NAME, APP_VERSION, APP_BASE_VERSION, app_version_short
 from OVR_VC.vc_lang import T
+from OVR_VC import vc_settings
 
 
 # ==============================================================================
@@ -169,6 +170,12 @@ def hud_row_cruise():
 def _clock_tenths_on():
     """(0.1.94) 0.1 秒の桁を出すか。デバッグではなく利用者の設定 (HUD_CLOCK_TENTHS、既定は切)。"""
     return bool(C.HUD_CLOCK_TENTHS)
+
+
+def font_test_visible():
+    """(0.1.96) フォント確認の段を見せるか。段の場所は HUD_FONT_TEST で取る (窓の大きさを変えない)。見せるのは debug.enabled と HUD_DEBUG_ROWS が入のときだけ。
+    sig:font_test の判定はここ 1 か所 (_joystick と vc_hud の両方から呼ぶ)。"""
+    return bool(C.HUD_FONT_TEST) and vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS)
 
 
 def hud_text_clock(v):

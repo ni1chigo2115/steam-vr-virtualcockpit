@@ -158,7 +158,7 @@ SETTINGS = [
     ('exp.hud_softness', 'HUD_SOFTNESS', 'float', 0.15, 0.0, 1.0, None, 0.05, 'startup'),
     ('exp.hud_render_scale', 'HUD_RENDER_SCALE', 'float', 1.5, 0.5, 3.0, None, 0.1, 'startup'),
     ('exp.hud_glow_strength', 'HUD_GLOW_STRENGTH', 'float', 0.35, 0.0, 1.0, None, 0.05, 'startup'),
-    ('exp.hud_font_test', 'HUD_FONT_TEST', 'bool', False, None, None, None, None, 'startup'),
+    ('exp.hud_font_test', 'HUD_FONT_TEST', 'bool', True, None, None, None, None, 'startup'),
     ('exp.throttle_limiter', 'THROTTLE_ACCELERATOR_LIMITTER', 'bool', True, None, None, None, None, 'startup_live'),
     ('exp.throttle_limit_ratio', 'THROTTLE_ACCEL_LIMIT_RATIO', 'float', 0.8, 0.1, 1.0, None, 0.01, 'startup_live'),
     ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', False, None, None, None, None, 'startup_live'),
