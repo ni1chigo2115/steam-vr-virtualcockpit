@@ -365,17 +365,20 @@ def debug_help(name):
 
 
 DEBUG_KIND = dict((n, k) for n, _, k in DEBUG_COMMANDS)
-_debug_state = {'enabled': None}
+_debug_state = {'enabled': None, 'profile': None}
 
 
 def debug_enabled():
-    """(0.1.86) 調査用・入力系のデバッグ命令を使うか (users/vc_user.json の 'debug.enabled'、無ければ [CONFIG] の DEBUG_ENABLED)。
-    最初に 1 回だけ読む (変えたら再起動で効く)。"""
+    """(0.1.86) 調査用・入力系のデバッグ命令を使うか。最初に 1 回だけ読む (変えたら再起動で効く)。
+    (0.1.88) 読む順 = 起動するプロファイルの settings > users/vc_user.json の settings (その外の一番上でも可) > [CONFIG] の DEBUG_ENABLED。
+    VC コンソールの設定の表はプロファイルへ書くので、そこから変えたものが効く。どこから読んだかを起動ログに 1 行出す。"""
     v = _debug_state['enabled']
     if v is None:
         from OVR_VC import vc_config as C
-        v = load_user_settings(None).get('debug.enabled')
-        if v is None:        # (0.1.87) 'settings' の外 (ファイルの一番上) に書かれていても読む。書き間違えやすいので
+        v, src = _debug_state['profile'], 'profile'
+        if v is None:
+            v, src = load_user_settings(None).get('debug.enabled'), 'vc_user.json'
+        if v is None:        # 'settings' の外 (ファイルの一番上) に書かれていても読む。書き間違えやすいので
             try:
                 path = _user_json_path('user')
                 if path and os.path.exists(path):
@@ -383,9 +386,21 @@ def debug_enabled():
                         v = json.load(f).get('debug.enabled')
             except Exception:
                 v = None
-        v = bool(C.DEBUG_ENABLED if v is None else v)
+        if v is None:
+            v, src = C.DEBUG_ENABLED, 'default'
+        v = bool(v)
         _debug_state['enabled'] = v
+        try:
+            print(T('log.cockpit.debug.06', v=v, src=src))
+        except Exception:
+            pass
     return v
+
+
+def set_debug_from_profile(settings):
+    """(0.1.87) 起動するプロファイルの settings の 'debug.enabled' を覚える (vc_user.json に無いときだけ使う。最初の debug_enabled() より前に呼ぶ)。"""
+    v = settings.get('debug.enabled') if isinstance(settings, dict) else None
+    _debug_state['profile'] = v if isinstance(v, bool) else None
 
 
 def set_debug_enabled(v):

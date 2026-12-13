@@ -790,6 +790,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         try:                                       # 0.1.61: 起動するプロファイルの起動時の設定 (STARTUP_SETTINGS) を先に入れる
             prof0 = load_input_profile(startup_profile_file())
             apply_startup_settings((prof0 or {}).get('settings') or {})
+            vc_settings.set_debug_from_profile((prof0 or {}).get('settings') or {})   # 0.1.87: debug.enabled はプロファイルの表に書かれることもある
             self._hud_startup_sig = startup_settings_sig((prof0 or {}).get('settings') or {})   # 0.1.62
         except Exception as e:
             print(T('log.cockpit.settings.04', exc=type(e).__name__, e=e))
