@@ -1193,6 +1193,7 @@
     "debug.hud_center_up": "Move the HUD up a little (same)",
     "debug.hud_reboot": "(0.1.61) Rebuild only the HUD (applies the startup settings; operation is not stopped)",
     "debug.hud_position_reset": "(0.1.47) Erase the saved HUD position (up/down, centre, RECENTER eye) and go back to the [CONFIG] values",
+    "debug.hud_debug_rows": "(0.1.46) Show / hide the HUD debug rows (trigger zone, etc.)",
     "gui.debug.drive_status": "Show brake / cruise state",
     "gui.debug.bus_status": "Show input output state"
   }

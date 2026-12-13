@@ -352,6 +352,7 @@ DEBUG_COMMANDS = [
     ('hud_center_up', False),
     ('hud_reboot', False),
     ('hud_position_reset', False),
+    ('hud_debug_rows', False),
 ]
 DEBUG_COMMAND_NAMES = [n for n, _ in DEBUG_COMMANDS]
 

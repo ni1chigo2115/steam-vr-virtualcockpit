@@ -316,6 +316,10 @@ def check_lang(root):
                         problem('デバッグ: 言語ファイルに %s が無い' % lid)
                 if ("'%s'" % n) not in body:
                     problem('デバッグ: コマンド %s の分岐が Joystick.debug_command に無い' % n)
+            import re as _re
+            handled = set(_re.findall(r"'(\w+)'", ' '.join(_re.findall(r"name (?:==|in) [^:]+:", body))))
+            for n in sorted(handled - set(names)):
+                problem('デバッグ: Joystick.debug_command が扱う %s が DEBUG_COMMANDS の表に無い' % n)
             for k in sorted(ja):
                 if k.startswith('debug.') and k[6:] not in names:
                     problem('デバッグ: 言語ファイルの %s が表にない名前' % k)

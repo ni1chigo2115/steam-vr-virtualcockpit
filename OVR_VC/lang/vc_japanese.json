@@ -1193,6 +1193,7 @@
     "debug.hud_center_up": "HUD を少し上へ (同上)",
     "debug.hud_reboot": "(0.1.61) HUD だけを作り直す (起動時の設定を効かせる。操作は止めない)",
     "debug.hud_position_reset": "(0.1.47) 保存した HUD の位置 (上下・中心・RECENTER の目) を消して [CONFIG] の値に戻す",
+    "debug.hud_debug_rows": "(0.1.46) HUD のデバッグ用の段 (トリガーの区間など) を出す / 隠す",
     "gui.debug.drive_status": "ブレーキ・クルーズの状態を出す",
     "gui.debug.bus_status": "入力の出力の状態を出す"
   }
