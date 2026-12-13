@@ -13,14 +13,14 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
   - _joystick.py が pythonw -m OVR_VC.vc_gui で起動する (その部分は _joystick.py 側。[CONFIG] のフラグが True のとき)。
   - 二重起動はしない (wx.SingleInstanceChecker)。もう 1 つ動いていたら、何も言わずに終わる。
   - --profile: プロファイルのタブで最初に選ぶファイル (省略時は default.json)。ファイル名だけの引数も同じ意味 (古い書き方)。
-  - --log: 読むログのパス (省略時は <このフォルダ>/media/vc_log.txt)。
-  - --status / --cmd / --alive: コクピット本体 (_joystick.py) との受け渡しファイル (下の「コクピットとの受け渡し」)。省略時は <このフォルダ>/media/ の既定の名前。
+  - --log: 読むログのパス (省略時は <このフォルダ>/temp/vc_log.txt)。
+  - --status / --cmd / --alive: コクピット本体 (_joystick.py) との受け渡しファイル (下の「コクピットとの受け渡し」)。省略時は temp/ の既定の名前。
   - 前の起動のまま開いている窓は、新しい本体にも使い回される。だから pid などを引数から覚えず、状態は毎回 status ファイルから読む。
   - ログは _joystick.py が 1 行ずつ (完全な行、UTF-8、改行は \n) 足す。ジョイスティックの起動時と、8 MB を超えたときに空にされる。
 
 ■ タブ (どのタブでも、窓の上にコクピットの状態の 1 行が出る)
   0. コクピット  動いているコクピットの操作 (プロファイルの切り替え・読み直し・コンソールの出し隠し・デバッグ命令)。
-  1. ログ       media/vc_log.txt を 250 ms ごとに読み足して出す。絞り込み・一時停止・消す・フォルダを開く。
+  1. ログ       temp/vc_log.txt を 250 ms ごとに読み足して出す。絞り込み・一時停止・消す・フォルダを開く。
                 0.1.27: タブが裏・最小化の間は読むだけで覚えておき、見えたときに 1 回で出す。
   2. 設定       古い configurator と同じ項目。OVR_VC.PadConfig 経由で読み書きし、変えたらすぐ保存する。
   3. プロファイル  profiles/*.json の "profile" (id / name / note) と "settings" を編集する。書かないキーは書かないまま (= コードの既定)。
@@ -74,7 +74,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
   - 0.1.21: 言語ファイル (lang/vc_japanese.json / vc_english.json、vc_lang.T)。まず窓の名前とタブ。users/vc_user.json の ui.language で選ぶ。
   - 0.1.20: hud.mnvr_buttons (MNVR を光らせる vJoy のボタン。数の個数は自由な 'intlist_or_null')。
   - 0.1.19: 0.1.18 で足した 2 つの数の設定 (config.hold_exec_sec / engine.double_sec) に刻み (step) が無く、
-    設定のタブを作るところで落ちて窓が出なかった (pythonw なのでエラーも見えない)。刻みを足し、起動で落ちたら media/vc_gui_crash.txt に書く。
+    設定のタブを作るところで落ちて窓が出なかった (pythonw なのでエラーも見えない)。刻みを足し、起動で落ちたら temp/vc_gui_crash.txt に書く。
   - EngineStart: パネルの命令 engine_start と、見出し「エンジン」(engine.start_off / reboot_on_start / off_pad / keep_window)。
   - プロファイルのタブの「HUD の上下」の横に「HUD REBOOT」のボタン (コクピットの HUD だけを作り直す。操作は止めない)。
 
@@ -147,23 +147,23 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
   - 印の字体 media/hotas_sacc/gamepad_xboxone.otf を wx.Font.AddPrivateFont (wx 4.1 以上) で読む。読めなければ名前 ([A] など) で出す。
 
 ■ コクピットとの受け渡し (0.1.2。形は _joystick.py v0.1.44 と合わせてある)
-  - 読む: media/vc_status.json  本体が約 1 秒ごと (と変わったとき) に書く。
+  - 読む: temp/vc_status.json  本体が約 1 秒ごと (と変わったとき) に書く。
       {"format":"vc-status","format_version":1,"pid","app_version","profile_file","profile_name","profiles":[...],"config_mode","console_hidden","time"}
       time が 5 秒より古い、またはファイルが無いときは「止まっている」とみなす (STATUS_STALE_SEC)。
-  - 書く (足す): media/vc_cmd.txt  1 行に JSON 1 つ (UTF-8、\n 終わり)。毎回、追記モードで開く。
+  - 書く (足す): temp/vc_cmd.txt  1 行に JSON 1 つ (UTF-8、\n 終わり)。毎回、追記モードで開く。
       {"cmd":"profile_load","file":"x.json"} / {"cmd":"profile_reload"} / {"cmd":"debug","name":"hud_recenter"} / {"cmd":"console","show":true} / {"cmd":"quit"}
-  - 書く (上書き): media/vc_gui_alive.txt  1 秒ごとに str(time.time())。本体はこれが新しい間だけ黒いコンソールを隠す。
+  - 書く (上書き): temp/vc_gui_alive.txt  1 秒ごとに str(time.time())。本体はこれが新しい間だけ黒いコンソールを隠す。
       閉じるときは消す (消せなければ 0 を書く)。wx.Timer (TICK_MS) で書く。
   - 保存したプロファイルが本体の今のプロファイルなら、自動で profile_reload を送る。
   - 窓を閉じるとき、コクピットが動いていれば「コクピットも終了する / この窓だけ閉じる / キャンセル」を聞く。
 
 ■ ファイルの受け渡し (契約)
-  - 読む: <このファイルのフォルダ>/media/vc_log.txt   (UTF-8、_joystick.py が 1 行ずつ足す。ジョイスティックの起動時に空にされる)
+  - 読む: temp/vc_log.txt   (UTF-8、_joystick.py が 1 行ずつ足す。ジョイスティックの起動時に空にされる)
   - 読む/書く: <このファイルのフォルダ>/profiles/*.json  (format = 'vc-profile'、format_version = 1)
       保存の前に <名前>.json.bak へ古い中身を写す。知らないキーはそのまま残す。
       キーの順は format, format_version, profile, settings, input, panels、項目は label, glyph, type, folder, command, args, exec, hold, block_a, latch, hud。
       保存した中身は、ジョイスティックがプロファイルを読み直したとき (N キーで切り替え、または再起動) に効く。
-  - 読む/書く: media/config.json (PadConfig が管理。古い設定タブだけが触る)
+  - 読む/書く: users/pad_config.json (0.1.81 までは media/config.json。PadConfig が管理。古い設定タブだけが触る。vc_paths.pad_config_path)
   - ファイルまわりは全部 try/except。失敗しても落とさず、状態バーに 1 行出す。
 
 ■ 作りの方針
@@ -192,14 +192,14 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.35'
+VC_GUI_VERSION = '0.1.37'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
-LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
+LOG_PATH = vc_paths.temp_path('vc_log.txt')
 PROFILE_DIR = vc_paths.panel_dir() or os.path.join(PACKAGE_DIR, 'profiles')   # 0.1.34: プロファイル本体の保存先 = users/Panel/ (読むのは Panel/ と同梱の見本。vc_paths.py)
-STATUS_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_status.json')      # 本体が書く状態
-CMD_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_cmd.txt')             # この窓が足す命令
-ALIVE_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_gui_alive.txt')     # この窓が 1 秒ごとに書く生存の印
+STATUS_PATH = vc_paths.temp_path('vc_status.json')      # 本体が書く状態
+CMD_PATH = vc_paths.temp_path('vc_cmd.txt')             # この窓が足す命令
+ALIVE_PATH = vc_paths.temp_path('vc_gui_alive.txt')     # この窓が 1 秒ごとに書く生存の印
 DEFAULT_PROFILE_FILE = 'default.json'
 USERS_DIRS = [d for d in [vc_paths.users_dir()] if d]    # 0.1.70: users/ は vc_paths.py が決めた 1 か所だけ (_joystick.py・vc_lang.py と同じ。旧い app/users/ は見ない)
 SWITCH_COCKPIT_ON_CHOOSE = True   # [CONFIG] 0.1.5: 上のプロファイル欄で選んだら、動いているコクピット (VR 内) もそのプロファイルに切り替える
@@ -356,8 +356,7 @@ INPUT_KEY_ORDER = ['base', 'unbind', 'bindings']
 BINDING_KEY_ORDER = ['input', 'command', 'args']
 PROFILE_KEY_ORDER = ['id', 'name', 'note']
 
-DEBUG_COMMANDS = [('hud_recenter', T('gui.debug.hud_recenter')), ('version', T('gui.debug.version')),
-                  ('drive_status', 'drive_status'), ('bus_status', 'bus_status')]   # 本体の debug 命令の名前
+DEBUG_COMMANDS = [(n, T('gui.debug.' + n)) for n in vc_settings.debug_console_names()]   # 0.1.37: 本体と同じ表 (vc_settings.py の DEBUG_COMMANDS で gui = True のもの)
 
 # (0.1.28 2026-12-10 本人) 窓の文字と見本の色の組。'classic' = 0.1.27 までの色。'contrast' = 背景に対して
 #   コントラスト 4.5:1 以上 (WCAG の本文の基準。作業所の ui-ux-pro-max の指針、連絡箱 #163) に暗くした色。
@@ -5770,7 +5769,7 @@ def _write_crash(path):
         pass
 
 
-CRASH_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_gui_crash.txt')   # 0.1.19: 起動で落ちたときの記録
+CRASH_PATH = vc_paths.temp_path('vc_gui_crash.txt')   # 0.1.19: 起動で落ちたときの記録
 
 
 def run(argv=None):

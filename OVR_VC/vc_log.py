@@ -32,6 +32,7 @@ class HudLog(object):
         m = str(C.HUD_LOG_START_MODE)
         self.mode = m if m in self.MODES else 'normal'     # 'normal' / 'large' / 'hidden'
         self._shown = self.mode if self.mode != 'hidden' else 'normal'   # 隠す前の表示 (toggle で戻す)
+        self._forced = None                # 0.1.83: force() の前の (mode, _shown)。None = 強制していない
 
     def push(self, text):
         text = str(text).replace('\t', '    ').rstrip()
@@ -76,6 +77,20 @@ class HudLog(object):
         """隠す / 出す (出すときは隠す前の大きさ)。"""
         self.visible = not self.visible
         return self.visible
+
+    def force(self, mode='large'):
+        """(0.1.83) 案内が要る間 (ピボット計測など)、隠していても mode で出す。release() で元に戻す。何度呼んでも、元の表示は最初の 1 回だけ覚える。"""
+        if self._forced is None:
+            self._forced = (self.mode, self._shown)
+        self.mode = mode
+        if mode != 'hidden':
+            self._shown = mode
+
+    def release(self):
+        """(0.1.83) force() の前の表示に戻す。強制していなければ何もしない。"""
+        if self._forced is not None:
+            self.mode, self._shown = self._forced
+            self._forced = None
 
     def cycle(self):
         """普通 → 大きく → 隠す → 普通。新しい mode を返す。"""
@@ -173,6 +188,13 @@ class _VcLogFile(object):
         self._f = None
         self._bytes = 0
         try:
+            # (0.1.81) 前回のログを 1 つだけ残す (落ちた後でも前の回のログを見られる)。空なら残さない
+            try:
+                if os.path.getsize(path) > 0:
+                    base, ext = os.path.splitext(path)
+                    os.replace(path, base + '.prev' + ext)
+            except Exception:
+                pass
             self._f = open(path, 'w', encoding='utf-8', newline='\n')
         except Exception:
             self._f = None
@@ -232,6 +254,7 @@ def vc_log_install():
     logfile = _VcLogFile(C.VC_LOG_FILE)
     sys.stdout = _VcLogTee(sys.stdout, logfile)
     sys.stderr = _VcLogTee(sys.stderr, logfile)
+    print(T('log.log.temp.01', path=os.path.dirname(os.path.abspath(C.VC_LOG_FILE))))
 
 
 _vc_instance_keep = []                     # ロックを握り続けるための入れ物 (プロセスが終わるまで放さない)

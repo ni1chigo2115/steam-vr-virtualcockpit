@@ -4,12 +4,14 @@ import threading
 
 import time
 
+from OVR_VC import vc_paths
+
 if sys.platform == 'win32':
     local = os.getenv('LOCALAPPDATA')
  # 実行中のスクリプトが存在するディレクトリの絶対パスを取得
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# media フォルダ内の config.json のパスを指定
-    CONFIG_PATH = os.path.join(BASE_DIR, 'media', 'config.json')
+# (0.1.81) 旧来の設定のファイルは users/pad_config.json (初めて使うとき media/config.json から 1 回だけ写す)。決めるのは vc_paths.py の 1 か所
+CONFIG_PATH = vc_paths.pad_config_path()
 
 DEFAULT_CONFIG = dict(trigger_pre_press_button=True, trigger_press_button=True, multibutton_trackpad=True,
                       multibutton_trackpad_center_haptic=True, touchpad_always_updates=True, vertical_wheel=True,

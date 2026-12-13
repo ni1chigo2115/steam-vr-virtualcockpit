@@ -14,6 +14,8 @@ OVR_VC/vc_config.py ― SteamVR Virtual Cockpit の [CONFIG] 変数 (ユーザ�
 """
 import os
 
+from OVR_VC import vc_paths as _P     # (0.1.81) 一時ファイルの置き場 temp/ を決める (os だけを使う一番下の層)
+
 # スティック(右コントローラー)の姿勢の扱い
 JOY_LEGACY_SCALING = False          # [CONFIG] True: 旧計算(角度×sin(θ/2))に戻す。新旧の比較用
 JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントローラーの向きに軸をそろえる (プレイエリアの向きに依存しない)
@@ -405,7 +407,7 @@ HUD_POSE_THREAD = False                    # [CONFIG] (検証用) 位置の計�
                                            #   'full' ('全部') = 写し方 (視差・拡大縮小) とずらしも別スレッド。描く側は代入された値を読むだけ
 HUD_POSE_THREAD_INTERVAL_SEC = 0.001       # [CONFIG] 別スレッドで計算する間隔 [秒]
 HUD_POSE_THREAD_MAX_AGE_SEC = 0.02         # [CONFIG] これより古い計算結果は使わず、その場で読む (別スレッドが止まったときの保険)
-HUD_JITTER_CSV_DIR = None                  # [CONFIG] 調査用 CSV を置くフォルダ。None = この .py と同じフォルダ。J キーで記録の開始 / 停止
+HUD_JITTER_CSV_DIR = None                  # [CONFIG] 調査用 CSV を置くフォルダ。None = temp/ (0.1.81 まではこの .py と同じフォルダ)。J キーで記録の開始 / 停止
 HUD_JITTER_CSV_FLUSH_SEC = 0.5             # [CONFIG] CSV をファイルに書き出す間隔 [秒] (毎回書くと HUD の描画が遅れるため、ためてまとめて書く)
 DEBUG_KEYS_ENABLED = False                 # [CONFIG] (0.1.45) コンソールのキー (下の DEBUG_KEYMAP) を使う。False = キーを押しても何もしない (誤爆を防ぐ)。
                                            #   users/vc_user.json の 'debug.keys' (コンフィグの LOG ▸ KEYS で変える) があれば、そちらが優先
@@ -413,7 +415,7 @@ DEBUG_KEYMAP = [                           # [CONFIG] コンソールのキー �
     ('n', 'input_profile_next'),           #   (0.1.25) 入力の仮想化: 次のプロファイルに切り替える
     ('r', 'trigger_test'),                 #   (0.1.23) 入力の仮想化: トリガーの半押し・引き切りの確かめ ([TRG] のログ)
     ('i', 'bus_status'),                   #   (0.1.19) 入力の仮想化: 出力のバスの状態を 1 回表示
-    ('h', 'hud_recenter'),                 #   大文字・小文字は区別しない。コマンドの一覧は Joystick.DEBUG_COMMANDS
+    ('h', 'hud_recenter'),                 #   大文字・小文字は区別しない。コマンドの一覧は vc_settings.py の DEBUG_COMMANDS
     ('f', 'hud_cycle_mode'),
     ('s', 'hud_stats'),
     ('d', 'hud_diagnose'),
@@ -547,7 +549,7 @@ HUD_TEXT_COLOR = (130, 255, 180, 255)       # [CONFIG] (AC風テスト。元は 
 # --- (0.1.42) ログのファイルと VC コンソール --------------------------------------------------------------
 # コンソールに出た行を 1 行ずつ VC_LOG_FILE にも書く。PC の画面の窓 VC コンソール (vc_gui.py、別のプロセス) がこれを読んで出す。
 # 起動のたびに空から書き、VC_LOG_FILE_MAX_BYTES を超えたら空にし直す。書けなくなったら黙って止める (操作には影響させない)。
-VC_LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'vc_log.txt')   # [CONFIG] (0.1.42) ログを書くファイル。None = 書かない
+VC_LOG_FILE = _P.temp_path('vc_log.txt')   # [CONFIG] (0.1.42) ログを書くファイル (temp/vc_log.txt)。None = 書かない。起動のとき前回分を vc_log.prev.txt に残す (0.1.81)
 VC_LOG_FILE_MAX_BYTES = 8 * 1024 * 1024    # [CONFIG] (0.1.42) この大きさを超えたら空にし直す [バイト]
 VC_GUI_AUTOSTART = True                    # [CONFIG] (0.1.42) Joystick を作るときに VC コンソール (vc_gui.py) を別のプロセスで開く。
                                            #   False = 開かない (手で開くときは OVR_VC の 1 つ上のフォルダで python -m OVR_VC.vc_gui)
@@ -560,7 +562,7 @@ VC_SINGLE_INSTANCE = True                  # [CONFIG] (0.1.67) True = 二重起�
 VC_SINGLE_INSTANCE_WAIT_SEC = 5.0          # [CONFIG] (0.1.67) 閉じる前に、メッセージを読めるよう待つ秒数 (窓がすぐ消えないように)
 
 # --- (0.1.44) VC コンソールとのつなぎ -----------------------------------------------------------------------
-# ファイル 3 つ (どれも media/ の中。git には入れない):
+# ファイル 3 つ (どれも temp/ の中 = users/ と同じ階層。0.1.80 までは media/。git には入れない):
 #   VC_STATUS_FILE     本体が書く。JSON 1 つ: {"format": "vc-status", "pid", "app_version", "profile_file", "profile_name",
 #                      "profiles": [ファイル名...], "config_mode", "console_hidden", "time"}。変わったときと VC_STATUS_EVERY_SEC ごと。
 #   VC_CMD_FILE        VC コンソールが 1 行に 1 つの JSON を書き足す。本体は起動時に空にし、読んだところから先を読む。
@@ -568,9 +570,9 @@ VC_SINGLE_INSTANCE_WAIT_SEC = 5.0          # [CONFIG] (0.1.67) 閉じる前に�
 #                      {"cmd": "console", "show": true か false} / {"cmd": "quit"} /
 #                      {"cmd": "setting", "file": "x.json", "key": "...", "value": 値, "remove": false} (0.1.55: その場で使う。保存はしない)
 #   VC_GUI_ALIVE_FILE  VC コンソールが 1 秒ごとに今の時刻 (time.time() の数) を書く。本体は VC_GUI_ALIVE_SEC より古ければ「いない」とみなす。
-VC_STATUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'vc_status.json')   # [CONFIG] (0.1.44)
-VC_CMD_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'vc_cmd.txt')          # [CONFIG] (0.1.44)
-VC_GUI_ALIVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', 'vc_gui_alive.txt')   # [CONFIG] (0.1.44)
+VC_STATUS_FILE = _P.temp_path('vc_status.json')   # [CONFIG] (0.1.44)
+VC_CMD_FILE = _P.temp_path('vc_cmd.txt')          # [CONFIG] (0.1.44)
+VC_GUI_ALIVE_FILE = _P.temp_path('vc_gui_alive.txt')   # [CONFIG] (0.1.44)
 VC_GUI_ALIVE_SEC = 5.0                     # [CONFIG] (0.1.44) VC コンソールの生存の印がこれより古ければ、いないとみなす [秒]
 VC_STATUS_EVERY_SEC = 1.0                  # [CONFIG] (0.1.44) 状態のファイルを書き直す間隔 [秒] (変わったときはすぐ)
 VC_CMD_POLL_SEC = 0.25                     # [CONFIG] (0.1.44) 命令のファイルを見る間隔 [秒]

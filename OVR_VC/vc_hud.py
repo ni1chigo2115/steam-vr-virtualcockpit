@@ -15,6 +15,7 @@ import openvr
 from PIL import Image, ImageDraw
 
 from OVR_VC import vc_config as C
+from OVR_VC import vc_paths
 from OVR_VC.vc_log import HUD_LOG
 from OVR_VC.vc_settings import load_user_settings, save_user_setting
 from OVR_VC.vc_hud_parts import (hud_ss, hud_glow, hud_fade, hud_fade_by, _hud_blit_ko, _hud_clamp, hud_ease,
@@ -182,7 +183,7 @@ class _HudJitterCsv(object):
         if self._f is not None:
             return
         try:
-            d = C.HUD_JITTER_CSV_DIR or os.path.dirname(os.path.abspath(__file__))
+            d = C.HUD_JITTER_CSV_DIR or vc_paths.temp_dir()
             self.path = os.path.join(d, time.strftime('hud_jitter_%Y%m%d_%H%M%S.csv'))
             f = open(self.path, 'w')
             f.write(','.join(self.COLUMNS) + '\n')
