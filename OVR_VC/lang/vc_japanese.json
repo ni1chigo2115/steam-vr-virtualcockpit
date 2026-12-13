@@ -1158,6 +1158,8 @@
     "log.w.assist.err_number": "数で書く",
     "log.users.copied": "[Users] {old} のファイル {n} 個を {new} へ写しました (元は残してあります)",
     "log.users.unusable": "[Users] {d} を使えません ({e}): 次の候補へ",
-    "log.users.chosen": "[Users] 設定の置き場所: {chosen}"
+    "log.users.chosen": "[Users] 設定の置き場所: {chosen}",
+    "log.users.pad_copied": "[Users] 旧来の設定 {old} を {new} へ写しました (元は残してあります)",
+    "log.log.temp.01": "[Log] 一時ファイル (ログ・状態など) の置き場所: {path}"
   }
 }

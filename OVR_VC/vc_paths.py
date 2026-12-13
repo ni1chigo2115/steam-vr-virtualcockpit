@@ -8,6 +8,11 @@ vc_paths.py (0.1.70 2026-12-12): ユーザーの設定の置き場所 users/ を
          配布の形でない (git の checkout など) ときは、パッケージの 1 つ上 (= 旧い置き場所) と同じ。
       2. app/users/ (旧い置き場所。パッケージの 1 つ上の users/)
       3. OVR_VC/media/users/ (上が書けないときの予備)
+  - (0.1.81) 一時ファイル (ログ・状態・指令・生存の印・調査用 CSV) の置き場 temp/ も、ここで 1 回だけ決める。users/ と同じ階層の temp/
+    (配布の形なら VirtualCockpit/temp/、そうでなければパッケージの 1 つ上の temp/)。作れないときはパッケージの中の temp/。
+    起動のたびに作り直す使い捨てのファイルだけを置く (設定は置かない)。media/ は読むだけの素材の置き場に戻した。
+  - (0.1.81) 旧来の設定 media/config.json (PadConfig、古い configurator と VC コンソールの古い設定が読み書きする 17 項目) は、
+    users/pad_config.json に移した。初めて使うとき 1 回だけ media/config.json を写す (元は残す)。写せないときは元の場所をそのまま使う。
   - 決め方: 最上位が無くて旧い app/users/ があるとき、最上位を作って中身を 1 回だけ写す (元は残す。写した印 .migrated_from_app_users を最上位に置く)。
     決めた結果はプロセスの中で覚える (書く先と読む先が途中でずれない)。決めた場所だけを作る。
   - users/ の中 (0.1.70): Config/ = コンフィグのメニューで変えた値の上書き (0.1.69 までの users/profiles/)、Panel/ = プロファイル本体
@@ -119,6 +124,68 @@ def users_dir():
     return chosen
 
 
+# --- (0.1.81) 一時ファイルの置き場 temp/ -------------------------------------------------------------------------
+TEMP_NAME = 'temp'
+
+
+def temp_candidates():
+    """temp/ の候補 (この順)。users/ と同じ階層、だめならパッケージの中。"""
+    out = []
+    parent = os.path.dirname(PACKAGE_DIR)
+    if os.path.basename(parent).lower() == 'app':
+        out.append(os.path.join(os.path.dirname(parent), TEMP_NAME))
+    else:
+        out.append(os.path.join(parent, TEMP_NAME))
+    out.append(os.path.join(PACKAGE_DIR, TEMP_NAME))
+    return out
+
+
+def temp_dir():
+    """一時ファイルの置き場 (無ければ作る)。決めた結果は覚える。どこも作れないときは最後の候補の名前だけ返す (書く側が失敗を黙って流す)。"""
+    if _state.get('temp'):
+        return _state['temp']
+    cands = temp_candidates()
+    chosen = cands[-1]
+    for d in cands:
+        try:
+            if not os.path.isdir(d):
+                os.makedirs(d)
+            if os.access(d, os.W_OK):
+                chosen = d
+                break
+        except Exception:
+            continue
+    _state['temp'] = chosen
+    return chosen
+
+
+def temp_path(name):
+    """一時ファイル name の場所。"""
+    return os.path.join(temp_dir(), name)
+
+
+# --- (0.1.81) 旧来の設定 (PadConfig) -----------------------------------------------------------------------------
+PAD_CONFIG_NAME = 'pad_config.json'
+
+
+def pad_config_path():
+    """旧来の設定 (PadConfig の 17 項目) のファイル。users/pad_config.json。無ければ media/config.json から 1 回だけ写す。
+    users/ が使えない・写せないときは、元の media/config.json を返す (今までと同じ動き)。"""
+    old = os.path.join(PACKAGE_DIR, 'media', 'config.json')
+    d = users_dir()
+    if not d:
+        return old
+    new = os.path.join(d, PAD_CONFIG_NAME)
+    if not os.path.exists(new) and os.path.exists(old):
+        try:
+            shutil.copy2(old, new)
+            _state['notes'].append(('log.users.pad_copied', {'old': old, 'new': new}))
+        except Exception as e:
+            _state['notes'].append(('log.users.unusable', {'d': new, 'e': e}))
+            return old
+    return new
+
+
 def notes():
     """知らせの一覧: [(言語ファイルの id, {差し込む値}), ...] (文字は持たない。最下層なので vc_lang を読まない。読む側が T で文にする)"""
     return list(_state['notes'])
@@ -126,6 +193,7 @@ def notes():
 
 def reset_for_test():
     _state['dir'] = None
+    _state['temp'] = None
     del _state['notes'][:]
 
 

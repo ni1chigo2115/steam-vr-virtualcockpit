@@ -1158,6 +1158,8 @@
     "log.w.assist.err_number": "write a number",
     "log.users.copied": "[Users] Copied {n} files from {old} to {new} (the originals are kept)",
     "log.users.unusable": "[Users] Cannot use {d} ({e}): trying the next candidate",
-    "log.users.chosen": "[Users] Settings folder: {chosen}"
+    "log.users.chosen": "[Users] Settings folder: {chosen}",
+    "log.users.pad_copied": "[Users] Copied the legacy settings {old} to {new} (the original is kept)",
+    "log.log.temp.01": "[Log] Temporary files (log, status, etc.) folder: {path}"
   }
 }

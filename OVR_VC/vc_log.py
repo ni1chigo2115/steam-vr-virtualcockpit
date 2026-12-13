@@ -173,6 +173,13 @@ class _VcLogFile(object):
         self._f = None
         self._bytes = 0
         try:
+            # (0.1.81) 前回のログを 1 つだけ残す (落ちた後でも前の回のログを見られる)。空なら残さない
+            try:
+                if os.path.getsize(path) > 0:
+                    base, ext = os.path.splitext(path)
+                    os.replace(path, base + '.prev' + ext)
+            except Exception:
+                pass
             self._f = open(path, 'w', encoding='utf-8', newline='\n')
         except Exception:
             self._f = None
@@ -232,6 +239,7 @@ def vc_log_install():
     logfile = _VcLogFile(C.VC_LOG_FILE)
     sys.stdout = _VcLogTee(sys.stdout, logfile)
     sys.stderr = _VcLogTee(sys.stderr, logfile)
+    print(T('log.log.temp.01', path=os.path.dirname(os.path.abspath(C.VC_LOG_FILE))))
 
 
 _vc_instance_keep = []                     # ロックを握り続けるための入れ物 (プロセスが終わるまで放さない)
