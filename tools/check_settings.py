@@ -314,6 +314,10 @@ def check_lang(root):
                     hud_keys = set(k.value for k in hn.value.keys if isinstance(k, ast.Constant))
             if not hud_keys:
                 problem('デバッグ: vc_hud.py に HUD_DEBUG_COMMANDS の辞書が見つからない')
+            # (0.1.93) HUD の辞書と debug_command の分岐で、同じ名前を二重に持たない (どちらが効くか分からなくなるため)
+            for hk in sorted(hud_keys):
+                if ("== '%s'" % hk) in body or ("'%s'," % hk) in body.split('def ')[0]:
+                    problem('デバッグ: %s が HUD の辞書と debug_command の両方にある' % hk)
             names = [n for n, _ in dcmds]
             if len(set(names)) != len(names):
                 problem('デバッグ: DEBUG_COMMANDS に同じ名前が 2 回ある')

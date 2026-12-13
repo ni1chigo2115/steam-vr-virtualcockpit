@@ -226,17 +226,27 @@ def _read_user_json(path):
 
 
 def _write_user_json(path, settings):
+    """(0.1.93) settings を書く。settings の外のキー (format など) は残す。一時ファイルに書いて os.replace で置き換える (途中でファイルが無くならない)。"""
     try:
         d = os.path.dirname(path)
         if not os.path.isdir(d):
             os.makedirs(d)
+        data = {}
+        try:
+            if os.path.exists(path):
+                with open(path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+        except Exception:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data.setdefault('format', 'vc-user-settings')
+        data.setdefault('format_version', 1)
+        data['settings'] = settings
         tmp = path + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump({'format': 'vc-user-settings', 'format_version': 1, 'settings': settings}, f,
-                      ensure_ascii=False, indent=2, sort_keys=True)
-        if os.path.exists(path):
-            os.remove(path)
-        os.rename(tmp, path)
+            json.dump(data, f, ensure_ascii=False, indent=2, sort_keys=True)
+        os.replace(tmp, path)
         return True
     except Exception as e:
         print(T('log.settings.config.02', path=path, e=e))
@@ -248,17 +258,35 @@ def load_user_settings(profile_path=None):
     return _read_user_json(_user_json_path('profile' if profile_path else 'user', profile_path))
 
 
-def save_user_setting(key, value, profile_path=None, remove=False):
-    """(0.1.43) 1 つの値を保存する (remove = True ならキーを消す)。返り値 = 書いたファイル (書けなければ None)。"""
+def _user_json_broken(path):
+    """(0.1.93) ファイルがあるのに読めない (壊れている) とき True。その上へ書くと中身が消えるので、書く側はやめる。"""
+    try:
+        if path and os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                json.load(f)
+    except Exception:
+        return True
+    return False
+
+
+def save_user_settings(values, profile_path=None, remove=False):
+    """(0.1.93) 複数の値をまとめて 1 回で保存する (values = {キー: 値}。remove = True ならそのキーを消す)。
+    読んでから足して、一時ファイルに書いて置き換える。壊れたファイルには書かない。返り値 = 書いたファイル (書けなければ None)。"""
     path = _user_json_path('profile' if profile_path else 'user', profile_path)
-    if path is None:
+    if path is None or _user_json_broken(path):
         return None
     s = _read_user_json(path)
-    if remove:
-        s.pop(key, None)
-    else:
-        s[key] = value
+    for key, value in values.items():
+        if remove:
+            s.pop(key, None)
+        else:
+            s[key] = value
     return path if _write_user_json(path, s) else None
+
+
+def save_user_setting(key, value, profile_path=None, remove=False):
+    """(0.1.43) 1 つの値を保存する (remove = True ならキーを消す)。返り値 = 書いたファイル (書けなければ None)。"""
+    return save_user_settings({key: value}, profile_path, remove)
 
 
 # (0.1.73) エンジンの設定の既定は py の表から作る (where = engine の行)。0.1.72 までの手書きの説明は次のとおり:
@@ -458,14 +486,14 @@ def _pad_load():
                 except Exception:
                     old = {}
             v = old.get(name)
+            if 'pad.' + name in st:
+                print(T('log.settings.pad_bad', key_='pad.' + name, v=repr(st['pad.' + name])))        # 0.1.93: bool でない値 ("true" の文字など) は使わない
             if not isinstance(v, bool):
                 v = _pad_default(name)
             if 'pad.' + name not in st:
                 moved.append((name, v))
         out[name] = v
-    for name, v in moved:
-        save_user_setting('pad.' + name, v)
-    if moved:
+    if moved and save_user_settings(dict(('pad.' + n, v) for n, v in moved)):          # 0.1.93: 1 回でまとめて書く (壊れた vc_user.json には書かない)
         print(T('log.settings.pad_moved', n=len(moved)))
     return out
 

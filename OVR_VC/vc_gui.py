@@ -192,7 +192,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.41'
+VC_GUI_VERSION = '0.1.42'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = vc_paths.temp_path('vc_log.txt')
@@ -2353,6 +2353,7 @@ class ConfigTab(wx.Panel):
         # 0.1.40: 旧設定のうち VC が使う 7 項目は vc_user.json の 'pad.<名前>' (その場で効く)。残りは今までどおり users/pad_config.json (wheel 用)
         ubox = wx.StaticBox(self, label=T('gui.config.user_head'))
         ubs = wx.StaticBoxSizer(ubox, wx.VERTICAL)
+        ubs.Add(_gray(wx.StaticText(self, label=T('gui.config.user_note'))), 0, wx.ALL, 3)
         box = wx.StaticBox(self, label=T('gui.config.head'))
         bs = wx.StaticBoxSizer(box, wx.VERTICAL)
         for key, kind, en, jp in CONFIG_ITEMS:
