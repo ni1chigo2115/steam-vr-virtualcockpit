@@ -1261,7 +1261,7 @@ class HudLayout(object):
                 ux, uy = math.sin(t), math.cos(t)          # 中心から真下を 0° として外向き (y は下 +)
                 segs.append(((R * ux, R * uy), ((R + L) * ux, (R + L) * uy)))
         if not segs:
-            raise ValueError('目盛りが 0 本')
+            raise ValueError('no bank ticks')
         ol = max(0, int(round(float(C.HUD_BANK_OUTLINE_PX) * self.ss)))
         pad += ol
         xs = [p[0] for sg in segs for p in sg]

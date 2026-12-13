@@ -109,7 +109,7 @@ def users_dir():
             if not os.path.isdir(d):
                 os.makedirs(d)
             if not os.access(d, os.W_OK):
-                raise OSError('書き込めません')
+                raise OSError('not writable')
             if d == top and top != old and os.path.isdir(old):
                 _migrate(top, old)
             _migrate_config(d)

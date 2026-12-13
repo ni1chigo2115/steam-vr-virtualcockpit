@@ -192,7 +192,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.40'
+VC_GUI_VERSION = '0.1.41'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = vc_paths.temp_path('vc_log.txt')
@@ -1789,15 +1789,15 @@ def load_pad_font():
             ok = wx.Font.AddPrivateFont(path)
             fam = _font_family_name(path)
             if ok is False or not fam:
-                print('[VC] 印の字体を登録できません: {}'.format(path))
+                print(T('log.vcgui.01', path=path))
                 continue
             f = wx.Font(10, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL, False, fam)
             if f.IsOk() and f.GetFaceName().lower() == fam.lower():
                 _PAD_FONT['face'] = fam
                 return fam
-            print('[VC] 印の字体が使えません (名前が合わない): {}'.format(fam))
+            print(T('log.vcgui.02', fam=fam))
         except Exception as e:
-            print('[VC] 印の字体を読めません (wx 4.1 以上が要ります): {}'.format(e))
+            print(T('log.vcgui.03', e=e))
     return None
 
 
@@ -3034,13 +3034,13 @@ class SettingsGridTab(SettingsTab):
                         self._set_prop(p, spec, settings[key])
                         ok = True
                     except Exception as e:
-                        print('[VC-GUI] {}: プロファイルの値 {!r} を表に出せません ({!r})。既定値を出します'.format(key, settings[key], e))
+                        print(T('log.vcgui.04', key_=key, v=repr(settings[key]), e=repr(e)))
                         ok = False
                 if not ok:
                     try:
                         self._set_prop(p, spec, spec['default'])
                     except Exception as e:
-                        print('[VC-GUI] {}: 既定値を表に出せません ({})'.format(key, e))
+                        print(T('log.vcgui.05', key_=key, e=e))
                 self._mark(p, present)
         finally:
             self.pg.Thaw()
@@ -3140,7 +3140,7 @@ class SettingsGridTab(SettingsTab):
             self.pg.Refresh()
             self.Layout()
         except Exception as e:
-            print('[VC-GUI] 表の文字の大きさを変えられません: {!r}'.format(e))
+            print(T('log.vcgui.06', e=repr(e)))
 
     def _fit_desc(self):
         """0.1.29 (本人 12-11): 説明の帯は 3 行の高さ (状態 1 行 + 説明 2 行)。文字の大きさに合わせる。"""
@@ -4808,7 +4808,7 @@ class PanelTab(wx.Panel):
             pop.Popup()
             self._glyph_popup = pop
         except Exception as e:
-            print('[VC] 印の一覧を開けません: {}'.format(e))
+            print(T('log.vcgui.07', e=e))
             self.frame.set_status(T('gui.panels.glyph_list_failed').format(e))
 
     def _insert_glyph(self, name, pos):
@@ -4819,7 +4819,7 @@ class PanelTab(wx.Panel):
             self.txt_label.WriteText('{' + name + '}')      # 文字が変わるので on_form が項目に書き戻す
             self.txt_label.SetFocus()
         except Exception as e:
-            print('[VC] 印を入れられません: {}'.format(e))
+            print(T('log.vcgui.08', e=e))
 
     @staticmethod
     def _set_choice(ch, value, options, offset):
@@ -5763,7 +5763,7 @@ class MainFrame(wx.Frame):
             if sp is not None and sp.IsSplit():
                 vc_lang.save_user_setting('ui.profile_lower_h', int(sp.GetSize()[1] - sp.GetSashPosition()))
         except Exception as e:
-            print('[VC-GUI] 窓の大きさを覚えられません: {!r}'.format(e))
+            print(T('log.vcgui.09', e=repr(e)))
 
     def restore_window_state(self):
         """0.1.29: 前に閉じたときの窓の大きさと位置に戻す。その位置がどの画面にも入らなければ (画面を外した等) 大きさだけ使う。"""
@@ -5781,7 +5781,7 @@ class MainFrame(wx.Frame):
             if st[4] is True:
                 self.Maximize(True)
         except Exception as e:
-            print('[VC-GUI] 窓の大きさを戻せません: {!r}'.format(e))
+            print(T('log.vcgui.10', e=repr(e)))
 
 
 def parse_args(argv):
