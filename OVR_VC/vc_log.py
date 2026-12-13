@@ -13,6 +13,7 @@ from collections import deque
 from OVR_VC import vc_config as C
 from OVR_VC.vc_version import APP_VERSION
 from OVR_VC.vc_lang import T
+from OVR_VC import vc_settings
 
 
 # ==============================================================================
@@ -457,6 +458,11 @@ class VcLink(object):
                     js.inputs.config_mode = True
         elif cmd == 'debug':
             js.debug_command(str(c.get('name')))
+        elif cmd == 'debug_enabled':                     # 0.1.90: VC コンソールの設定タブのスイッチ。その場で効かせる (保存は GUI が済ませている)
+            vc_settings.set_debug_enabled(bool(c.get('value')))
+            print(T('log.cockpit.debug.06', v=bool(c.get('value')), src='VC console'))
+        elif cmd == 'pad_option':                        # 0.1.91: VC コンソールの旧設定 7 項目 (保存は GUI が済ませている)
+            vc_settings.set_pad_option(str(c.get('name')), c.get('value'))
         elif cmd == 'console':
             self.console_forced = bool(c.get('show'))   # True = 出す、False = 隠す (VC コンソールが閉じたら、どちらでも出す)
             self._console_frame()

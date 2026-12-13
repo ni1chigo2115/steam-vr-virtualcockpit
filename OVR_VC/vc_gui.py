@@ -151,7 +151,7 @@ VC コンソール (vc_gui.py): PC の画面に出す設定とログの窓。別
       {"format":"vc-status","format_version":1,"pid","app_version","profile_file","profile_name","profiles":[...],"config_mode","console_hidden","time"}
       time が 5 秒より古い、またはファイルが無いときは「止まっている」とみなす (STATUS_STALE_SEC)。
   - 書く (足す): temp/vc_cmd.txt  1 行に JSON 1 つ (UTF-8、\n 終わり)。毎回、追記モードで開く。
-      {"cmd":"profile_load","file":"x.json"} / {"cmd":"profile_reload"} / {"cmd":"debug","name":"hud_recenter"} / {"cmd":"console","show":true} / {"cmd":"quit"}
+      {"cmd":"profile_load","file":"x.json"} / {"cmd":"profile_reload"} / {"cmd":"debug","name":"hud_recenter"} / {"cmd":"debug_enabled","value":true} / {"cmd":"console","show":true} / {"cmd":"quit"}
   - 書く (上書き): temp/vc_gui_alive.txt  1 秒ごとに str(time.time())。本体はこれが新しい間だけ黒いコンソールを隠す。
       閉じるときは消す (消せなければ 0 を書く)。wx.Timer (TICK_MS) で書く。
   - 保存したプロファイルが本体の今のプロファイルなら、自動で profile_reload を送る。
@@ -192,7 +192,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.37'
+VC_GUI_VERSION = '0.1.42'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = vc_paths.temp_path('vc_log.txt')
@@ -356,7 +356,7 @@ INPUT_KEY_ORDER = ['base', 'unbind', 'bindings']
 BINDING_KEY_ORDER = ['input', 'command', 'args']
 PROFILE_KEY_ORDER = ['id', 'name', 'note']
 
-DEBUG_COMMANDS = [(n, T('gui.debug.' + n)) for n in vc_settings.debug_console_names()]   # 0.1.37: 本体と同じ表 (vc_settings.py の DEBUG_COMMANDS で gui = True のもの)
+DEBUG_COMMANDS = [(n, T('gui.debug.' + n)) for n, _gui, _k in vc_settings.DEBUG_COMMANDS if _gui]   # 0.1.37: 本体と同じ表 (vc_settings.py の DEBUG_COMMANDS で gui = True のもの)
 
 # (0.1.28 2026-12-10 本人) 窓の文字と見本の色の組。'classic' = 0.1.27 までの色。'contrast' = 背景に対して
 #   コントラスト 4.5:1 以上 (WCAG の本文の基準。作業所の ui-ux-pro-max の指針、連絡箱 #163) に暗くした色。
@@ -506,6 +506,8 @@ def _spec(key, title, kind, default, help_text, choices=None, lo=None, hi=None, 
 def _specs_from_table():
     out = []
     for row in vc_settings.SETTINGS:
+        if row[vc_settings.WHERE] == 'user':          # 0.1.38: プロファイルの表に出さない (設定タブのスイッチで vc_user.json へ書く)
+            continue
         key = row[vc_settings.KEY]
         ch = row[vc_settings.CHOICES]
         out.append(_spec(key, vc_lang.get('setting.{}.title'.format(key), key), row[vc_settings.KIND], row[vc_settings.DEFAULT],
@@ -1787,15 +1789,15 @@ def load_pad_font():
             ok = wx.Font.AddPrivateFont(path)
             fam = _font_family_name(path)
             if ok is False or not fam:
-                print('[VC] 印の字体を登録できません: {}'.format(path))
+                print(T('log.vcgui.01', path=path))
                 continue
             f = wx.Font(10, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL, False, fam)
             if f.IsOk() and f.GetFaceName().lower() == fam.lower():
                 _PAD_FONT['face'] = fam
                 return fam
-            print('[VC] 印の字体が使えません (名前が合わない): {}'.format(fam))
+            print(T('log.vcgui.02', fam=fam))
         except Exception as e:
-            print('[VC] 印の字体を読めません (wx 4.1 以上が要ります): {}'.format(e))
+            print(T('log.vcgui.03', e=e))
     return None
 
 
@@ -2286,6 +2288,17 @@ class ConfigTab(wx.Panel):
             path = vc_lang.save_user_setting('ui.color_preset', self.color_names[i])
             self.msg.SetLabel(T('gui.color_preset.saved', path=path) if path else T('gui.color_preset.failed'))
 
+    def on_debug_enabled(self, evt):
+        """0.1.38: デバッグ命令を使うか。users/vc_user.json の 'debug.enabled' に書く (コクピットを次に起動したときから)。"""
+        on = bool(self.debug_check.GetValue())
+        path = vc_lang.save_user_setting('debug.enabled', on)
+        vc_settings.set_debug_enabled(on)             # この窓のボタンの出し入れと、動いているコクピットへの知らせ (その場で効く)
+        tab = getattr(self.frame, 'cockpit_tab', None)
+        if tab is not None:
+            tab.apply_debug_visibility()
+        self.frame.send_cmd({'cmd': 'debug_enabled', 'value': on})
+        self.msg.SetLabel(T('gui.debug_enabled.saved', path=path) if path else T('gui.debug_enabled.failed'))
+
     def on_grid_font(self, evt):
         """0.1.29: 表の文字の大きさを選んだ。users/vc_user.json の ui.grid_font_px に書き、プロファイルの表にすぐ効かせる。"""
         i = self.font_choice.GetSelection()
@@ -2332,13 +2345,23 @@ class ConfigTab(wx.Panel):
         self.font_choice.Bind(wx.EVT_CHOICE, self.on_grid_font)
         lrow.Add(self.font_choice, 0)
         v.Add(lrow, 0, wx.ALL, 8)
+        # 0.1.38: デバッグ命令のスイッチ (利用者全体の設定なので vc_user.json 1 か所。コクピットは次の起動から)
+        self.debug_check = wx.CheckBox(self, label=T('gui.debug_enabled'))
+        self.debug_check.SetValue(bool(vc_lang.user_setting('debug.enabled', False)))
+        self.debug_check.Bind(wx.EVT_CHECKBOX, self.on_debug_enabled)
+        v.Add(self.debug_check, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        # 0.1.40: 旧設定のうち VC が使う 7 項目は vc_user.json の 'pad.<名前>' (その場で効く)。残りは今までどおり users/pad_config.json (wheel 用)
+        ubox = wx.StaticBox(self, label=T('gui.config.user_head'))
+        ubs = wx.StaticBoxSizer(ubox, wx.VERTICAL)
+        ubs.Add(_gray(wx.StaticText(self, label=T('gui.config.user_note'))), 0, wx.ALL, 3)
         box = wx.StaticBox(self, label=T('gui.config.head'))
         bs = wx.StaticBoxSizer(box, wx.VERTICAL)
         for key, kind, en, jp in CONFIG_ITEMS:
+            bs_use = ubs if key in vc_settings.PAD_USER_KEYS else bs
             if kind == 'bool':
                 c = wx.CheckBox(self, label=config_item_label(jp, en))
                 c.Bind(wx.EVT_CHECKBOX, lambda e, k=key: self.on_change(k))
-                bs.Add(c, 0, wx.ALL, 3)
+                bs_use.Add(c, 0, wx.ALL, 3)
             else:
                 c = wx.SpinCtrl(self, min=0, max=CONFIG_INT_MAX.get(key, 100), size=(120, -1))
                 c.Bind(wx.EVT_SPINCTRL, lambda e, k=key: self.on_change(k))
@@ -2346,8 +2369,9 @@ class ConfigTab(wx.Panel):
                 row = wx.BoxSizer(wx.HORIZONTAL)
                 row.Add(c, 0, wx.RIGHT, 8)
                 row.Add(wx.StaticText(self, label=config_item_label(jp, en)), 0, wx.ALIGN_CENTER_VERTICAL)
-                bs.Add(row, 0, wx.ALL, 3)
+                bs_use.Add(row, 0, wx.ALL, 3)
             self.ctrls[key] = c
+        v.Add(ubs, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         v.Add(bs, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
         self.btn_reload = wx.Button(self, label=T('gui.config.reload'))
         self.btn_reload.Bind(wx.EVT_BUTTON, lambda e: self.read_config(ask=False))
@@ -2356,11 +2380,17 @@ class ConfigTab(wx.Panel):
         self.read_config(ask=True)
 
     def _set_enabled(self, flag):
-        for c in self.ctrls.values():
-            c.Enable(flag)
+        for k, c in self.ctrls.items():
+            if k not in vc_settings.PAD_USER_KEYS:         # 0.1.40: vc_user.json の項目は pad_config.json が壊れていても使える
+                c.Enable(flag)
 
     def read_config(self, ask=True):
         """PadConfig を作って値を出す。壊れていたら古い configurator と同じく、既定値で作り直すかを聞く。"""
+        for k in vc_settings.PAD_USER_KEYS:                  # 0.1.40: 7 項目は vc_user.json から (無ければ pad_config.json から 1 回写す)
+            try:
+                self.ctrls[k].SetValue(bool(vc_settings.pad_option(k)))
+            except Exception:
+                pass
         if self.config is None:
             try:
                 from OVR_VC import PadConfig, ConfigException
@@ -2396,6 +2426,8 @@ class ConfigTab(wx.Panel):
         self.loading = True
         try:
             for key, c in self.ctrls.items():
+                if key in vc_settings.PAD_USER_KEYS:
+                    continue
                 try:
                     c.SetValue(getattr(self.config, key))
                 except Exception as e:
@@ -2404,6 +2436,13 @@ class ConfigTab(wx.Panel):
             self.loading = False
 
     def on_change(self, key):
+        if key in vc_settings.PAD_USER_KEYS:                 # 0.1.40: vc_user.json に書き、動いているコクピットへ知らせる (その場で効く)
+            on = bool(self.ctrls[key].GetValue())
+            path = vc_lang.save_user_setting('pad.' + key, on)
+            vc_settings.set_pad_option(key, on)
+            self.frame.send_cmd({'cmd': 'pad_option', 'name': key, 'value': on})
+            self.frame.set_status(T('gui.config.saved').format(key) if path else T('gui.config.save_failed').format(key, ''))
+            return
         if self.loading or self.config is None:
             return
         try:
@@ -2996,13 +3035,13 @@ class SettingsGridTab(SettingsTab):
                         self._set_prop(p, spec, settings[key])
                         ok = True
                     except Exception as e:
-                        print('[VC-GUI] {}: プロファイルの値 {!r} を表に出せません ({!r})。既定値を出します'.format(key, settings[key], e))
+                        print(T('log.vcgui.04', key_=key, v=repr(settings[key]), e=repr(e)))
                         ok = False
                 if not ok:
                     try:
                         self._set_prop(p, spec, spec['default'])
                     except Exception as e:
-                        print('[VC-GUI] {}: 既定値を表に出せません ({})'.format(key, e))
+                        print(T('log.vcgui.05', key_=key, e=e))
                 self._mark(p, present)
         finally:
             self.pg.Thaw()
@@ -3102,7 +3141,7 @@ class SettingsGridTab(SettingsTab):
             self.pg.Refresh()
             self.Layout()
         except Exception as e:
-            print('[VC-GUI] 表の文字の大きさを変えられません: {!r}'.format(e))
+            print(T('log.vcgui.06', e=repr(e)))
 
     def _fit_desc(self):
         """0.1.29 (本人 12-11): 説明の帯は 3 行の高さ (状態 1 行 + 説明 2 行)。文字の大きさに合わせる。"""
@@ -3675,6 +3714,7 @@ class CockpitTab(wx.Panel):
             row3.Add(b, 0, wx.RIGHT, 6)
         v.Add(row3, 0, wx.ALL, 10)
         self.SetSizer(v)
+        self.apply_debug_visibility()
 
         self.btn_switch.Bind(wx.EVT_BUTTON, self.on_switch)
         self.btn_reload.Bind(wx.EVT_BUTTON, lambda e: self.frame.send_cmd({'cmd': 'profile_reload'}))
@@ -3683,6 +3723,12 @@ class CockpitTab(wx.Panel):
         for b in self.dbg_btns:
             b.Bind(wx.EVT_BUTTON, self.on_debug)
         self.update_status(None)
+
+    def apply_debug_visibility(self):
+        """0.1.39: debug.enabled が false のとき、調査用・入力系のボタンを隠す (設定タブのスイッチで、すぐ出し入れする)。"""
+        for b in self.dbg_btns:
+            b.Show(vc_settings.debug_allowed(b.dbg_name))
+        self.Layout()
 
     def update_status(self, st):
         """status (動いていれば dict、止まっていれば None) を画面に反映する。1 秒ごとに呼ばれる。
@@ -4763,7 +4809,7 @@ class PanelTab(wx.Panel):
             pop.Popup()
             self._glyph_popup = pop
         except Exception as e:
-            print('[VC] 印の一覧を開けません: {}'.format(e))
+            print(T('log.vcgui.07', e=e))
             self.frame.set_status(T('gui.panels.glyph_list_failed').format(e))
 
     def _insert_glyph(self, name, pos):
@@ -4774,7 +4820,7 @@ class PanelTab(wx.Panel):
             self.txt_label.WriteText('{' + name + '}')      # 文字が変わるので on_form が項目に書き戻す
             self.txt_label.SetFocus()
         except Exception as e:
-            print('[VC] 印を入れられません: {}'.format(e))
+            print(T('log.vcgui.08', e=e))
 
     @staticmethod
     def _set_choice(ch, value, options, offset):
@@ -5718,7 +5764,7 @@ class MainFrame(wx.Frame):
             if sp is not None and sp.IsSplit():
                 vc_lang.save_user_setting('ui.profile_lower_h', int(sp.GetSize()[1] - sp.GetSashPosition()))
         except Exception as e:
-            print('[VC-GUI] 窓の大きさを覚えられません: {!r}'.format(e))
+            print(T('log.vcgui.09', e=repr(e)))
 
     def restore_window_state(self):
         """0.1.29: 前に閉じたときの窓の大きさと位置に戻す。その位置がどの画面にも入らなければ (画面を外した等) 大きさだけ使う。"""
@@ -5736,7 +5782,7 @@ class MainFrame(wx.Frame):
             if st[4] is True:
                 self.Maximize(True)
         except Exception as e:
-            print('[VC-GUI] 窓の大きさを戻せません: {!r}'.format(e))
+            print(T('log.vcgui.10', e=repr(e)))
 
 
 def parse_args(argv):

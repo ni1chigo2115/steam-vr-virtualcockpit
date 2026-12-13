@@ -411,6 +411,8 @@ HUD_JITTER_CSV_DIR = None                  # [CONFIG] 調査用 CSV を置くフ
 HUD_JITTER_CSV_FLUSH_SEC = 0.5             # [CONFIG] CSV をファイルに書き出す間隔 [秒] (毎回書くと HUD の描画が遅れるため、ためてまとめて書く)
 DEBUG_KEYS_ENABLED = False                 # [CONFIG] (0.1.45) コンソールのキー (下の DEBUG_KEYMAP) を使う。False = キーを押しても何もしない (誤爆を防ぐ)。
                                            #   users/vc_user.json の 'debug.keys' (コンフィグの LOG ▸ KEYS で変える) があれば、そちらが優先
+DEBUG_ENABLED = False                      # [CONFIG] (0.1.86) 調査用・入力系のデバッグ命令 (キー・コンフィグの DEBUG の項目・VC コンソールのボタン・HUD のデバッグ段) を使う。
+                                           #   False = 隠す (version・pivot_calibration・button_log の 3 つは常に使える)。users/vc_user.json の 'debug.enabled' があればそちらが優先。変えたら再起動で効く
 DEBUG_KEYMAP = [                           # [CONFIG] コンソールのキー → デバッグコマンド (Joystick.debug_command の名前)。
     ('n', 'input_profile_next'),           #   (0.1.25) 入力の仮想化: 次のプロファイルに切り替える
     ('r', 'trigger_test'),                 #   (0.1.23) 入力の仮想化: トリガーの半押し・引き切りの確かめ ([TRG] のログ)

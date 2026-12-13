@@ -18,7 +18,8 @@ vc_settings.py (0.1.72 2026-12-12): プロファイルの settings に書ける�
     choices 選べる値 (choice の形。無ければ None)
     step    GUI の矢印で動かす刻み (無ければ None)
     where   いつ効くか: 'startup' = HUD を作るとき (HUD REBOOT で効く) / 'startup_live' = その場で効く起動時の設定 /
-            'drive' = 操縦の設定 (読み込みで効く) / 'engine' = エンジンの設定 / 'profile' = 上のどれでもない (本体の別の場所で読む)
+            'drive' = 操縦の設定 (読み込みで効く) / 'engine' = エンジンの設定 / 'profile' = 上のどれでもない (本体の別の場所で読む) /
+            'user' = プロファイルではなく users/vc_user.json の settings だけに置く (0.1.89。VC コンソールの設定タブのスイッチで変える。プロファイルの表には出さない)
 """
 import json
 import os
@@ -162,6 +163,15 @@ SETTINGS = [
     ('exp.throttle_limit_ratio', 'THROTTLE_ACCEL_LIMIT_RATIO', 'float', 0.8, 0.1, 1.0, None, 0.01, 'startup_live'),
     ('exp.panel_hide_right_in_pov', 'PANEL_HIDE_RIGHT_IN_POV', 'bool', False, None, None, None, None, 'startup_live'),
     ('debug.keys', None, 'bool', False, None, None, None, None, 'profile'),
+    ('debug.enabled', 'DEBUG_ENABLED', 'bool', False, None, None, None, None, 'user'),     # 0.1.86: false = 調査用・入力系のデバッグ命令を隠す (キー・コンフィグ・VC コンソール・HUD のデバッグ段)
+    # (0.1.91) 旧設定 (users/pad_config.json) のうち VC が使う 7 項目。vc_user.json の 'pad.<名前>' に置く (初回だけ pad_config.json から写す)
+    ('pad.trigger_pre_press_button', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.trigger_press_button', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.multibutton_trackpad', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.multibutton_trackpad_center_haptic', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.touchpad_always_updates', None, 'bool', True, None, None, None, None, 'user'),
+    ('pad.joystick_updates_only_when_grabbed', None, 'bool', False, None, None, None, None, 'user'),
+    ('pad.joystick_grabbing_switch', None, 'bool', False, None, None, None, None, 'user'),
 ]
 
 BY_KEY = dict((row[KEY], row) for row in SETTINGS)
@@ -216,17 +226,27 @@ def _read_user_json(path):
 
 
 def _write_user_json(path, settings):
+    """(0.1.93) settings を書く。settings の外のキー (format など) は残す。一時ファイルに書いて os.replace で置き換える (途中でファイルが無くならない)。"""
     try:
         d = os.path.dirname(path)
         if not os.path.isdir(d):
             os.makedirs(d)
+        data = {}
+        try:
+            if os.path.exists(path):
+                with open(path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+        except Exception:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data.setdefault('format', 'vc-user-settings')
+        data.setdefault('format_version', 1)
+        data['settings'] = settings
         tmp = path + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump({'format': 'vc-user-settings', 'format_version': 1, 'settings': settings}, f,
-                      ensure_ascii=False, indent=2, sort_keys=True)
-        if os.path.exists(path):
-            os.remove(path)
-        os.rename(tmp, path)
+            json.dump(data, f, ensure_ascii=False, indent=2, sort_keys=True)
+        os.replace(tmp, path)
         return True
     except Exception as e:
         print(T('log.settings.config.02', path=path, e=e))
@@ -238,17 +258,35 @@ def load_user_settings(profile_path=None):
     return _read_user_json(_user_json_path('profile' if profile_path else 'user', profile_path))
 
 
-def save_user_setting(key, value, profile_path=None, remove=False):
-    """(0.1.43) 1 つの値を保存する (remove = True ならキーを消す)。返り値 = 書いたファイル (書けなければ None)。"""
+def _user_json_broken(path):
+    """(0.1.93) ファイルがあるのに読めない (壊れている) とき True。その上へ書くと中身が消えるので、書く側はやめる。"""
+    try:
+        if path and os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                json.load(f)
+    except Exception:
+        return True
+    return False
+
+
+def save_user_settings(values, profile_path=None, remove=False):
+    """(0.1.93) 複数の値をまとめて 1 回で保存する (values = {キー: 値}。remove = True ならそのキーを消す)。
+    読んでから足して、一時ファイルに書いて置き換える。壊れたファイルには書かない。返り値 = 書いたファイル (書けなければ None)。"""
     path = _user_json_path('profile' if profile_path else 'user', profile_path)
-    if path is None:
+    if path is None or _user_json_broken(path):
         return None
     s = _read_user_json(path)
-    if remove:
-        s.pop(key, None)
-    else:
-        s[key] = value
+    for key, value in values.items():
+        if remove:
+            s.pop(key, None)
+        else:
+            s[key] = value
     return path if _write_user_json(path, s) else None
+
+
+def save_user_setting(key, value, profile_path=None, remove=False):
+    """(0.1.43) 1 つの値を保存する (remove = True ならキーを消す)。返り値 = 書いたファイル (書けなければ None)。"""
+    return save_user_settings({key: value}, profile_path, remove)
 
 
 # (0.1.73) エンジンの設定の既定は py の表から作る (where = engine の行)。0.1.72 までの手書きの説明は次のとおり:
@@ -315,46 +353,47 @@ def _assist_setting(settings, key, default, kind, lo=None, hi=None, choices=None
 
 # --- (0.1.82) デバッグコマンドの表 -----------------------------------------------------------------------------------
 # ここは「設定」ではなく「命令」の名前の表 (本体の Joystick.debug_command と VC コンソールの両方が読む。二重の表を 1 つにした)。
-# (名前, VC コンソールのボタンにするか)。並び順 = 一覧の表示順。説明は言語ファイルの 'debug.<名前>'、VC コンソールのボタンの文字は
-# 'gui.debug.<名前>'。名前を足すときは、Joystick.debug_command に分岐を足し、両方の言語ファイルに 'debug.<名前>' を足す
+# (名前, VC コンソールのボタンにするか, 区分)。区分 = 'user' (利用者向け: version / pivot_calibration / button_log / hud_reboot / hud_position_reset / HUD のログの大きさと消去。いつでも使える) /
+# 'input' (入力系: 開発者が見る) / 'investigate' (調査用: HUD 揺れ・検証系)。user 以外は debug.enabled が true のときだけ使える (0.1.86)。並び順 = 一覧の表示順。説明は言語ファイルの 'debug.<名前>'、VC コンソールのボタンの文字は
+# 'gui.debug.<名前>'。名前を足すときは、HUD に関わるものは vc_hud.py の HUD_DEBUG_COMMANDS に、それ以外は Joystick.debug_command に分岐を足し、両方の言語ファイルに 'debug.<名前>' を足す
 # (tools/check_settings.py が、表・言語ファイル・debug_command の名前の食い違いを確かめる)。動きの決まり (エンジン停止中・コンフィグ中は
 # デバッグキーとピボットの再計測を止める、デバッグで変えた設定は保存しない) は本体 (_joystick.py) にあり、ここでは変えない。
 DEBUG_COMMANDS = [
-    ('hud_recenter', True),
-    ('hud_cycle_mode', False),
-    ('hud_stats', False),
-    ('hud_diagnose', False),
-    ('hud_shift_switch_vsync', False),
-    ('hud_shift_vsync_target', False),
-    ('hud_predict_down', False),
-    ('hud_predict_up', False),
-    ('hud_predict_reset', False),
-    ('pivot_calibration', False),
-    ('hud_log_cycle', False),
-    ('hud_log_toggle', False),
-    ('hud_log_clear', False),
-    ('version', True),
-    ('input_profile_next', False),
-    ('trigger_test', False),
-    ('bus_status', True),
-    ('drive_status', True),
-    ('button_log', False),
-    ('dpad_debug', False),
-    ('dpad_log', False),
-    ('hud_late_shift_toggle', False),
-    ('hud_texture_freeze', False),
-    ('hud_jitter_csv', False),
-    ('hud_pose_thread', False),
-    ('hud_fixed_ref', False),
-    ('hud_crosshair', False),
-    ('hud_center_toggle', False),
-    ('hud_center_down', False),
-    ('hud_center_up', False),
-    ('hud_reboot', False),
-    ('hud_position_reset', False),
-    ('hud_debug_rows', False),
+    ('hud_recenter', True, 'investigate'),
+    ('hud_cycle_mode', False, 'investigate'),
+    ('hud_stats', False, 'investigate'),
+    ('hud_diagnose', False, 'investigate'),
+    ('hud_shift_switch_vsync', False, 'investigate'),
+    ('hud_shift_vsync_target', False, 'investigate'),
+    ('hud_predict_down', False, 'investigate'),
+    ('hud_predict_up', False, 'investigate'),
+    ('hud_predict_reset', False, 'investigate'),
+    ('pivot_calibration', False, 'user'),
+    ('hud_log_cycle', False, 'user'),
+    ('hud_log_toggle', False, 'user'),
+    ('hud_log_clear', False, 'user'),
+    ('version', True, 'user'),
+    ('input_profile_next', False, 'input'),
+    ('trigger_test', False, 'input'),
+    ('bus_status', True, 'input'),
+    ('drive_status', True, 'input'),
+    ('button_log', False, 'user'),
+    ('dpad_debug', False, 'input'),
+    ('dpad_log', False, 'input'),
+    ('hud_late_shift_toggle', False, 'investigate'),
+    ('hud_texture_freeze', False, 'investigate'),
+    ('hud_jitter_csv', False, 'investigate'),
+    ('hud_pose_thread', False, 'investigate'),
+    ('hud_fixed_ref', False, 'investigate'),
+    ('hud_crosshair', False, 'investigate'),
+    ('hud_center_toggle', False, 'investigate'),
+    ('hud_center_down', False, 'investigate'),
+    ('hud_center_up', False, 'investigate'),
+    ('hud_reboot', False, 'user'),
+    ('hud_position_reset', False, 'user'),
+    ('hud_debug_rows', False, 'investigate'),
 ]
-DEBUG_COMMAND_NAMES = [n for n, _ in DEBUG_COMMANDS]
+DEBUG_COMMAND_NAMES = [n for n, _, _ in DEBUG_COMMANDS]
 
 
 def debug_help(name):
@@ -362,6 +401,112 @@ def debug_help(name):
     return T('debug.' + name)
 
 
+DEBUG_KIND = dict((n, k) for n, _, k in DEBUG_COMMANDS)
+_debug_state = {'enabled': None, 'profile': None}
+
+
+def debug_enabled():
+    """(0.1.86) 調査用・入力系のデバッグ命令を使うか。最初に 1 回だけ読む (VC コンソールのスイッチは vc_cmd の debug_enabled でその場で差し替える)。
+    (0.1.89) 読む先は users/vc_user.json の settings だけ (その外の一番上に書かれていても読む)。無ければ [CONFIG] の DEBUG_ENABLED。
+    プロファイルに書かれていても読まない (起動ログに「無視した」と出す)。どこから読んだかも起動ログに 1 行出す。"""
+    v = _debug_state['enabled']
+    if v is None:
+        from OVR_VC import vc_config as C
+        v, src = load_user_settings(None).get('debug.enabled'), 'vc_user.json'
+        if v is None:        # 'settings' の外 (ファイルの一番上) に書かれていても読む。書き間違えやすいので
+            try:
+                path = _user_json_path('user')
+                if path and os.path.exists(path):
+                    with open(path, 'r', encoding='utf-8') as f:
+                        v = json.load(f).get('debug.enabled')
+            except Exception:
+                v = None
+        if v is None:
+            v, src = C.DEBUG_ENABLED, 'default'
+        v = bool(v)
+        _debug_state['enabled'] = v
+        try:
+            print(T('log.cockpit.debug.06', v=v, src=src))
+            if _debug_state['profile'] is not None:
+                print(T('log.cockpit.debug.07'))
+        except Exception:
+            pass
+    return v
+
+
+def set_debug_from_profile(settings):
+    """(0.1.89) 起動するプロファイルの settings に 'debug.enabled' があるかを覚える (値は使わない。起動ログで「無視した」と知らせるだけ)。"""
+    _debug_state['profile'] = True if (isinstance(settings, dict) and 'debug.enabled' in settings) else None
+
+
+def set_debug_enabled(v):
+    """debug_enabled() の値を差し替える (テスト用。None = 読み直す)。"""
+    _debug_state['enabled'] = None if v is None else bool(v)
+
+
+def debug_allowed(name):
+    """デバッグ命令 name を使ってよいか。利用者向け ('user') は常に True、表にない名前も True (呼んだ側が「知らない名前」と言う)、
+    それ以外は debug_enabled() のとき。命令の入口 (キー・VC コンソール・パネル) と、見せる側 (コンフィグの項目・VC コンソールのボタン・
+    HUD のデバッグ段) は、すべてここを通す。"""
+    k = DEBUG_KIND.get(name)
+    return k is None or k == 'user' or debug_enabled()
+
+
 def debug_console_names():
-    """VC コンソールにボタンを出すコマンドの名前 (表の順)。"""
-    return [n for n, gui in DEBUG_COMMANDS if gui]
+    """VC コンソールにボタンを出すコマンドの名前 (表の順)。使えないもの (debug_allowed が False) は出さない。"""
+    return [n for n, gui, _ in DEBUG_COMMANDS if gui and debug_allowed(n)]
+
+
+PAD_USER_KEYS = ['trigger_pre_press_button', 'trigger_press_button', 'multibutton_trackpad', 'multibutton_trackpad_center_haptic', 'touchpad_always_updates', 'joystick_updates_only_when_grabbed', 'joystick_grabbing_switch']
+_pad_state = {'v': None}
+
+
+def _pad_default(name):
+    for row in SETTINGS:
+        if row[KEY] == 'pad.' + name:
+            return row[DEFAULT]
+    return False
+
+
+def _pad_load():
+    """(0.1.91) 旧設定の 7 項目を読む。vc_user.json に無いものは users/pad_config.json の値を 1 回だけ写す (書いてある値は上書きしない)。
+    bool でない値は既定にする。pad_config.json は wheel 用に残す (消さない)。"""
+    st = load_user_settings(None)
+    old = None
+    out = {}
+    moved = []
+    for name in PAD_USER_KEYS:
+        v = st.get('pad.' + name)
+        if not isinstance(v, bool):
+            if old is None:
+                old = {}
+                try:
+                    with open(vc_paths.pad_config_path(), 'r') as f:
+                        old = json.load(f)
+                except Exception:
+                    old = {}
+            v = old.get(name)
+            if 'pad.' + name in st:
+                print(T('log.settings.pad_bad', key_='pad.' + name, v=repr(st['pad.' + name])))        # 0.1.93: bool でない値 ("true" の文字など) は使わない
+            if not isinstance(v, bool):
+                v = _pad_default(name)
+            if 'pad.' + name not in st:
+                moved.append((name, v))
+        out[name] = v
+    if moved and save_user_settings(dict(('pad.' + n, v) for n, v in moved)):          # 0.1.93: 1 回でまとめて書く (壊れた vc_user.json には書かない)
+        print(T('log.settings.pad_moved', n=len(moved)))
+    return out
+
+
+def pad_option(name):
+    """(0.1.91) 旧設定 7 項目の今の値 (最初に 1 回読む。VC コンソールの変更は vc_cmd の pad_option でその場で差し替わる)。"""
+    if _pad_state['v'] is None:
+        _pad_state['v'] = _pad_load()
+    return _pad_state['v'].get(name, _pad_default(name))
+
+
+def set_pad_option(name, v):
+    """pad_option の値を差し替える (保存はしない。保存は呼ぶ側が save_user_setting で済ませる)。"""
+    if name in PAD_USER_KEYS and isinstance(v, bool):
+        pad_option(name)
+        _pad_state['v'][name] = v

@@ -55,10 +55,10 @@ def _read(name):
             data = json.load(f)
         st = data.get('strings') if isinstance(data, dict) else None
         if not isinstance(st, dict):
-            raise ValueError('strings がありません')
+            raise ValueError('no strings table')
         return dict((str(k), str(v)) for k, v in st.items())
     except Exception as e:
-        print("[Lang] Warning: 言語ファイル {} を読めません: {}".format(path, e))
+        print("[Lang] Warning: cannot read language file {}: {}".format(path, e))
         return {}
 
 
@@ -129,7 +129,7 @@ def load(name=None):
     name = name or user_language()
     if name not in available():
         if name != BASE_LANGUAGE:
-            print("[Lang] Warning: 言語 '{}' のファイルがありません。{} にします".format(name, BASE_LANGUAGE))
+            print("[Lang] Warning: no file for language '{}'. Using {}".format(name, BASE_LANGUAGE))
         name = BASE_LANGUAGE
     base = _read(BASE_LANGUAGE)
     _state['base'] = base
@@ -165,7 +165,7 @@ def T(key, **kw):
         if key not in _state['missing']:
             _state['missing'].add(key)
             if s is None or _state['name'] != BASE_LANGUAGE:
-                print("[Lang] {} に '{}' がありません".format(_state['name'], key))
+                print("[Lang] '{}' is missing in {}".format(key, _state['name']))
         if s is None:
             s = key
     if kw:
@@ -174,6 +174,6 @@ def T(key, **kw):
         except Exception:
             if key not in _state['warned']:
                 _state['warned'].add(key)
-                print("[Lang] Warning: '{}' の差し込みが合いません: {!r}".format(key, s))
+                print("[Lang] Warning: placeholders do not match for '{}': {!r}".format(key, s))
             return s
     return s

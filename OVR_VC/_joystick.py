@@ -47,9 +47,7 @@ vc_log_install()
 
 # (0.1.75) HUD は vc_hud.py (本体) と vc_hud_parts.py (GL を使わない下回り) に分けた
 from OVR_VC.vc_hud_parts import HudFonts, hud_indicator_defs, hud_build_notice_rows
-from OVR_VC.vc_hud import (hud_cycle_shift_switch_vsync, hud_toggle_shift_vsync_target, hud_toggle_dpad_log, hud_toggle_pose_thread,
-                           hud_toggle_fixed_ref, hud_toggle_crosshair, hud_toggle_late_shift, hud_cycle_texture_freeze, hud_toggle_jitter_csv,
-                           hud_adjust_predict_extra, hud_tracking_diagnose, _read_head_pose, HudGLContext, HudPlateOverlay)
+from OVR_VC.vc_hud import (hud_debug_command, _read_head_pose, HudGLContext, HudPlateOverlay)   # 0.1.85: HUD のデバッグ命令は vc_hud.py の hud_debug_command にまとめた
 # (0.1.76) 入力 → 割り当て → vJoy へ出す道は vc_inout.py
 from OVR_VC.vc_inout import (VirtualDPad, InputBus, INPUT_PROFILE_DIR, startup_profile_file, load_input_profile, list_input_profiles,
                              PanelState, assist_cfg, InputLayer, vjoy_axis_id)
@@ -763,8 +761,6 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
 
         self.dpad = VirtualDPad()
         self.pov_buttons = [19, 20, 21, 22]
-        self.dpad_debug_hud = bool(C.DPAD_DEBUG_HUD)   # Q29-3 調査用
-        self.hud_debug_rows = bool(C.HUD_DEBUG_ROWS)   # 0.1.46: デバッグ用の段を出すか
         self._dpad_dbg_out = '-'                     # 最後に vJoy に出したもの (POV の角度 / ボタン番号)
         self._dpad_dbg_vals = {}
         self._dpad_dbg_time = 0.0
@@ -794,6 +790,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         try:                                       # 0.1.61: 起動するプロファイルの起動時の設定 (STARTUP_SETTINGS) を先に入れる
             prof0 = load_input_profile(startup_profile_file())
             apply_startup_settings((prof0 or {}).get('settings') or {})
+            vc_settings.pad_option('multibutton_trackpad')            # 0.1.93: 旧設定 7 項目を起動の流れの中で 1 回読む (写しもここで済む)
+            vc_settings.set_debug_from_profile((prof0 or {}).get('settings') or {})   # 0.1.87: debug.enabled はプロファイルの表に書かれることもある
             self._hud_startup_sig = startup_settings_sig((prof0 or {}).get('settings') or {})   # 0.1.62
         except Exception as e:
             print(T('log.cockpit.settings.04', exc=type(e).__name__, e=e))
@@ -1434,7 +1432,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self.left_app_menu_pressed = True
 
         if hand == 'right' and button == openvr.k_EButton_Grip:
-            if self.config.joystick_grabbing_switch:
+            if vc_settings.pad_option('joystick_grabbing_switch'):
                 self.joystick_grabbed = not self.joystick_grabbed
             else:
                 self.joystick_grabbed = True
@@ -1452,7 +1450,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             elif button == openvr.k_EButton_ApplicationMenu:
                 self.left_app_menu_pressed = False
 
-        if hand == 'right' and button == openvr.k_EButton_Grip and (not self.config.joystick_grabbing_switch):
+        if hand == 'right' and button == openvr.k_EButton_Grip and (not vc_settings.pad_option('joystick_grabbing_switch')):
             self.joystick_grabbed = False
 
     def _view_rxry(self, thr_x, thr_y):
@@ -1720,31 +1718,12 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         キーボード (DEBUG_KEYMAP) も、将来の SteamVR Wheel からの操作も、ここを通す。
         """
         hud = self.hud
-        if name == 'hud_recenter' and not C.HUD_RECENTER_ENABLED:
-            print(T('log.cockpit.hud.08'))
-        elif name == 'hud_recenter':
-            if hud is not None and hasattr(hud, 'recenter_depth'):
-                hud.recenter_depth()
-                print(T('log.cockpit.hud.09'))
-        elif name == 'hud_cycle_mode':
-            if hud is not None:
-                hud.cycle_mode()
-        elif name == 'hud_stats':
-            if hud is not None:
-                hud.toggle_stats()
-        elif name == 'hud_diagnose':
-            hud_tracking_diagnose()
-        elif name == 'hud_shift_switch_vsync':
-            hud_cycle_shift_switch_vsync()
-        elif name == 'hud_shift_vsync_target':
-            hud_toggle_shift_vsync_target()
-        elif name == 'hud_predict_down':
-            hud_adjust_predict_extra(-0.002)
-        elif name == 'hud_predict_up':
-            hud_adjust_predict_extra(0.002)
-        elif name == 'hud_predict_reset':
-            hud_adjust_predict_extra(None)
-        elif name == 'pivot_calibration':
+        if not vc_settings.debug_allowed(name):      # 0.1.86: 調査用・入力系は debug.enabled が true のときだけ (入口はキー・VC コンソール・パネルのどれもここを通る)
+            print(T('log.cockpit.debug.05', name=name))
+            return False
+        if hud_debug_command(name, hud):      # 0.1.85: HUD に関わる命令は vc_hud.py の HUD_DEBUG_COMMANDS が持つ
+            return True
+        if name == 'pivot_calibration':
             if self._cal_phase is None and pivot_locked():
                 print(T('log.cockpit.throttle.08', throttle_pivot_lock_key=THROTTLE_PIVOT_LOCK_KEY))   # 2026-12-06 ユーザーの依頼
             elif self._cal_phase is None:
@@ -1762,45 +1741,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 self._pivot_cal = None
                 HUD_LOG.release()
                 print(T('log.cockpit.throttle.11'))
-        elif name == 'hud_log_cycle':
-            m = HUD_LOG.cycle()
-            print(T('log.cockpit.hud.10', v1={'normal': T('log.w.cockpit.09'), 'large': T('log.w.cockpit.10'), 'hidden': T('log.w.cockpit.11')}.get(m, m)))
-        elif name == 'hud_log_toggle':
-            on = HUD_LOG.toggle()
-            print(T('log.cockpit.hud.11', v1=T('log.w.cockpit.12') if on else T('log.w.cockpit.13')))
-        elif name == 'hud_log_clear':
-            HUD_LOG.clear()
-        elif name == 'hud_debug_rows':                   # 0.1.46
-            self.hud_debug_rows = not self.hud_debug_rows
-            print(T('log.cockpit.hud.12', v1=T('log.w.cockpit.14') if self.hud_debug_rows else T('log.w.cockpit.15')))
-        elif name == 'dpad_debug':
-            self.dpad_debug_hud = not self.dpad_debug_hud
-            print(T('log.cockpit.dpad.01', v1=T('log.w.cockpit.16') if self.dpad_debug_hud else T('log.w.cockpit.17')))
-        elif name == 'dpad_log':
-            hud_toggle_dpad_log()
-        elif name == 'hud_late_shift_toggle':
-            hud_toggle_late_shift()
-        elif name == 'hud_texture_freeze':
-            hud_cycle_texture_freeze()
-        elif name == 'hud_jitter_csv':
-            hud_toggle_jitter_csv()
-        elif name == 'hud_pose_thread':
-            hud_toggle_pose_thread()
-        elif name == 'hud_fixed_ref':
-            hud_toggle_fixed_ref()
-        elif name == 'hud_crosshair':
-            hud_toggle_crosshair()
         elif name == 'hud_reboot':
             self.hud_reboot()
-        elif name == 'hud_position_reset':
-            if hud is not None and hasattr(hud, 'reset_position'):
-                hud.reset_position()
-        elif name == 'hud_center_toggle':
-            if hud is not None and hasattr(hud, 'set_center'):
-                hud.set_center('eye' if hud.center == 'low' else 'low')
-        elif name in ('hud_center_down', 'hud_center_up'):
-            if hud is not None and hasattr(hud, 'nudge_center'):
-                hud.nudge_center(float(C.HUD_CENTER_NUDGE_M) * (1.0 if name == 'hud_center_up' else -1.0))
         elif name == 'input_profile_next':
             self.input_profile_next()
         elif name == 'trigger_test':
@@ -1876,7 +1818,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             while msvcrt.kbhit():
                 ch = msvcrt.getwch()
                 cmd = keymap.get(ch.lower())
-                if cmd and on:
+                if cmd and on and vc_settings.debug_allowed(cmd):      # 0.1.86: 使えない命令のキーは、押されても何も出さない
                     self.debug_command(cmd)
                 # 0.1.83: キーを使わない設定 (debug.keys = false) のときは、押されても何も出さない (0.1.82 までは 1 回だけ知らせていた)
         except Exception as e:
@@ -2168,7 +2110,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         hold_axes = (self.cfgmode.active and C.CONFIG_HOLD_AXES) or not self.engine_on   # 0.1.43 / 0.1.61: コンフィグ中とエンジンを止めている間は軸を動かさない
         if hold_axes:
             pass
-        elif self.config.joystick_updates_only_when_grabbed:
+        elif vc_settings.pad_option('joystick_updates_only_when_grabbed'):
             self._hud_axes = self._update_grabbable_joystick(axisX, axisY, axisZ)
         else:
             self._hud_axes = self._update_joystick_normal(axisX, axisY, axisZ)
@@ -2240,15 +2182,15 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                          'sig:config': self.cfgmode.active,                       # 0.1.43
                          'sig:config_gesture': self.cfgmode.gesture.state == 'hold',
                          'sig:brake': brake_on,
-                         'sig:dpad_debug': self.dpad_debug_hud,
-                         'sig:trigger_zone': trg_active and self.hud_debug_rows,          # 0.1.46: デバッグ用の段は HUD_DEBUG_ROWS のときだけ
-                         'sig:panel': pnl_values is not None and self.hud_debug_rows,
-                         'sig:font_test': bool(C.HUD_FONT_TEST) and self.hud_debug_rows}, **ind_sigs),
+                         'sig:dpad_debug': (vc_settings.debug_enabled() and bool(C.DPAD_DEBUG_HUD)),
+                         'sig:trigger_zone': trg_active and (vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS)),          # 0.1.46: デバッグ用の段は HUD_DEBUG_ROWS のときだけ
+                         'sig:panel': pnl_values is not None and (vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS)),
+                         'sig:font_test': bool(C.HUD_FONT_TEST) and (vc_settings.debug_enabled() and bool(C.HUD_DEBUG_ROWS))}, **ind_sigs),
                 buttons=self._vbtn_state,
                 values={'throttle': self.throttle_z.x,
                         'cruise_power': drive['hud_throttle'] if self.assist.cruise_on else self.throttle_z.x,
                         'cruise_center': self.assist.cruise_center,
                         'cfg': self.cfgmode.hud_text(now),
-                        'dbg': self._dpad_debug_values(left_ctr, right_ctr) if self.dpad_debug_hud else None,
+                        'dbg': self._dpad_debug_values(left_ctr, right_ctr) if (vc_settings.debug_enabled() and bool(C.DPAD_DEBUG_HUD)) else None,
                         'trg': trg_values, 'pnl': pnl_values, 'ind': ind_labels}
             )

@@ -3498,3 +3498,95 @@ class HudPlateOverlay(object):
                 self._gfx = None
         finally:
             self.initialized = False
+
+
+# --- (0.1.85) デバッグコマンドのうち HUD に関わるもの ---------------------------------------------------------------------
+# 本体 (_joystick.py) の Joystick.debug_command から、名前でここへ回す。ここは HUD と HUD の設定 (C の変数) だけを触る (本体を読まない)。
+# 渡されるのは hud (HudPlateOverlay、HUD を使わないときは None) と名前だけ。扱ったら True、知らない名前なら False を返す。
+def hud_toggle_debug_rows():
+    """HUD_DEBUG_ROWS (デバッグ用の段 = トリガーの区間・パネルの値など) を入/切 (0.1.85: 持ち主を本体から HUD の設定へ)。"""
+    C.HUD_DEBUG_ROWS = not C.HUD_DEBUG_ROWS
+    print(T('log.cockpit.hud.12', v1=T('log.w.cockpit.14') if C.HUD_DEBUG_ROWS else T('log.w.cockpit.15')))
+
+
+def hud_toggle_dpad_debug():
+    """DPAD_DEBUG_HUD (スティックと VirtualDPad の数値の段) を入/切 (0.1.85: 持ち主を本体から HUD の設定へ)。"""
+    C.DPAD_DEBUG_HUD = not C.DPAD_DEBUG_HUD
+    print(T('log.cockpit.dpad.01', v1=T('log.w.cockpit.16') if C.DPAD_DEBUG_HUD else T('log.w.cockpit.17')))
+
+
+def _dbg_recenter(hud):
+    if not C.HUD_RECENTER_ENABLED:
+        print(T('log.cockpit.hud.08'))
+    elif hud is not None and hasattr(hud, 'recenter_depth'):
+        hud.recenter_depth()
+        print(T('log.cockpit.hud.09'))
+
+
+def _dbg_log_cycle(hud):
+    m = HUD_LOG.cycle()
+    print(T('log.cockpit.hud.10', v1={'normal': T('log.w.cockpit.09'), 'large': T('log.w.cockpit.10'), 'hidden': T('log.w.cockpit.11')}.get(m, m)))
+
+
+def _dbg_log_toggle(hud):
+    on = HUD_LOG.toggle()
+    print(T('log.cockpit.hud.11', v1=T('log.w.cockpit.12') if on else T('log.w.cockpit.13')))
+
+
+def _dbg_if_has(method, *args):
+    """hud があり、method を持っているときだけ呼ぶ (HUD を使わない設定・古い HUD への守り)。"""
+    def run(hud):
+        if hud is not None and hasattr(hud, method):
+            getattr(hud, method)(*args)
+    return run
+
+
+def _dbg_center_toggle(hud):
+    if hud is not None and hasattr(hud, 'set_center'):
+        hud.set_center('eye' if hud.center == 'low' else 'low')
+
+
+def _dbg_center_nudge(sign):
+    def run(hud):
+        if hud is not None and hasattr(hud, 'nudge_center'):
+            hud.nudge_center(float(C.HUD_CENTER_NUDGE_M) * sign)
+    return run
+
+
+# 名前 → 呼ぶ関数 (hud を 1 つ受ける)。tools/check_settings.py が、ここと vc_settings.DEBUG_COMMANDS の名前の食い違いを確かめる
+HUD_DEBUG_COMMANDS = {
+    'hud_recenter': _dbg_recenter,
+    'hud_cycle_mode': _dbg_if_has('cycle_mode'),
+    'hud_stats': _dbg_if_has('toggle_stats'),
+    'hud_diagnose': lambda hud: hud_tracking_diagnose(),
+    'hud_shift_switch_vsync': lambda hud: hud_cycle_shift_switch_vsync(),
+    'hud_shift_vsync_target': lambda hud: hud_toggle_shift_vsync_target(),
+    'hud_predict_down': lambda hud: hud_adjust_predict_extra(-0.002),
+    'hud_predict_up': lambda hud: hud_adjust_predict_extra(0.002),
+    'hud_predict_reset': lambda hud: hud_adjust_predict_extra(None),
+    'hud_log_cycle': _dbg_log_cycle,
+    'hud_log_toggle': _dbg_log_toggle,
+    'hud_log_clear': lambda hud: HUD_LOG.clear(),
+    'hud_debug_rows': lambda hud: hud_toggle_debug_rows(),
+    'dpad_debug': lambda hud: hud_toggle_dpad_debug(),
+    'dpad_log': lambda hud: hud_toggle_dpad_log(),
+    'hud_late_shift_toggle': lambda hud: hud_toggle_late_shift(),
+    'hud_texture_freeze': lambda hud: hud_cycle_texture_freeze(),
+    'hud_jitter_csv': lambda hud: hud_toggle_jitter_csv(),
+    'hud_pose_thread': lambda hud: hud_toggle_pose_thread(),
+    'hud_fixed_ref': lambda hud: hud_toggle_fixed_ref(),
+    'hud_crosshair': lambda hud: hud_toggle_crosshair(),
+    'hud_position_reset': _dbg_if_has('reset_position'),
+    'hud_center_toggle': _dbg_center_toggle,
+    'hud_center_down': _dbg_center_nudge(-1.0),
+    'hud_center_up': _dbg_center_nudge(1.0),
+}
+
+
+def hud_debug_command(name, hud):
+    """HUD に関わるデバッグコマンド name を実行する。扱ったら True、ここにない名前なら False (呼んだ側が続きを探す)。"""
+    fn = HUD_DEBUG_COMMANDS.get(name)
+    if fn is None:
+        return False
+    fn(hud)
+    return True
