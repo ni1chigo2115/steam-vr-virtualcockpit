@@ -785,7 +785,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self._cal_t = 0.0
         self._component_tried = False
         self._load_pivot_file()
-        print(T('log.cockpit.throttle.02'))
+        if self.debug_keys_on():            # 0.1.83: キーを使わない設定のときは、キーの案内を出さない
+            print(T('log.cockpit.throttle.02'))
         self.hud_swap_yaw_roll = HUD_SWAP_YAW_ROLL
 
         # --- HUD 初期化 --- (位置・大きさは [CONFIG] HUD_PLATE_POS ほか。失敗しても操作は続けられる)
@@ -1749,11 +1750,13 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             elif self._cal_phase is None:
                 self._cal_phase = 'wait'
                 self._cal_t = time.time()
+                HUD_LOG.force('large')          # 0.1.83: 案内 (3 秒後に始まる・動かす・止める) を読めるよう、HUD のログを大きく強制表示する (終わると元の表示に戻す)
                 print(T('log.cockpit.throttle.09', pivot_cal_delay_sec=PIVOT_CAL_DELAY_SEC))
                 print(T('log.cockpit.throttle.10'))
             else:
                 self._cal_phase = None
                 self._pivot_cal = None
+                HUD_LOG.release()
                 print(T('log.cockpit.throttle.11'))
         elif name == 'hud_log_cycle':
             m = HUD_LOG.cycle()
@@ -1871,9 +1874,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
                 cmd = keymap.get(ch.lower())
                 if cmd and on:
                     self.debug_command(cmd)
-                elif cmd and not getattr(self, '_keys_off_said', False):
-                    self._keys_off_said = True      # 0.1.45: 1 回だけ知らせる
-                    print(T('log.cockpit.debug.03'))
+                # 0.1.83: キーを使わない設定 (debug.keys = false) のときは、押されても何も出さない (0.1.82 までは 1 回だけ知らせていた)
         except Exception as e:
             print(T('log.cockpit.debug.04', exc=type(e).__name__, e=e))
 
@@ -1889,6 +1890,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         elif self._cal_phase == 'record' and now - self._cal_t >= PIVOT_CAL_RECORD_SEC:
             self._cal_phase = None
             o = self.finish_throttle_pivot_calibration()
+            HUD_LOG.release()               # 0.1.83: 結果の行が出たあと、HUD のログの表示を元に戻す
             if o is not None:
                 self._pivot_source = 'file'
                 self._save_pivot_file()
