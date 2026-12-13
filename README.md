@@ -1,4 +1,4 @@
-# steam-vr-wheel (hotaslike fork)
+# steam-vr-virtualcockpit (VRChat SACC system like fork)
 
 **Personal experimental fork. Please do not share, promote, or redistribute it.**
 
