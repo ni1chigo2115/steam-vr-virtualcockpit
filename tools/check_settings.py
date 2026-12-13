@@ -283,6 +283,17 @@ def check_lang(root):
     for k in sorted(set(ja) & set(en)):
         if holes(ja[k]) != holes(en[k]):
             problem('言語: %s の {} の穴が日本語と英語で違う (%s / %s)' % (k, holes(ja[k]), holes(en[k])))
+    # (0.1.80) VC コンソールのログの色分けは、行の中の Warning / Error / 警告 / エラー で決まる (vc_gui)。訳した後も印が残っているか、
+    # HUD に出す文字 (id が 'hud.' で始まるもの) は HUD のフォントにある字 (ASCII) だけか。
+    for k in sorted(set(ja) & set(en)):
+        for mark in (('Warning', 'Error') if k.startswith('log.') else ()):
+            if (mark in ja[k]) != (mark in en[k]):
+                problem('言語: %s の %s の印が日本語と英語でそろっていない (ログの色分けが効かなくなる)' % (k, mark))
+        if k.startswith('hud.'):
+            for name, st in (('日本語', ja), ('英語', en)):
+                if any(ord(c) > 126 for c in st[k]):
+                    problem('言語: HUD 用の %s (%s) に HUD のフォントにない字がある' % (k, name))
+
     used = set()
     for fname in ('vc_gui.py', 'vc_lang.py', '_joystick.py', 'vc_config.py', 'vc_inout.py', 'vc_panel.py', 'vc_hud.py', 'vc_hud_parts.py', 'vc_log.py', 'vc_settings.py', 'VC_joystick.py'):
         path = os.path.join(root, 'OVR_VC', fname)
