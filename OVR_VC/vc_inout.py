@@ -17,7 +17,7 @@ from collections import deque
 import openvr
 
 from OVR_VC import vc_config as C
-from OVR_VC import vc_paths
+from OVR_VC import vc_settings
 from OVR_VC.pyvjoy import vjoydevice
 from OVR_VC.vc_hud_parts import _DPAD_DIR_NAMES, hud_indicator_defs
 from OVR_VC.vc_settings import load_user_settings, ENGINE_SETTINGS
@@ -314,7 +314,7 @@ def default_input_bindings(button_from=None):
 #   - 割り当ての順 = 呼ぶ順。同じ入力に何行書いてもよい。
 #   - (0.1.38) "input": {"unbind": ["left.trigger_value", ...]} = その入力の割り当てを全部外す (既定の割り当ても)。
 #     入力そのものは名前つきの入力として残る (仮想化したまま、ゲームへの元の出力だけを止める)。
-INPUT_PROFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'profiles')   # コード同梱の見本のプロファイルの置き場所 (読むだけ)。(0.1.70) 自分のプロファイルは users/Panel/ (vc_paths.py)、同じ名前は users/Panel/ が勝つ
+INPUT_PROFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'profiles')   # コード同梱の見本のプロファイルの置き場所 (読むだけ)。(0.1.70) 自分のプロファイルは users/Panel/ (vc_settings.py)、同じ名前は users/Panel/ が勝つ
 
 
 def startup_profile_file():
@@ -322,7 +322,7 @@ def startup_profile_file():
     if C.INPUT_PROFILE_CONTINUE_LAST:
         try:
             last = load_user_settings(None).get('profile.last')
-            if last and vc_paths.profile_path(str(last)):
+            if last and vc_settings.profile_path(str(last)):
                 print("[Input] 前回のプロファイル {} を読みます (users/vc_user.json の profile.last)".format(last))
                 return os.path.basename(str(last))
         except Exception as e:
@@ -336,7 +336,7 @@ def load_input_profile(path):
     if not path:
         return None
     if not os.path.isabs(path):
-        path = vc_paths.profile_path(path) or os.path.join(INPUT_PROFILE_DIR, path)   # (0.1.70) users/Panel/ → 見本
+        path = vc_settings.profile_path(path) or os.path.join(INPUT_PROFILE_DIR, path)   # (0.1.70) users/Panel/ → 見本
     if not os.path.exists(path):
         print("[Input] プロファイルがありません: {}。コードの既定の割り当てで動きます".format(path))
         return None
@@ -392,7 +392,7 @@ def input_alias(name):
 def list_input_profiles():
     """(0.1.25) INPUT_PROFILE_DIR の中の *.json を名前順に返す (N キーの切り替え用)。"""
     try:
-        return vc_paths.profile_names()
+        return vc_settings.profile_names()
     except Exception:
         return []
 

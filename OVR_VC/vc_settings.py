@@ -2,7 +2,7 @@
 """
 vc_settings.py (0.1.72 2026-12-12): プロファイルの settings に書ける設定の一覧 (表)。1 つの設定の情報をここに集める。
 データ (表) と、users/ の設定ファイルの読み書き・設定の読み方 (0.1.78 で vc_usersettings.py をここへ統合)。
-読むのは標準ライブラリと vc_paths だけ。Python 3.5 で動く書き方。
+読むのは標準ライブラリだけ (0.1.78 で vc_paths.py の users/ の置き場所もここへ)。Python 3.5 で動く書き方。
 
   (0.1.35) VC コンソール (vc_gui.py) の設定の一覧 SETTING_SPECS は、この表から作る (表が正本)。
   本体 (_joystick.py) はまだ今までどおり、[CONFIG] の変数と STARTUP_SETTINGS / DRIVE_ASSIST_SETTINGS / ENGINE_SETTINGS が動きを決める。
@@ -20,10 +20,10 @@ vc_settings.py (0.1.72 2026-12-12): プロファイルの settings に書ける�
     where   いつ効くか: 'startup' = HUD を作るとき (HUD REBOOT で効く) / 'startup_live' = その場で効く起動時の設定 /
             'drive' = 操縦の設定 (読み込みで効く) / 'engine' = エンジンの設定 / 'profile' = 上のどれでもない (本体の別の場所で読む)
 """
+import io
 import json
 import os
-
-from OVR_VC import vc_paths
+import shutil
 
 KEY, VAR, KIND, DEFAULT, LO, HI, CHOICES, STEP, WHERE = range(9)
 
@@ -172,11 +172,196 @@ def keys_where(where):
 
 
 # ==============================================================================
+# (0.1.78) users/ の置き場所を決める (旧 vc_paths.py)
+#   コクピット本体・VC コンソール (vc_gui.py)・言語 (vc_lang.py) が、ここで決めた 1 か所を共有する。
+
+# ==============================================================================
+PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+MIGRATED_MARK = '.migrated_from_app_users'
+
+CONFIG_NAME = 'Config'
+PANEL_NAME = 'Panel'
+CONFIG_MARK = '.migrated_from_profiles'
+
+_state = {'dir': None, 'notes': []}
+
+
+def _top_dir():
+    """最上位の users/ の場所。パッケージの 1 つ上が app/ ならその 1 つ上、そうでなければパッケージの 1 つ上 (旧い置き場所と同じ)。"""
+    parent = os.path.dirname(PACKAGE_DIR)
+    if os.path.basename(parent).lower() == 'app':
+        return os.path.join(os.path.dirname(parent), 'users')
+    return os.path.join(parent, 'users')
+
+
+def legacy_dir():
+    """旧い置き場所 (パッケージの 1 つ上の users/)。"""
+    return os.path.join(os.path.dirname(PACKAGE_DIR), 'users')
+
+
+def fallback_dir():
+    return os.path.join(PACKAGE_DIR, 'media', 'users')
+
+
+def candidates():
+    """候補の順 (重なりは除く)。"""
+    out = []
+    for d in (_top_dir(), legacy_dir(), fallback_dir()):
+        if d not in out:
+            out.append(d)
+    return out
+
+
+def _copy_missing(src, dst):
+    """src の中身を dst へ。dst に無いファイルだけ写す。写した数を返す。"""
+    n = 0
+    for root, dirs, files in os.walk(src):
+        rel = os.path.relpath(root, src)
+        target = dst if rel == '.' else os.path.join(dst, rel)
+        if not os.path.isdir(target):
+            os.makedirs(target)
+        for fn in files:
+            to = os.path.join(target, fn)
+            if not os.path.exists(to):
+                shutil.copy2(os.path.join(root, fn), to)
+                n += 1
+    return n
+
+
+def _migrate(top, old):
+    """最上位 top に旧い old の中身を 1 回だけ写す。印があれば何もしない。"""
+    mark = os.path.join(top, MIGRATED_MARK)
+    if os.path.exists(mark):
+        return
+    n = _copy_missing(old, top)
+    with io.open(mark, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(u'copied from ' + old + u'\n')
+    _state['notes'].append("[Users] {} のファイル {} 個を {} へ写しました (元は残してあります)".format(old, n, top))
+
+
+def _migrate_config(base):
+    """users/profiles/ (0.1.69 まで) の中身を users/Config/ へ 1 回だけ写す (元は残す)。"""
+    old = os.path.join(base, 'profiles')
+    new = os.path.join(base, CONFIG_NAME)
+    if not os.path.isdir(old) or os.path.exists(os.path.join(new, CONFIG_MARK)):
+        return
+    n = _copy_missing(old, new)
+    with io.open(os.path.join(new, CONFIG_MARK), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(u'copied from ' + old + u'\n')
+    _state['notes'].append("[Users] {} のファイル {} 個を {} へ写しました (元は残してあります)".format(old, n, new))
+
+
+def users_dir():
+    """使う users/ の場所 (無ければ作る)。どれも使えなければ None。決めた結果は覚えて、以後は同じ場所を返す。"""
+    if _state['dir'] is not None:
+        return _state['dir']
+    top, old = _top_dir(), legacy_dir()
+    chosen = None
+    for d in candidates():
+        try:
+            if not os.path.isdir(d):
+                os.makedirs(d)
+            if not os.access(d, os.W_OK):
+                raise OSError('書き込めません')
+            if d == top and top != old and os.path.isdir(old):
+                _migrate(top, old)
+            _migrate_config(d)
+            chosen = d
+            break
+        except Exception as e:
+            _state['notes'].append("[Users] {} を使えません ({}): 次の候補へ".format(d, e))
+            continue
+    _state['dir'] = chosen
+    if chosen is not None:
+        _state['notes'].append("[Users] 設定の置き場所: {}".format(chosen))
+    return chosen
+
+
+def notes():
+    """決めたときの知らせ (ログに出す 1 行ずつ)。users_dir() を呼んだ後に読む。"""
+    return list(_state['notes'])
+
+
+def reset_for_test():
+    _state['dir'] = None
+    del _state['notes'][:]
+
+
+# --- プロファイル本体 (Panel/) と上書き (Config/) --------------------------------------------------------------------
+def config_dir():
+    """コンフィグのメニューで変えた値の上書きの置き場 (users/Config/)。users/ が使えなければ None。"""
+    d = users_dir()
+    return os.path.join(d, CONFIG_NAME) if d else None
+
+
+def panel_dir(create=False):
+    """プロファイル本体の置き場 (users/Panel/)。GUI の保存先。create = True なら作る。users/ が使えなければ None。"""
+    d = users_dir()
+    if not d:
+        return None
+    p = os.path.join(d, PANEL_NAME)
+    if create and not os.path.isdir(p):
+        os.makedirs(p)
+    return p
+
+
+def sample_dir():
+    """コード同梱の見本のプロファイルの置き場 (OVR_VC/profiles/)。読むだけ。"""
+    return os.path.join(PACKAGE_DIR, 'profiles')
+
+
+def profile_dirs():
+    """プロファイルを探す順 (users/Panel/ が先、見本が後)。"""
+    out = []
+    p = panel_dir()
+    if p:
+        out.append(p)
+    out.append(sample_dir())
+    return out
+
+
+def profile_path(name):
+    """プロファイルのファイル名 (またはフルパス) から、実際にあるファイルの場所を返す。無ければ None。"""
+    if not name:
+        return None
+    if os.path.isabs(name):
+        return name if os.path.exists(name) else None
+    base = os.path.basename(str(name))
+    for d in profile_dirs():
+        p = os.path.join(d, base)
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def profile_names():
+    """選べるプロファイルのファイル名 (Panel/ と見本の合わせ。同じ名前は 1 つ)。名前順。"""
+    seen = {}
+    for d in profile_dirs():
+        try:
+            for fn in os.listdir(d):
+                if fn.lower().endswith('.json') and fn.lower() not in seen:
+                    seen[fn.lower()] = fn
+        except Exception:
+            continue
+    return sorted(seen.values(), key=lambda x: x.lower())
+
+
+def is_profile_dir(d):
+    """d が プロファイルの置き場 (Panel/ か見本) か。"""
+    try:
+        nd = os.path.normcase(os.path.abspath(d))
+        return any(nd == os.path.normcase(os.path.abspath(x)) for x in profile_dirs())
+    except Exception:
+        return False
+
+
+# ==============================================================================
 # (0.1.78) ここから下: users/ の設定ファイルの読み書き (旧 vc_usersettings.py) と、設定の読み方
 #   上の表 (データ) と同じファイルにまとめた (本人 12-13: 設定まわりは分けすぎ)。表は上、関数は下。
 # ==============================================================================
 # --- (0.1.43) ユーザーの設定ファイル (users/) ------------------------------------------------------------------
-# 01 の 3.5: 変えた設定は自動でユーザーの JSON に保存し、以後それを使う。置き場所は vc_paths.py が決める (最上位の users/、無ければ旧い app/users/ から写す、書けなければ media/users/)。
+# 01 の 3.5: 変えた設定は自動でユーザーの JSON に保存し、以後それを使う。置き場所は py が決める (最上位の users/、無ければ旧い app/users/ から写す、書けなければ media/users/)。
 #   users/Config/<プロファイルのファイル名>  {"format": "vc-user-settings", "format_version": 1, "settings": {...}}
 #       プロファイルの settings に重ねる (プロファイルのファイルは書き換えない)。コンフィグメニューの「既定に戻す」でキーを消す。
 #   users/vc_user.json  プロファイルによらない設定 ('hud.mode' など)。
@@ -184,11 +369,11 @@ _users_noted = [False]   # 置き場所を決めた知らせを 1 回だけ出�
 
 
 def _users_dir():
-    """(0.1.70) users/ の置き場所。決める所は vc_paths.py の 1 か所 (VC コンソールと言語も同じ場所を使う)。"""
-    d = vc_paths.users_dir()
+    """(0.1.70) users/ の置き場所。決める所は py の 1 か所 (VC コンソールと言語も同じ場所を使う)。"""
+    d = users_dir()
     if not _users_noted[0]:
         _users_noted[0] = True
-        for line in vc_paths.notes():
+        for line in notes():
             print(line)
     return d
 
@@ -198,7 +383,7 @@ def _user_json_path(kind, profile_path=None):
     if d is None:
         return None
     if kind == 'profile':
-        return os.path.join(d, vc_paths.CONFIG_NAME, os.path.basename(profile_path or 'none.json'))   # (0.1.70) users/profiles/ → users/Config/
+        return os.path.join(d, CONFIG_NAME, os.path.basename(profile_path or 'none.json'))   # (0.1.70) users/profiles/ → users/Config/
     return os.path.join(d, 'vc_user.json')
 
 
