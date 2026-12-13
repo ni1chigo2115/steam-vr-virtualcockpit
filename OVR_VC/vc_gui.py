@@ -192,7 +192,7 @@ except ImportError:                        # python vc_gui.py で直接動かし
     from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
-VC_GUI_VERSION = '0.1.42'
+VC_GUI_VERSION = '0.1.43'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = vc_paths.temp_path('vc_log.txt')
@@ -363,7 +363,7 @@ DEBUG_COMMANDS = [(n, T('gui.debug.' + n)) for n, _gui, _k in vc_settings.DEBUG_
 #   比は Windows の既定の窓の地 (240, 240, 240)、表と木の地 (白)、見本の白い文字 (235) に対して計算した。
 #   classic で 4.5 に届かないもの: 橙 4.07・緑 4.27・灰 4.47 (地 240)、表の灰色の行 3.4 (白)、
 #   見本の白い文字 3.3〜3.9 (フォルダ・戻る・残り・見つからない)。色は再起動で効く。
-GUI_COLOR_PRESET = 'classic'            # [CONFIG] 'classic' (今までの色) / 'contrast' (読みやすさ優先で暗くした色)。
+GUI_COLOR_PRESET = 'contrast'           # [CONFIG] 'classic' (今までの色) / 'contrast' (読みやすさ優先で暗くした色。0.1.43 から既定、本人 12-13)。
                                         #   設定のタブの「文字の色」で選ぶと users/vc_user.json の 'ui.color_preset' に書き、そちらが先
 GUI_COLOR_PRESETS = {                   # [CONFIG] 組を足すときは classic と同じキーをすべて書く (足りないキーは classic の色)
     'classic': {
