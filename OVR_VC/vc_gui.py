@@ -186,22 +186,22 @@ except ImportError:
     wxpg = None
 
 try:                                       # 0.1.21: 言語ファイル (lang/vc_<名前>.json) から表示の文字を引く
-    from OVR_VC import vc_lang, vc_settings
+    from OVR_VC import vc_lang, vc_paths, vc_settings
 except ImportError:                        # python vc_gui.py で直接動かしたとき
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from OVR_VC import vc_lang, vc_settings
+    from OVR_VC import vc_lang, vc_paths, vc_settings
 T = vc_lang.T
 
 VC_GUI_VERSION = '0.1.35'
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_log.txt')
-PROFILE_DIR = vc_settings.panel_dir() or os.path.join(PACKAGE_DIR, 'profiles')   # 0.1.34: プロファイル本体の保存先 = users/Panel/ (読むのは Panel/ と同梱の見本。vc_settings.py)
+PROFILE_DIR = vc_paths.panel_dir() or os.path.join(PACKAGE_DIR, 'profiles')   # 0.1.34: プロファイル本体の保存先 = users/Panel/ (読むのは Panel/ と同梱の見本。vc_paths.py)
 STATUS_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_status.json')      # 本体が書く状態
 CMD_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_cmd.txt')             # この窓が足す命令
 ALIVE_PATH = os.path.join(PACKAGE_DIR, 'media', 'vc_gui_alive.txt')     # この窓が 1 秒ごとに書く生存の印
 DEFAULT_PROFILE_FILE = 'default.json'
-USERS_DIRS = [d for d in [vc_settings.users_dir()] if d]    # 0.1.70: users/ は vc_settings.py が決めた 1 か所だけ (_joystick.py・vc_lang.py と同じ。旧い app/users/ は見ない)
+USERS_DIRS = [d for d in [vc_paths.users_dir()] if d]    # 0.1.70: users/ は vc_paths.py が決めた 1 か所だけ (_joystick.py・vc_lang.py と同じ。旧い app/users/ は見ない)
 SWITCH_COCKPIT_ON_CHOOSE = True   # [CONFIG] 0.1.5: 上のプロファイル欄で選んだら、動いているコクピット (VR 内) もそのプロファイルに切り替える
 
 LOG_POLL_MS = 250                       # [CONFIG] ログを読みに行く間隔 (ミリ秒)
@@ -489,7 +489,7 @@ def same_profile_file(path, profile_file):
             return False
         if os.path.basename(path).lower() != os.path.basename(str(profile_file)).lower():
             return False
-        return vc_settings.is_profile_dir(os.path.dirname(path))
+        return vc_paths.is_profile_dir(os.path.dirname(path))
     except Exception:
         return False
 
@@ -715,7 +715,7 @@ def write_profile_file(path, data):
 def list_profile_files():
     """PROFILE_DIR の *.json のファイル名を名前順で返す。"""
     try:
-        return vc_settings.profile_names()
+        return vc_paths.profile_names()
     except Exception:
         return []
 
@@ -1188,7 +1188,7 @@ def cockpit_override_path(profile_path):
     if not profile_path:
         return None
     for d in USERS_DIRS:
-        p = os.path.join(d, vc_settings.CONFIG_NAME, os.path.basename(profile_path))
+        p = os.path.join(d, vc_paths.CONFIG_NAME, os.path.basename(profile_path))
         if os.path.exists(p):
             return p
     return None
@@ -5555,9 +5555,9 @@ class MainFrame(wx.Frame):
     # ---- プロファイルの選び ----
     def fill_profile_choice(self, select_name=None):
         names = list_profile_files()
-        self.profile_paths = [vc_settings.profile_path(n) or os.path.join(PROFILE_DIR, n) for n in names]
+        self.profile_paths = [vc_paths.profile_path(n) or os.path.join(PROFILE_DIR, n) for n in names]
         labels = list(names)
-        if self.model.path and not vc_settings.is_profile_dir(os.path.dirname(self.model.path)):
+        if self.model.path and not vc_paths.is_profile_dir(os.path.dirname(self.model.path)):
             self.profile_paths.append(self.model.path)
             labels.append(self.model.path)
         self.ch_profile.Clear()
@@ -5614,7 +5614,7 @@ class MainFrame(wx.Frame):
         st = self.cockpit_status
         if st is None:
             return
-        if not vc_settings.is_profile_dir(os.path.dirname(self.model.path)):
+        if not vc_paths.is_profile_dir(os.path.dirname(self.model.path)):
             return
         if same_profile_file(self.model.path, st.get('profile_file')):
             return
@@ -5636,9 +5636,9 @@ class MainFrame(wx.Frame):
             return
         target = None
         try:
-            if os.path.normcase(os.path.abspath(os.path.dirname(self.model.path))) == os.path.normcase(os.path.abspath(vc_settings.sample_dir())):
+            if os.path.normcase(os.path.abspath(os.path.dirname(self.model.path))) == os.path.normcase(os.path.abspath(vc_paths.sample_dir())):
                 # 0.1.34: 同梱の見本は書き換えない。users/Panel/ に同じ名前で保存する (以後はこちらが優先)
-                target = os.path.join(vc_settings.panel_dir(create=True), os.path.basename(self.model.path))
+                target = os.path.join(vc_paths.panel_dir(create=True), os.path.basename(self.model.path))
         except Exception:
             target = None
         ok, msg = self.model.save(target)
@@ -5650,7 +5650,7 @@ class MainFrame(wx.Frame):
             self.auto_reload_if_current(self.model.path)
 
     def on_save_as(self, event):
-        dlg = wx.FileDialog(self, T('gui.main.save_as'), defaultDir=(vc_settings.panel_dir(create=True) or PROFILE_DIR), defaultFile=os.path.basename(self.model.path or 'new_profile.json'),
+        dlg = wx.FileDialog(self, T('gui.main.save_as'), defaultDir=(vc_paths.panel_dir(create=True) or PROFILE_DIR), defaultFile=os.path.basename(self.model.path or 'new_profile.json'),
                             wildcard=T('gui.main.profile_filter'), style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT)
         try:
             if dlg.ShowModal() != wx.ID_OK:

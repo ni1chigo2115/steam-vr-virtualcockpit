@@ -36,6 +36,7 @@ except ImportError:
     msvcrt = None
 
 from OVR_VC import vc_config as C       # (0.1.74) [CONFIG] の変数はここ。C.名前 で読み書きする (from import は禁止: 値が凍る)
+from OVR_VC import vc_paths
 from OVR_VC import vc_settings
 from OVR_VC.vc_log import HUD_LOG, hud_log_install, vc_log_install, vc_single_instance_guard, console_window_show, vc_gui_alive, VcLink, vc_gui_start   # (0.1.75) ログは vc_log.py
 
@@ -879,7 +880,7 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
             return
         names = list_input_profiles()
         if not names:
-            print("[Input] プロファイルがありません ({} と {})".format(vc_settings.panel_dir(), INPUT_PROFILE_DIR))
+            print("[Input] プロファイルがありません ({} と {})".format(vc_paths.panel_dir(), INPUT_PROFILE_DIR))
             return
         cur = os.path.basename(self.inputs.profile_path) if self.inputs.profile_path else None
         nxt = names[(names.index(cur) + 1) % len(names)] if cur in names else names[0]

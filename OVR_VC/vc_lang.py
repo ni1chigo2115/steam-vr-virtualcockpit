@@ -14,17 +14,17 @@ import json
 import os
 
 try:
-    from OVR_VC import vc_settings
+    from OVR_VC import vc_paths
 except ImportError:                        # 直接動かしたとき
     import sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from OVR_VC import vc_settings
+    from OVR_VC import vc_paths
 
 LANG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lang')   # [CONFIG] 言語ファイルの置き場所
 BASE_LANGUAGE = 'japanese'                 # [CONFIG] 基準の言語 (全部の id がある。足りない訳はこれで出す)
 def _user_json():
-    """(0.1.70) users/vc_user.json の場所。読むのも書くのも、vc_settings.py が決めた 1 か所だけ (読む先と書く先がずれない)。無ければ None。"""
-    d = vc_settings.users_dir()
+    """(0.1.70) users/vc_user.json の場所。読むのも書くのも、vc_paths.py が決めた 1 か所だけ (読む先と書く先がずれない)。無ければ None。"""
+    d = vc_paths.users_dir()
     return os.path.join(d, 'vc_user.json') if d else None
 
 
