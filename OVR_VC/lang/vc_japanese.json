@@ -221,7 +221,7 @@
     "setting.hud.clock.title": "HUD: 時計を出す (HUD REBOOT)",
     "setting.hud.clock.help": "左の時計の段。",
     "setting.hud.clock_tenths.title": "HUD: 時計に 0.1 秒の桁 (HUD REBOOT)",
-    "setting.hud.clock_tenths.help": "動画と見比べる用。デバッグが入のときだけ出る (設定タブ)。false にすると描き直しが減る。",
+    "setting.hud.clock_tenths.help": "動画と見比べる用。既定は切。false にすると描き直しが減る。",
     "setting.hud.version_show.title": "HUD: 版の表記を出す (HUD REBOOT)",
     "setting.hud.version_show.help": "右上の版の表記。",
     "setting.hud.splash_sec.title": "HUD: 起動時の表示の秒数 (HUD REBOOT)",

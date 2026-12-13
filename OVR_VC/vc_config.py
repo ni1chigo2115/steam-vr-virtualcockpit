@@ -271,7 +271,7 @@ HUD_INDICATORS = []                        # [CONFIG] (0.1.61) プロファイ�
 
 HUD_CLOCK_ENABLED = True                   # [CONFIG] 通知の段に現在時刻 (PC の時計、時:分:秒) を出す。動画・CSV・ログと見比べる目印
 HUD_CLOCK_FORMAT = '%H:%M:%S'              # [CONFIG] time.strftime の書式。Hornet は大文字・数字・':' '.' '-' は描ける
-HUD_CLOCK_TENTHS = False                   # [CONFIG] (デバッグ用) 秒の後ろに 0.1 秒の桁を出す (動画と CSV を合わせるため)。
+HUD_CLOCK_TENTHS = False                   # [CONFIG] 秒の後ろに 0.1 秒の桁を出す (動画と CSV を合わせるため)。
                                            #   文字が 1 秒に 10 回変わるので描き直しが 10 回/秒増える。普段使いでは False
 
 # --- Q29-3 調査用: スティックと VirtualDPad の数値の段 (デバッグ版だけ) ---------------------
