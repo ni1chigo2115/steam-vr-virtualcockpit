@@ -46,6 +46,9 @@ jobs:
           python3 head/tools/check_joystick.py head/OVR_VC/vc_log.py --no-version
           python3 head/tools/check_joystick.py head/OVR_VC/vc_hud_parts.py --no-version
           python3 head/tools/check_joystick.py head/OVR_VC/vc_hud.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/vc_inout.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/vc_math.py --no-version
+          python3 head/tools/check_joystick.py head/OVR_VC/vc_panel.py --no-version
           python3 head/tools/check_joystick.py head/OVR_VC/VC_joystick.py --no-version
           python3 head/tools/check_joystick.py head/run_vc.py --no-version
 

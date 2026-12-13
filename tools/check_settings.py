@@ -96,7 +96,8 @@ def gui_specs(tree, root=None):
 def table(tree, name, consts):
     node = assigned(tree, name)
     if node is None:
-        problem('_joystick.py: %s が見つからない' % name)
+        # (0.1.77) 表から作る一覧は _joystick.py の外 (vc_inout.py など) へ動いた。手書きの一覧が無いので突き合わせるものも無い
+        NOTES.append('%s は _joystick.py に無い (表から作る形なので照合は飛ばした)' % name)
         return []
     if not isinstance(node, (ast.List, ast.Tuple)):
         return []                    # 0.1.73: 表 (vc_settings.py) から作る形。手書きの一覧が無いので突き合わせるものが無い
