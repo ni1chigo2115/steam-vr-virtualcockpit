@@ -111,8 +111,8 @@ def build_app(out, memo, hotas_gui):
     if hotas_gui:
         n2 = copy_tree(hotas_gui, os.path.join(out, 'tools', 'hotas_vjoy_gui'))
         write_text(os.path.join(out, 'AC8_HOTAS_VjoySETTING_GUI.bat'),
-                   '@echo off\ncd /d "%~dp0tools\\hotas_vjoy_gui"\nset PYTHONDONTWRITEBYTECODE=1\n"..\\..\\runtime\\pythonw.exe" hotas_vjoy_gui.py\nif errorlevel 1 pause\n')
-        memo.append('tools/hotas_vjoy_gui: {} files (AC8_HOTAS_VjoySETTING_GUI.bat to start; saves go to ini files, settings stay in users/).'.format(n2))
+                   '@echo off\nrem Saves default to users\\hotas (kept when app/ and tools/ are replaced)\nif not exist "%~dp0users\\hotas" mkdir "%~dp0users\\hotas"\ncd /d "%~dp0users\\hotas"\nset PYTHONDONTWRITEBYTECODE=1\n"%~dp0runtime\\pythonw.exe" "%~dp0tools\\hotas_vjoy_gui\\hotas_vjoy_gui.py"\nif errorlevel 1 pause\n')
+        memo.append('tools/hotas_vjoy_gui: {} files (AC8_HOTAS_VjoySETTING_GUI.bat to start; it opens in users/hotas/ so saved files stay there when tools/ is replaced).'.format(n2))
 
 
 BAT_VC = """@echo off
