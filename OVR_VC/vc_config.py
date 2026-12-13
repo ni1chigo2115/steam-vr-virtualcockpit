@@ -141,9 +141,9 @@ HUD_OPACITY = 0.85                         # [CONFIG] (AC風テスト。元は 0
                                            #          薄板 (HUD_PANEL_ALPHA) とデバッグ用の縦線は、この値では薄くならない
 HUD_SOFTNESS = 0.15                         # [CONFIG] 縮小したときのやわらかさ。0 = いちばんくっきり / 0.25 = 少しやわらか / 0.5 = やわらか
                                            #          (小さく見えるほど自動でなめらかになる。その上に足すぼかしの量)
-HUD_DEBUG_EDGE_PX = 8                      # [CONFIG] デバッグ用: 板(表示枠)の左右の端に描く縦線の太さ [px]。0 = 描かない
-HUD_DEBUG_EDGE_COLOR = (24, 24, 24, 255)   # [CONFIG] その縦線の色 (r, g, b, a) 黒～黒に近い灰色
-HUD_DEBUG_EDGE_INNER_COLOR = (96, 96, 96, 255)   # [CONFIG] 縦線のすぐ内側に足す細い線 (太さは半分) の色。None = 描かない
+HUD_WINDOW_EDGE_PX = 8                      # [CONFIG] 板(表示枠)の左右の端に描く縦線の太さ [px]。0 = 描かない
+HUD_WINDOW_EDGE_COLOR = (24, 24, 24, 255)   # [CONFIG] その縦線の色 (r, g, b, a) 黒～黒に近い灰色
+HUD_WINDOW_EDGE_INNER_COLOR = (96, 96, 96, 255)   # [CONFIG] 縦線のすぐ内側に足す細い線 (太さは半分) の色。None = 描かない
 HUD_MAX_FPS = 120.0                        # [CONFIG] HUD を描き直す最大回数 [回/秒] (画面の更新が分からないときの上限)
 HUD_OVERLAY_SORT_ORDER = 1000000            # [CONFIG] HUD の描画順の番号。大きいほど他のオーバーレイより上に描かれる。
                                            #          他のオーバーレイに隠れるなら、さらに大きくする (最大 4294967294)
@@ -387,13 +387,13 @@ HUD_FIXED_REF = False                      # [CONFIG] (検証用 0.1.13) True = 
 HUD_FIXED_REF_SHIFT_MAX_M = 0.30           # [CONFIG] HUD_FIXED_REF のときのずらす量の上限 [m] (頭が基準の目から離れたぶんだけずらすので大きめ)
 HUD_FIXED_REF_FOLLOW_Z = True              # [CONFIG] HUD_FIXED_REF のとき、頭の前後の動きに合わせてオーバーレイも前後に動かす
                                            #   (見た目の大きさが変わらない = 20m 先の物と同じ)。板より手前には出さない
-HUD_DEBUG_CROSSHAIR = True                 # [CONFIG] (検証用 0.1.13) 'fakefar' / 'far' で、基準の目の真正面 (HUD の中心) に十字線を描く。U キーで切り替え
-HUD_DEBUG_CROSSHAIR_AT = 'window'          # [CONFIG] 十字線の場所: 'window' (既定、0.1.18) = 窓 (板) の真ん中 / 'center' = HUD の中心 (ふだん見える部品のまとまりの真ん中。HUD_CENTER = 'low' なら下げた位置、
+HUD_CROSSHAIR = True                 # [CONFIG] (0.1.13、0.1.97 で DEBUG を外した名前) 'fakefar' / 'far' で、基準の目の真正面 (HUD の中心) に十字線を描く。U キーで切り替え
+HUD_CROSSHAIR_AT = 'window'          # [CONFIG] 十字線の場所: 'window' (既定、0.1.18) = 窓 (板) の真ん中 / 'center' = HUD の中心 (ふだん見える部品のまとまりの真ん中。HUD_CENTER = 'low' なら下げた位置、
                                            #   'eye' なら目の真正面と同じ点) / 'eye' = 基準の目の真正面 (SACC の照準と同じ) /
                                            #   'plate' = HUD の基準点 (HUD_PLATE_POS。部品の並びの原点)
-HUD_DEBUG_CROSSHAIR_COLOR = None           # [CONFIG] 十字線の色。None = HUD の文字と同じ色 (HUD_TEXT_COLOR)
-HUD_DEBUG_CROSSHAIR_PX = 60                # [CONFIG] 十字線の腕の長さ [px] (HUD_RENDER_SCALE=1.0 のとき)
-HUD_DEBUG_CROSSHAIR_WIDTH_PX = 3           # [CONFIG] 十字線の太さ [px] (同)
+HUD_CROSSHAIR_COLOR = None           # [CONFIG] 十字線の色。None = HUD の文字と同じ色 (HUD_TEXT_COLOR)
+HUD_CROSSHAIR_PX = 60                # [CONFIG] 十字線の腕の長さ [px] (HUD_RENDER_SCALE=1.0 のとき)
+HUD_CROSSHAIR_WIDTH_PX = 3           # [CONFIG] 十字線の太さ [px] (同)
 HUD_CROSSHAIR_GAP_PX = 30                  # [CONFIG] (0.1.64) 十字線の真ん中の空き [px] (中心から腕の始まりまで、HUD_RENDER_SCALE=1.0 のとき)。0 = 空けない。
                                            #   本人 2026-12-09: SACC の見た目に合わせて真ん中を空けられるように。'hud.crosshair_gap_px' (その場で効く)
 HUD_CROSSHAIR_DOT = True                   # [CONFIG] (0.1.64) 十字線の真ん中に点を描く。'hud.crosshair_dot' (その場で効く)
@@ -689,7 +689,7 @@ PANEL_ITEM_HOLD = True       # [CONFIG] (0.1.41) True = 実行した操作 (ト�
 #   - (0.1.63) 項目に "single": {"command": "vjoy_button" / "key", "args": {...}} を書くと、1 回目の実行でそのボタン / キーも出す
 #     (ゲーム側のエンジン始動などを同じ項目に載せる)。2 回目 (ダブル) はエンジンの切り替えだけ。
 #   - 起動時: 'engine.start_off' = true なら止めた状態から始まる。プロファイルを読み込んだときも、その値に合わせる (0.1.62)。
-#   - 'engine.keep_window' = true (既定) なら、HUD の中身だけ消して、覗く窓のふち (HUD_DEBUG_EDGE_PX の縦線) は残す。
+#   - 'engine.keep_window' = true (既定) なら、HUD の中身だけ消して、覗く窓のふち (HUD_WINDOW_EDGE_PX の縦線) は残す。
 ENGINE_DOUBLE_SEC = 0.6                    # [CONFIG] (0.1.62) ENGINE START の 2 回の実行をダブルとみなす間 [秒]
 
 # ■ 決まり (正本は非公開の作業メモの「01 の 3.6 トリガーのロック」。ここはそれをコードにしたもの)
