@@ -1030,7 +1030,7 @@
     "log.w.hud.02": "always a fixed time ahead",
     "log.w.hud.03": "show",
     "log.w.hud.04": "stop",
-    "log.w.hud.05": "calculated on the spot just before drawing / shifting (normal)",
+    "log.w.hud.05": "calculated on the spot just before drawing or before the shift correction (normal)",
     "log.w.hud.06": "only the head pose prediction runs in another thread (the drawing side calculates from the assigned pose)",
     "log.w.hud.07": "everything in another thread (copy method, scaling, shift. The drawing side only reads the assigned copy method)",
     "log.w.hud.08": "on (the picture stays in the shape of the reference eye and head movement is corrected by the shift)",
