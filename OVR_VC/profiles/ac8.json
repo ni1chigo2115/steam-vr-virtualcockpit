@@ -3,8 +3,8 @@
   "format_version": 1,
   "profile": {
     "id": "ac8",
-    "name": "AC8 (デッドゾーン + アンチデッドゾーン)",
-    "note": "AC8 向けの最初のプロファイル。スティックにデッドゾーン (中心の小さな揺れを無視、x/y 0.04、スロットル軸 0.2) とアンチデッドゾーン (ゲーム側の不感帯を越えるための底上げ、x/y 0.08) を付けてある。 以下は元の説明: test_panels を元にした実戦用の並び (テスト用のわざとの警告は外した)。パネルのボタンはパッドの割り当て (1〜32) の後ろ: 右パネル = 32 + スロットの番号、左パネル = 40 + スロットの番号。ゲームの側で vJoy のボタンを次の項目に割り当てる (AC7 の Input.ini の名前): 9 = Gun (右トリガーの引き切り)、33 = SelectMissiles、34 = SelectSpecialWeapon1、35 = SelectSpecialWeapon2 (この 3 つは hotasmod の項目。あるかは要検証)、36 = Weapon (兵装の切り替え)、37 = Gear、38 = Target、39 = Radar、41 = View、42 = Pause、44 = Flare、46 = MNVR (AC7 に無ければ空き)。vJoy の設定でボタンの数を 46 以上にしておくこと。スロットルは vJoy の RZ を Throttle に。"
+    "name": "AC8 (deadzone + anti-deadzone)",
+    "note": "The first AC8 profile. The stick has a deadzone (ignores small wobble around the centre; x/y 0.04, throttle axis 0.2) and an anti-deadzone (lifts the output past the in-game dead band; x/y 0.08). Original note (Japanese) follows: test_panels を元にした実戦用の並び (テスト用のわざとの警告は外した)。パネルのボタンはパッドの割り当て (1〜32) の後ろ: 右パネル = 32 + スロットの番号、左パネル = 40 + スロットの番号。ゲームの側で vJoy のボタンを次の項目に割り当てる (AC7 の Input.ini の名前): 9 = Gun (右トリガーの引き切り)、33 = SelectMissiles、34 = SelectSpecialWeapon1、35 = SelectSpecialWeapon2 (この 3 つは hotasmod の項目。あるかは要検証)、36 = Weapon (兵装の切り替え)、37 = Gear、38 = Target、39 = Radar、41 = View、42 = Pause、44 = Flare、46 = MNVR (AC7 に無ければ空き)。vJoy の設定でボタンの数を 46 以上にしておくこと。スロットルは vJoy の RZ を Throttle に。"
   },
   "settings": {
     "brake.curve": 1.8,
