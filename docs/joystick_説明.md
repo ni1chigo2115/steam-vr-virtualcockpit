@@ -43,7 +43,7 @@ vJoy への出し方・[CONFIG]) は、今も _joystick.py の先頭にある。
             ref_x_mm / ref_y_mm (その絵を作った目), eye_x_mm / eye_y_mm (shift: 予測した目), dx_mm / dy_mm (shift: ずらし量),
             lead_ms (shift: 予測の先読み)。目の位置は seated の座標 (両目の真ん中)。
   0.1.6: 上の DPAD1～JIT1 (調査用の段とキー、AC風の見た目) をまとめて master に入れた。十字キーのアイコンもミント版
-    (cross_pov_aa_mint.png) にして、ほかの HUD の色とそろえた。*_mint.png は make_mint_png.py (リポジトリの一番上。OVR_VC の1つ上で実行) で作ったもの。
+    (cross_pov_aa_mint.png) にして、ほかの HUD の色とそろえた。*_mint.png は tools/make_mint_png.py (0.9.0 で tools/ へ移した。リポジトリの一番上から `python tools/make_mint_png.py`) で作ったもの。
     デバッグのキーと CSV の仕様は docs/デバッグ機能.md にもまとめてある。
   0.1.7: 通知の段に現在時刻 (時:分:秒、PC の時計) の段を足した (HUD_CLOCK_*)。動画や CSV と見比べるため。
   0.1.8: X キーの段階に 240 / 120 / 80 / 60 / 40 / 20 回/秒を足した (HUD_TEXTURE_FREEZE_STEPS)。
