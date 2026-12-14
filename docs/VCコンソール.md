@@ -8,7 +8,7 @@ wxPython 4.0 と Python 3.5 の書き方だけを使っています。
 リポジトリの直下で次を実行します。
 
     python -m OVR_VC.vc_gui
-    python -m OVR_VC.vc_gui --profile test_panels.json --log C:\path\vc_log.txt
+    python -m OVR_VC.vc_gui --profile ac8.json --log C:\path\vc_log.txt
 
 - `--profile` は、プロファイルのタブで最初に選ぶファイルです (省略すると default.json)。
 - `--log` は読むログのパスです (省略すると `OVR_VC/media/vc_log.txt`)。

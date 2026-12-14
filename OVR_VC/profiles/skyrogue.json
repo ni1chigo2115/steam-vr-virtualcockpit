@@ -1,0 +1,246 @@
+{
+  "format": "vc-profile",
+  "format_version": 1,
+  "profile": {
+    "id": "SKYROGUE",
+    "name": "SKYROGUE"
+  },
+  "settings": {
+    "brake.curve": 1.8,
+    "brake.max": 0.5,
+    "brake.smooth_sec": 0.065,
+    "throttle.accel_threshold": 0.013,
+    "throttle.rxry_output": false,
+    "view.ref": "room",
+    "view.range_yaw_deg": 50.0,
+    "view.deadzone_deg": 2.0,
+    "panel.bg_shape": "square",
+    "view.range_pitch_deg": 30.0,
+    "cruise.travel_cut_center": 40.0,
+    "panel.bg_alpha": 1.0,
+    "panel.side_offset_m": 0.125,
+    "panel.below_gap_m": -0.04,
+    "hud.mode": "fakefar",
+    "panel.tilt_exec_min": 0.8,
+    "panel.slide_exec": true,
+    "panel.tilt_deg": 15.0,
+    "panel.select_shape": "straight",
+    "panel.tilt_exec": "threshold",
+    "hud.position": {
+      "center": "eye",
+      "adjust": {
+        "eye": [
+          0.0,
+          -0.08
+        ],
+        "low": [
+          0.0,
+          0.025
+        ]
+      },
+      "eye": null
+    },
+    "hud.window_scale": 0.7,
+    "hud.window_width_scale": 1.24,
+    "panel.select_mark": "both",
+    "panel.width_m": 0.19,
+    "panel.text_scale": 1.0,
+    "panel.inner_ring": true,
+    "panel.aspect": 1.05,
+    "panel.arrow_scale": 0.75,
+    "hud.indicators": [
+      {
+        "label": "GEAR",
+        "mode": "pulse",
+        "sec": 3.0
+      },
+      {
+        "label": "FOCUS",
+        "mode": "pulse",
+        "sec": 3.0
+      },
+      {
+        "label": "SPECIAL",
+        "mode": "pulse",
+        "sec": 3.0
+      },
+      {
+        "label": "HEADVIEW",
+        "mode": "pulse",
+        "sec": 2.0
+      }
+    ],
+    "hud.depth_distance_m": 160.0,
+    "hud.mnvr_text": "DODGE",
+    "engine.off_pad": true,
+    "hud.bank_wide": true,
+    "hud.bank_center": true,
+    "hud.mnvr_buttons": [
+      20
+    ]
+  },
+  "input": {
+    "base": "default",
+    "unbind": [
+      "left.trigger_value",
+      "left.trigger_touch",
+      "right.trigger_value",
+      "right.trigger_touch",
+      "left.grip",
+      "right.grip",
+      "right.a",
+      "right.trigger_full",
+      "right.menu",
+      "left.trigger_full",
+      "left.menu",
+      "left.a"
+    ],
+    "bindings": [
+      {
+        "input": "right.trigger_half",
+        "command": "panel_execute",
+        "args": {
+          "panel": "right_game"
+        }
+      },
+      {
+        "input": "right.a",
+        "command": "vjoy_button",
+        "args": {
+          "button": 2
+        }
+      },
+      {
+        "input": "right.trigger_full",
+        "command": "vjoy_button",
+        "args": {
+          "button": 1,
+          "press_needs": "trigger_press_button"
+        }
+      },
+      {
+        "input": "right.menu",
+        "command": "vjoy_button",
+        "args": {
+          "button": 4
+        }
+      },
+      {
+        "input": "left.trigger_full",
+        "command": "panel_execute",
+        "args": {
+          "panel": "left_game"
+        }
+      },
+      {
+        "input": "left.menu",
+        "command": "vjoy_button",
+        "args": {
+          "button": 20
+        }
+      },
+      {
+        "input": "left.a",
+        "command": "vjoy_button",
+        "args": {
+          "button": 22
+        }
+      }
+    ]
+  },
+  "panels": {
+    "left_game": {
+      "root": "main",
+      "folders": {
+        "main": {
+          "1": {
+            "label": "{VIEW}\\nPAUSE",
+            "command": "vjoy_button",
+            "args": {
+              "button": 16
+            }
+          },
+          "2": {
+            "label": "BRAKE",
+            "command": "brake"
+          },
+          "3": {
+            "label": "SPECIAL",
+            "command": "vjoy_button",
+            "args": {
+              "button": 22
+            },
+            "hud": "SPECIAL"
+          },
+          "4": {
+            "label": "CRUISE",
+            "command": "cruise"
+          },
+          "5": {
+            "label": "DODGE",
+            "command": "vjoy_button",
+            "args": {
+              "button": 20
+            },
+            "hud": "MNVR"
+          },
+          "6": {
+            "label": "{RS}\\nFOCUS",
+            "command": "vjoy_button",
+            "args": {
+              "button": 21
+            },
+            "hud": "FOCUS"
+          },
+          "7": {
+            "label": "CONFIG",
+            "command": "config"
+          },
+          "8": {
+            "label": "{VIEW}\\nVIEW",
+            "command": "view",
+            "hud": "HEADVIEW",
+            "double": {
+              "command": "vjoy_button",
+              "args": {
+                "button": 10
+              }
+            }
+          }
+        }
+      }
+    },
+    "right_game": {
+      "items": {
+        "1": {
+          "label": "TOP",
+          "command": "vjoy_button",
+          "args": {
+            "button": 31
+          }
+        },
+        "2": {
+          "label": "RIGHT",
+          "command": "vjoy_button",
+          "args": {
+            "button": 32
+          }
+        },
+        "3": {
+          "label": "DOWN",
+          "command": "vjoy_button",
+          "args": {
+            "button": 33
+          }
+        },
+        "4": {
+          "label": "LEFT",
+          "command": "vjoy_button",
+          "args": {
+            "button": 34
+          }
+        }
+      }
+    }
+  }
+}

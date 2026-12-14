@@ -110,18 +110,18 @@ vJoy への出し方・[CONFIG]) は、今も _joystick.py の先頭にある。
     起動時は INPUT_PROFILE_FILE を読む。N キー ('input_profile_next') で profiles/ の中の次のファイルに切り替える。
     JSON が無い・壊れている・形が違うときは、警告を出してコードの既定値 (0.1.24 と同じ) で動く。
     同梱: profiles/default.json (0.1.24 と同じ割り当てを全部 JSON で書いたもの) と
-    profiles/test_half_a.json (確かめ用: 半押しを A ボタンと同じ番号 (左 17 / 右 18) に出す)。形は下の「■ プロファイル JSON」。
+    profiles/test_half_a.json (0.9.0 で同梱から外した。確かめ用: 半押しを A ボタンと同じ番号 (左 17 / 右 18) に出す)。形は下の「■ プロファイル JSON」。
   0.1.26: トリガーの半押しと引き切りの違いを分かりやすくする 3 つ (どれも設定で切れる。決まりは TriggerState の上の説明):
     (1) 振動: 半押しが成り立ったときに 1 回震える (TRIGGER_HAPTIC / 'input.trigger_haptic')。
     (2) HUD: トリガーを引いている間、通知の段に 'L HALF+ R ----' のような区間の段を出す (TRIGGER_HUD、段の id 'dbg_trg')。
     (3) 二段: ロックを外し、半押しと引き切りの両方を成り立たせる (0.1.26 では TRIGGER_LOCK。0.1.28 から TRIGGER_MODE)。
-    同梱に profiles/test_two_stage.json (半押し = 17 / 18、二段) を足した。ロックありの動きは 0.1.25 と同じ。
+    同梱に (0.9.0 で外した) profiles/test_two_stage.json (半押し = 17 / 18、二段) を足した。ロックありの動きは 0.1.25 と同じ。
   0.1.27: トリガーの振動を強く (1 回のパルスを最大の 3999 に、TRIGGER_HAPTIC_PULSES = 4 回続けて出す)。
   0.1.28: 二段を 2 種類に。TRIGGER_LOCK / 'input.trigger_lock' をやめて TRIGGER_MODE / 'input.trigger_mode' にした:
     'lock' (今までのロック) / 'both' (0.1.26 の二段。半押しを押したまま引き切りも) / 'switch' (切り替わる二段。引き切ると半押しを離す)。
     二段では、引き切りたいときに半押しが先に一瞬出るのを避けるため、半押しは TRIGGER_HALF_DELAY_SEC (0.15 秒) 半押しの区間に
     とどまってから出す。その前に引き切りの区間に入ったら、その引きでは半押しを出さない。待ちの間に戻したら、半押しを短く
-    (TRIGGER_TAP_HOLD_SEC) 出す (軽く叩いたときも半押しとして効くように)。同梱に profiles/test_switch.json を足した。
+    (TRIGGER_TAP_HOLD_SEC) 出す (軽く叩いたときも半押しとして効くように)。同梱に (0.9.0 で外した) profiles/test_switch.json を足した。
   (0.1.29〜0.1.41 のパネルの変更は、PanelState・InputLayer のパネルの命令・PanelOverlay の節の説明に書いてある)
   0.1.42: ブレーキとクルーズとスロットル B モード (DriveAssist。決まりはその節の説明)。パネルの項目の命令に 'brake' と 'cruise' を足した。
     ブレーキ: BRAKE の項目 ("command": "brake") を選んでいる間だけ、そのパネルの側のトリガーのアナログ値がブレーキになる。

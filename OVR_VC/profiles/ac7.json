@@ -134,12 +134,12 @@
         },
         "5": {
           "label": "GEAR",
-          "exec": "trigger",
-          "block_a": true,
           "command": "vjoy_button",
           "args": {
             "button": 37
-          }
+          },
+          "exec": "trigger",
+          "block_a": true
         },
         "6": {
           "label": "TGT",
