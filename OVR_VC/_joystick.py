@@ -25,6 +25,7 @@ OVR_VC/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロットル 
 
 """
 import os
+import ctypes
 import json
 import threading
 import math
@@ -154,9 +155,13 @@ def query_component_offset(ctr, comp_name):
         # pyopenvr の版でシグネチャが違う:
         #   旧(同梱 1.0.0701): getComponentState(name, comp) -> (ok, controllerState, modeState, componentState)
         #   新(2.x)          : getComponentState(name, comp, controllerState, modeState) -> (ok, componentState)
+        # (0.9.0) 1.0.0701 の ctypes は文字列を bytes で受ける (model は bytes で返る)。str のまま渡すと
+        # ArgumentError (TypeError の子ではない) になるので、model が bytes のときは部品名も bytes にする
+        if isinstance(model, bytes) and not isinstance(comp_name, bytes):
+            comp_name = comp_name.encode('utf-8')
         try:
             out = rm.getComponentState(model, comp_name)
-        except TypeError:
+        except (TypeError, ctypes.ArgumentError):
             res = vrsys.getControllerState(idx)
             cstate = res[1] if isinstance(res, tuple) else res
             out = rm.getComponentState(model, comp_name, cstate, openvr.RenderModel_ControllerMode_State_t())
