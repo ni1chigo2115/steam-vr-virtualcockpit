@@ -7,7 +7,7 @@ tools/make_dist.py (0.1.98) ― 配布用のきれいなフォルダ VirtualCock
   <古いフォルダ> = 今の環境 (steam-vr-wheel-2.5.4a/。中に steam_vr_wheel_dist/ がある) か、その steam_vr_wheel_dist/ そのもの。
   <出力先>       = 作る VirtualCockpit/ (空か、無いこと)。
   --no-users     = 本人の設定 (users/) を入れない (他の人に配る版)。付けなければ users/ を引き継ぐ。
-  --hotas-gui    = vJoy HOTAS 設定 GUI のフォルダ。あれば tools/hotas_vjoy_gui/ に入れて AC8_HOTAS_VjoySETTING_GUI.bat を作る。
+  --hotas-gui    = vJoy HOTAS 設定 GUI のフォルダ。あれば ac8_hotas_vjoy_gui/ に入れて AC8_HOTAS_VjoySETTING_GUI.bat を作る。
 
 作るもの:
   VC.bat / VC_debug.bat / VC_console.bat    起動 (VC_debug は DEBUG 付き + pause)
@@ -15,7 +15,7 @@ tools/make_dist.py (0.1.98) ― 配布用のきれいなフォルダ VirtualCock
   runtime/    Python 3.5 の埋め込み版 + ライブラリ (wx・numpy・openvr・Lib/site-packages) を 1 か所に
   app/        run_vc.py・OVR_VC/ (このリポジトリから。.bak・__pycache__・開発用のピボットは除く)・legacy/ (元のモードの入口。隠す)
   users/      本人の設定 (--no-users なら空)。.tmp と .bak は写さない。同梱の見本と中身が違う旧プロファイルは users/profiles_old/ に避ける
-  docs/       README (英語・日本語)、ライセンス表記
+  README.md / THIRD_PARTY_NOTICES.md / LICENSE   ルートに (README は英語と日本語)
   移行メモ.txt  何をどこへ写したか (--no-users のときは作らない)
 Python 3.5 でも動く書き方 (f-string なし)。
 """
@@ -24,6 +24,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -84,6 +85,22 @@ def write_text(path, text, crlf=True):
         f.write(text)
 
 
+def set_read_only(folder):
+    """同梱の見本 (OVR_VC/profiles) を読み取り専用にする (本人 12-14: 役割を取り違えないため)。Windows では読み取り専用の属性になる。数を返す。"""
+    n = 0
+    if not os.path.isdir(folder):
+        return 0
+    for f in os.listdir(folder):
+        full = os.path.join(folder, f)
+        if os.path.isfile(full):
+            try:
+                os.chmod(full, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
+                n += 1
+            except Exception:
+                pass
+    return n
+
+
 def build_runtime(old_dist, out, memo):
     rt = os.path.join(out, 'runtime')
     os.makedirs(rt)
@@ -107,12 +124,14 @@ def build_app(out, memo, hotas_gui):
     n = copy_tree(os.path.join(REPO, 'OVR_VC'), os.path.join(app, 'OVR_VC'),
                   extra_skip=('throttle_pivot.json', 'media/vc_log.txt'))     # 開発用のピボットとログは入れない
     n += copy_tree(os.path.join(REPO, 'legacy'), os.path.join(app, 'legacy'))
+    ro = set_read_only(os.path.join(app, 'OVR_VC', 'profiles'))
+    memo.append('app/OVR_VC/profiles: {} sample profiles set read-only (samples are only read; your own go to users/Panel).'.format(ro))
     memo.append('app: {} files (run_vc.py, OVR_VC/, legacy/).'.format(n))
     if hotas_gui:
-        n2 = copy_tree(hotas_gui, os.path.join(out, 'tools', 'hotas_vjoy_gui'))
+        n2 = copy_tree(hotas_gui, os.path.join(out, 'ac8_hotas_vjoy_gui'), extra_skip=('make_default_config.py',))     # 既定の割り当てを作る開発用は入れない
         write_text(os.path.join(out, 'AC8_HOTAS_VjoySETTING_GUI.bat'),
-                   '@echo off\nrem Saves default to users\\hotas (kept when app/ and tools/ are replaced)\nif not exist "%~dp0users\\hotas" mkdir "%~dp0users\\hotas"\ncd /d "%~dp0users\\hotas"\nset PYTHONDONTWRITEBYTECODE=1\n"%~dp0runtime\\pythonw.exe" "%~dp0tools\\hotas_vjoy_gui\\hotas_vjoy_gui.py"\nif errorlevel 1 pause\n')
-        memo.append('tools/hotas_vjoy_gui: {} files (AC8_HOTAS_VjoySETTING_GUI.bat to start; it opens in users/hotas/ so saved files stay there when tools/ is replaced).'.format(n2))
+                   '@echo off\nrem vJoy HOTAS setting GUI (edits the game ini; the save location is chosen in the window, which opens in users\\hotas)\nif not exist "%~dp0users\\hotas" mkdir "%~dp0users\\hotas"\ncd /d "%~dp0users\\hotas"\nset PYTHONDONTWRITEBYTECODE=1\n"%~dp0runtime\\pythonw.exe" "%~dp0ac8_hotas_vjoy_gui\\hotas_vjoy_gui.py"\nif errorlevel 1 pause\n')
+        memo.append('ac8_hotas_vjoy_gui: {} files (AC8_HOTAS_VjoySETTING_GUI.bat to start; the window opens in users/hotas/. make_default_config.py is left out).'.format(n2))
 
 
 BAT_VC = """@echo off
@@ -185,13 +204,10 @@ def main(argv):
         sys.path.insert(0, REPO)
         from OVR_VC import vc_migrate
         memo.extend(vc_migrate.migrate(old, out))
-    docs = os.path.join(out, 'docs')
-    for name in ('README.md', 'README_ja.md', 'THIRD_PARTY_NOTICES.md', 'LICENSE'):
+    for name in ('README.md', 'THIRD_PARTY_NOTICES.md', 'LICENSE'):      # 配布のルートに (README.md は英語と日本語の 2 言語)
         src = os.path.join(REPO, name)
         if os.path.exists(src):
-            if not os.path.isdir(docs):
-                os.makedirs(docs)
-            shutil.copy2(src, os.path.join(docs, name))
+            shutil.copy2(src, os.path.join(out, name))
     if not no_users:
         write_text(os.path.join(out, '移行メモ.txt'), '\n'.join(memo) + '\n')
     print('\n'.join(memo))

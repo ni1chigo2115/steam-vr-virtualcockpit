@@ -22,7 +22,7 @@ VirtualCockpit/
   install_from_old.bat   copy your settings from an older folder (drag the old folder onto it)
   runtime/  app/         Python and the program. Replace app/ to update; settings stay out of it
   users/                 your settings and profiles (kept when you replace app/)
-  docs/                  this README, licenses
+  README.md, LICENSE, THIRD_PARTY_NOTICES.md   readme (English + Japanese) and licenses
 ```
 
 1. Start SteamVR, then double-click `VC.bat`. Press Ctrl+C in the console to stop.

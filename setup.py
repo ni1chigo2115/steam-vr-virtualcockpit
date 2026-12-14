@@ -46,9 +46,7 @@ setup(
     entry_points={
         'console_scripts': [
             'vrwheel=OVR_VC.wheel:main',
-            'vrjoystick=OVR_VC.joystick:main_j',
-            'vrdoublejoystick=OVR_VC.doublejoystick:main_dj',
-            'vrpad=OVR_VC.pad:main_p',
+            'vrjoystick=OVR_VC.VC_joystick:main',          # (0.1.105) VC の入口。元のモードは legacy/run_legacy.py
             'vrpadconfig=OVR_VC.configurator:run',
         ],
     },
