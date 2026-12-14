@@ -6,6 +6,7 @@ tools/make_dist.py (0.1.98) ― 配布用のきれいなフォルダ VirtualCock
 
   <古いフォルダ> = 今の環境 (steam-vr-wheel-2.5.4a/。中に steam_vr_wheel_dist/ がある) か、その steam_vr_wheel_dist/ そのもの。
   <出力先>       = 作る VirtualCockpit/ (空か、無いこと)。
+  --no-runtime   = runtime/ を空で作る (ランタイムが手元に無いとき。あとで本人の runtime/ を入れる)。このとき <古いフォルダ> は users/ と古いコードを読むためだけに使う。
   --no-users     = 本人の設定 (users/) を入れない (他の人に配る版)。付けなければ users/ を引き継ぐ。
   --hotas-gui    = vJoy HOTAS 設定 GUI のフォルダ。あれば ac8_hotas_vjoy_gui/ に入れて AC8_HOTAS_VjoySETTING_GUI.bat を作る。
 
@@ -58,10 +59,10 @@ def copy_tree(src, dst, extra_skip=()):
     return n
 
 
-def find_old_dist(old):
+def find_old_dist(old, need_runtime=True):
     """古いフォルダの中の steam_vr_wheel_dist/ (python.exe があるフォルダ) を返す。"""
     for cand in (old, os.path.join(old, 'steam_vr_wheel_dist')):
-        if os.path.isdir(cand) and (os.path.exists(os.path.join(cand, 'python.exe')) or os.path.isdir(os.path.join(cand, 'openvr'))):
+        if os.path.isdir(cand) and (not need_runtime or os.path.exists(os.path.join(cand, 'python.exe')) or os.path.isdir(os.path.join(cand, 'openvr'))):
             return cand
     return None
 
@@ -177,17 +178,18 @@ def write_bats(out):
 def main(argv):
     args = [a for a in argv[1:]]
     no_users = '--no-users' in args
+    no_runtime = '--no-runtime' in args
     hotas = None
     if '--hotas-gui' in args:
         i = args.index('--hotas-gui')
         hotas = args[i + 1]
         del args[i:i + 2]
-    args = [a for a in args if a != '--no-users']
+    args = [a for a in args if a not in ('--no-users', '--no-runtime')]
     if len(args) != 2:
         print(__doc__)
         return 2
     old, out = args
-    old_dist = find_old_dist(old)
+    old_dist = find_old_dist(old, need_runtime=not no_runtime)
     if old_dist is None:
         print('Error: {} has no python.exe / openvr (is it the steam-vr-wheel folder?)'.format(old))
         return 1
@@ -195,7 +197,12 @@ def main(argv):
         print('Error: {} is not empty'.format(out))
         return 1
     memo = []
-    build_runtime(old_dist, out, memo)
+    if no_runtime:
+        os.makedirs(os.path.join(out, 'runtime'))
+        write_text(os.path.join(out, 'runtime', 'README.txt'), 'Put the Python runtime here (python.exe, pythonw.exe, python35.zip, *.dll, *.pyd, wx/, numpy/, openvr/, Lib/site-packages/).\nThis folder was left empty on purpose (--no-runtime).\n')
+        memo.append('runtime: left empty (--no-runtime). Copy your runtime/ folder into it.')
+    else:
+        build_runtime(old_dist, out, memo)
     build_app(out, memo, hotas)
     write_bats(out)
     users = os.path.join(out, 'users')
