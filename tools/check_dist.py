@@ -72,6 +72,7 @@ try:
     out2 = os.path.join(tmp, 'Public')
     r = subprocess.call([sys.executable, os.path.join(REPO, 'tools', 'make_dist.py'), os.path.dirname(old), out2, '--no-users'], stdout=subprocess.PIPE)
     need(r == 0 and os.path.isdir(os.path.join(out2, 'users')) and not os.listdir(os.path.join(out2, 'users')), '--no-users must leave users/ empty')
+    need(not os.path.exists(os.path.join(out2, 'install_from_old.bat')), '--no-users must not ship install_from_old.bat')
     out3 = os.path.join(tmp, 'NoRuntime')
     r = subprocess.call([sys.executable, os.path.join(REPO, 'tools', 'make_dist.py'), tmp, out3, '--no-users', '--no-runtime'], stdout=subprocess.PIPE)
     need(r == 0 and os.path.isdir(os.path.join(out3, 'runtime')) and os.path.exists(os.path.join(out3, 'app', 'run_vc.py')), '--no-runtime failed')

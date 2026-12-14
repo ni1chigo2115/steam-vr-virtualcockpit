@@ -19,7 +19,6 @@ VirtualCockpit/
   VC.bat                 start the cockpit (HUD + vJoy output)
   VC_console.bat         open only the settings console (VC console)
   VC_debug.bat           start with extra console output (for investigating problems)
-  install_from_old.bat   copy your settings from an older folder (drag the old folder onto it)
   runtime/  app/         Python and the program. Replace app/ to update; settings stay out of it
   users/                 your settings and profiles (kept when you replace app/)
   README.md, LICENSE, THIRD_PARTY_NOTICES.md   readme (English + Japanese) and licenses
@@ -27,7 +26,7 @@ VirtualCockpit/
 
 1. Start SteamVR, then double-click `VC.bat`. Press Ctrl+C in the console to stop.
 2. The VC console window opens next to it: pick a profile, change settings. Most settings apply at the next start; the console says which ones apply live.
-3. Moving from an older folder: run `install_from_old.bat "path\to\old\folder"`. It copies `users/` (not `.tmp`/`.bak` files), keeps your `vc_user.json` and throttle pivot, and writes `移行メモ.txt` listing what went where. The old folder is not touched.
+3. Moving from an older folder: copy its `users/` folder over this one's `users/` (skip `.tmp` and `.bak` files). Your profiles and `vc_user.json` come with it.
 
 Settings live in two places only: `users/vc_user.json` (global: language, colours, window, throttle pivot, `debug.enabled`) and the profiles (`users/Panel/` = the profile, `users/Config/` = values changed from the in-VR config menu).
 `debug.enabled` (default `false`, switch in the console's Settings tab) shows the investigation tools. The font test rows and the clock tenths digit are off by default.
@@ -67,7 +66,7 @@ VR コントローラーで操縦桿とスロットルを動かし、vJoy に出
 
 1. SteamVR を起動してから `VC.bat` を開く。止めるときはコンソールで Ctrl+C。
 2. VC コンソールの窓が開きます。プロファイルを選んだり設定を変えたりします。多くの設定は次の起動から効きます (その場で効く物はコンソールに書いてあります)。
-3. 古いフォルダから引き継ぐとき: `install_from_old.bat` に古いフォルダをドラッグします。`users/` を写し (`.tmp` と `.bak` は写さない)、`vc_user.json` とスロットルの基準位置は本人の物を採り、何をどこへ写したかを `移行メモ.txt` に書きます。古いフォルダは触りません。
+3. 古いフォルダから引き継ぐとき: 古い `users/` フォルダを、この `users/` に上書きでコピーします (`.tmp` と `.bak` は要りません)。プロファイルと `vc_user.json` が引き継がれます。
 
 設定の置き場所は 2 つだけです。`users/vc_user.json` (全体: 言語・配色・窓・スロットルの基準位置・`debug.enabled`) と、プロファイル (`users/Panel/` = 本体、`users/Config/` = VR のコンフィグメニューで変えた値)。
 `debug.enabled` (既定 false、コンソールの設定タブのスイッチ) が入のとき、調査用の道具が出ます。文字のテストの段と時計の 0.1 秒の桁は既定で切です。

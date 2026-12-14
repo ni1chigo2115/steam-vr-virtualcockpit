@@ -12,7 +12,7 @@ tools/make_dist.py (0.1.98) ― 配布用のきれいなフォルダ VirtualCock
 
 作るもの:
   VC.bat / VC_debug.bat / VC_console.bat    起動 (VC_debug は DEBUG 付き + pause)
-  install_from_old.bat                      引き継ぎだけ (旧フォルダを指して users/ を写し直す)
+  install_from_old.bat                      引き継ぎだけ (旧フォルダを指して users/ を写し直す)。--no-users の版には入れない
   runtime/    Python 3.5 の埋め込み版 + ライブラリ (wx・numpy・openvr・Lib/site-packages) を 1 か所に
   app/        run_vc.py・OVR_VC/ (このリポジトリから。.bak・__pycache__・開発用のピボットは除く)・legacy/ (元のモードの入口。隠す)
   users/      本人の設定 (--no-users なら空)。.tmp と .bak は写さない。同梱の見本と中身が違う旧プロファイルは users/profiles_old/ に避ける
@@ -169,9 +169,12 @@ pause
 """
 
 
-def write_bats(out):
-    for name, text in (('VC.bat', BAT_VC), ('VC_debug.bat', BAT_DEBUG), ('VC_console.bat', BAT_CONSOLE),
-                       ('install_from_old.bat', BAT_MIGRATE)):
+def write_bats(out, with_migrate=True):
+    """with_migrate = False (他の人に配る --no-users の版) のときは install_from_old.bat を入れない (本人 12-14: 配布には要らない)。"""
+    items = [('VC.bat', BAT_VC), ('VC_debug.bat', BAT_DEBUG), ('VC_console.bat', BAT_CONSOLE)]
+    if with_migrate:
+        items.append(('install_from_old.bat', BAT_MIGRATE))
+    for name, text in items:
         write_text(os.path.join(out, name), text)
 
 
@@ -204,7 +207,7 @@ def main(argv):
     else:
         build_runtime(old_dist, out, memo)
     build_app(out, memo, hotas)
-    write_bats(out)
+    write_bats(out, with_migrate=not no_users)
     users = os.path.join(out, 'users')
     os.makedirs(users)
     if not no_users:
