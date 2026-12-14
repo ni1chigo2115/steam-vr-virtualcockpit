@@ -24,6 +24,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -84,6 +85,22 @@ def write_text(path, text, crlf=True):
         f.write(text)
 
 
+def set_read_only(folder):
+    """同梱の見本 (OVR_VC/profiles) を読み取り専用にする (本人 12-14: 役割を取り違えないため)。Windows では読み取り専用の属性になる。数を返す。"""
+    n = 0
+    if not os.path.isdir(folder):
+        return 0
+    for f in os.listdir(folder):
+        full = os.path.join(folder, f)
+        if os.path.isfile(full):
+            try:
+                os.chmod(full, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
+                n += 1
+            except Exception:
+                pass
+    return n
+
+
 def build_runtime(old_dist, out, memo):
     rt = os.path.join(out, 'runtime')
     os.makedirs(rt)
@@ -107,6 +124,8 @@ def build_app(out, memo, hotas_gui):
     n = copy_tree(os.path.join(REPO, 'OVR_VC'), os.path.join(app, 'OVR_VC'),
                   extra_skip=('throttle_pivot.json', 'media/vc_log.txt'))     # 開発用のピボットとログは入れない
     n += copy_tree(os.path.join(REPO, 'legacy'), os.path.join(app, 'legacy'))
+    ro = set_read_only(os.path.join(app, 'OVR_VC', 'profiles'))
+    memo.append('app/OVR_VC/profiles: {} sample profiles set read-only (samples are only read; your own go to users/Panel).'.format(ro))
     memo.append('app: {} files (run_vc.py, OVR_VC/, legacy/).'.format(n))
     if hotas_gui:
         n2 = copy_tree(hotas_gui, os.path.join(out, 'ac8_hotas_vjoy_gui'), extra_skip=('make_default_config.py',))     # 既定の割り当てを作る開発用は入れない

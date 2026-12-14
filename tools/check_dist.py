@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,9 @@ try:
               'app/legacy/run_legacy.py', 'runtime/python.exe', 'runtime/wx/__init__.py', 'runtime/Lib/site-packages/PIL/__init__.py',
               'users/vc_user.json', 'users/Panel/ac8.json', 'users/profiles_old/my_old.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'app/OVR_VC/profiles/default.json'):
         need(os.path.exists(os.path.join(out, n)), 'missing: ' + n)
+    prof = os.path.join(out, 'app', 'OVR_VC', 'profiles')
+    for f in (os.listdir(prof) if os.path.isdir(prof) else []):
+        need(not (os.stat(os.path.join(prof, f)).st_mode & stat.S_IWUSR), 'sample profile is writable: ' + f)
     for n in ('runtime/get-pip.py', 'runtime/site-packages', 'runtime/numpy-1.13.whl', 'users/vc_user.json.tmp', 'users/Panel/ac8.json.bak',
               'app/OVR_VC/throttle_pivot.json', 'app/steam_vr_wheel', 'app/open-vr-joystick.py'):
         need(not os.path.exists(os.path.join(out, n)), 'should not exist: ' + n)
