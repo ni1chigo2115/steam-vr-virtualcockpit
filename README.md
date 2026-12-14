@@ -16,15 +16,16 @@ Needs Windows, SteamVR and [vJoy](https://github.com/njz3/vJoy/) (install and co
 
 ```
 VirtualCockpit/
-  VC.bat                 start the cockpit (HUD + vJoy output)
-  VC_console.bat         open only the settings console (VC console)
-  VC_debug.bat           start with extra console output (for investigating problems)
+  VirtualCockpit.bat       start the cockpit (HUD + vJoy output)
+  VirtualCockpit_ConsoleOnly.bat   open only the settings console (VC console)
+  VirtualCockpit_ForceDebug.bat    start with extra console output (for investigating problems)
+  AC8_HOTAS_VjoySETTING_GUI.bat    vJoy HOTAS setting GUI (edits the game's ini file)
   runtime/  app/         Python and the program. Replace app/ to update; settings stay out of it
   users/                 your settings and profiles (kept when you replace app/)
   README.md, LICENSE, THIRD_PARTY_NOTICES.md   readme (English + Japanese) and licenses
 ```
 
-1. Start SteamVR, then double-click `VC.bat`. Press Ctrl+C in the console to stop.
+1. Start SteamVR, then double-click `VirtualCockpit.bat`. Press Ctrl+C in the console to stop.
 2. The VC console window opens next to it: pick a profile, change settings. Most settings apply at the next start; the console says which ones apply live.
 3. Moving from an older folder: copy its `users/` folder over this one's `users/` (skip `.tmp` and `.bak` files). Your profiles and `vc_user.json` come with it.
 
@@ -64,7 +65,7 @@ VR コントローラーで操縦桿とスロットルを動かし、vJoy に出
 
 要るもの: Windows / SteamVR / vJoy (先に vJoy のデバイスを作っておく)。Python は `runtime/` に入っているので、ほかに入れる物はありません。
 
-1. SteamVR を起動してから `VC.bat` を開く。止めるときはコンソールで Ctrl+C。
+1. SteamVR を起動してから `VirtualCockpit.bat` を開く。止めるときはコンソールで Ctrl+C。
 2. VC コンソールの窓が開きます。プロファイルを選んだり設定を変えたりします。多くの設定は次の起動から効きます (その場で効く物はコンソールに書いてあります)。
 3. 古いフォルダから引き継ぐとき: 古い `users/` フォルダを、この `users/` に上書きでコピーします (`.tmp` と `.bak` は要りません)。プロファイルと `vc_user.json` が引き継がれます。
 

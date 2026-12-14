@@ -11,7 +11,7 @@ tools/make_dist.py (0.1.98) ― 配布用のきれいなフォルダ VirtualCock
   --hotas-gui    = vJoy HOTAS 設定 GUI のフォルダ。あれば ac8_hotas_vjoy_gui/ に入れて AC8_HOTAS_VjoySETTING_GUI.bat を作る。
 
 作るもの:
-  VC.bat / VC_debug.bat / VC_console.bat    起動 (VC_debug は DEBUG 付き + pause)
+  VirtualCockpit.bat / VirtualCockpit_ConsoleOnly.bat / VirtualCockpit_ForceDebug.bat    起動 (ForceDebug は DEBUG 付き + pause)
   install_from_old.bat                      引き継ぎだけ (旧フォルダを指して users/ を写し直す)。--no-users の版には入れない
   runtime/    Python 3.5 の埋め込み版 + ライブラリ (wx・numpy・openvr・Lib/site-packages) を 1 か所に
   app/        run_vc.py・OVR_VC/ (このリポジトリから。.bak・__pycache__・開発用のピボットは除く)・legacy/ (元のモードの入口。隠す)
@@ -171,7 +171,7 @@ pause
 
 def write_bats(out, with_migrate=True):
     """with_migrate = False (他の人に配る --no-users の版) のときは install_from_old.bat を入れない (本人 12-14: 配布には要らない)。"""
-    items = [('VC.bat', BAT_VC), ('VC_debug.bat', BAT_DEBUG), ('VC_console.bat', BAT_CONSOLE)]
+    items = [('VirtualCockpit.bat', BAT_VC), ('VirtualCockpit_ForceDebug.bat', BAT_DEBUG), ('VirtualCockpit_ConsoleOnly.bat', BAT_CONSOLE)]
     if with_migrate:
         items.append(('install_from_old.bat', BAT_MIGRATE))
     for name, text in items:
