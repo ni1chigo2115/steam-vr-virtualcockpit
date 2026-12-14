@@ -46,7 +46,7 @@ try:
     need(r == 0, 'make_dist.py failed ({})'.format(r))
     for n in ('VC.bat', 'VC_debug.bat', 'VC_console.bat', 'install_from_old.bat', 'app/run_vc.py', 'app/OVR_VC/VC_joystick.py',
               'app/legacy/run_legacy.py', 'runtime/python.exe', 'runtime/wx/__init__.py', 'runtime/Lib/site-packages/PIL/__init__.py',
-              'users/vc_user.json', 'users/Panel/ac8.json', 'users/profiles_old/my_old.json', 'docs/LICENSE'):
+              'users/vc_user.json', 'users/Panel/ac8.json', 'users/profiles_old/my_old.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'app/OVR_VC/profiles/default.json'):
         need(os.path.exists(os.path.join(out, n)), 'missing: ' + n)
     for n in ('runtime/get-pip.py', 'runtime/site-packages', 'runtime/numpy-1.13.whl', 'users/vc_user.json.tmp', 'users/Panel/ac8.json.bak',
               'app/OVR_VC/throttle_pivot.json', 'app/steam_vr_wheel', 'app/open-vr-joystick.py'):
