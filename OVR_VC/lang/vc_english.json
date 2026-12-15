@@ -925,7 +925,7 @@
     "log.cockpit.input.02": "[Input] Warning: cannot compare with BUTTONS: {e}",
     "log.cockpit.input.03": "[Input] Warning: stick axis output (trackpad_*_enabled) does not exist in InputLayer yet, so it is not sent",
     "log.cockpit.input.04": "[Input] Warning: cannot create InputLayer. Continuing without InputLayer (as in 0.1.20): {e}",
-    "log.cockpit.input.05": "[Input] Raw input now goes through InputLayer (INPUT_BINDINGS_ENABLED). Profile: {profile_name}. Trigger button: {v2}",
+    "log.cockpit.input.05": "[Input] VR controller input now goes through InputLayer (INPUT_BINDINGS_ENABLED). Profile: {profile_name}. Trigger button: {v2}",
     "log.cockpit.input.06": "[Input] Cannot switch because InputLayer is not in use (INPUT_BINDINGS_ENABLED = False)",
     "log.cockpit.input.07": "[Input] No profile found in {v1} or {input_profile_dir}",
     "log.cockpit.input.08": "[Input] Could not read {name}, so keeping the current profile",

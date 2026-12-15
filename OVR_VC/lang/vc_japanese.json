@@ -925,7 +925,7 @@
     "log.cockpit.input.02": "[Input] Warning: BUTTONS との照合をできません: {e}",
     "log.cockpit.input.03": "[Input] Warning: スティック軸の出力 (trackpad_*_enabled) はInputLayerにまだ無いので出力されません",
     "log.cockpit.input.04": "[Input] Warning: InputLayerを作れません。InputLayerなしで続けます (0.1.20と同じ): {e}",
-    "log.cockpit.input.05": "[Input] 生の入力をInputLayer経由にした。(INPUT_BINDINGS_ENABLED) プロファイル: {profile_name}。トリガーのボタン: {v2}",
+    "log.cockpit.input.05": "[Input] VR コントローラーの入力を InputLayer 経由にした。(INPUT_BINDINGS_ENABLED) プロファイル: {profile_name}。トリガーのボタン: {v2}",
     "log.cockpit.input.06": "[Input] InputLayer を使っていないので切り替えられません (INPUT_BINDINGS_ENABLED = False)",
     "log.cockpit.input.07": "[Input] プロファイルがありません ({v1}と{input_profile_dir})",
     "log.cockpit.input.08": "[Input] {name} を読めなかったので、現在のプロファイルのままにします",
