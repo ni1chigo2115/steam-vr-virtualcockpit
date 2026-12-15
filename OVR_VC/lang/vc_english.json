@@ -1052,7 +1052,7 @@
     "log.w.log.02": "hide",
     "log.w.log.03": "Hid",
     "log.w.log.04": "Showed",
-    "log.w.log.05": "the VC console is open",
+    "log.w.log.05": "the VC console is running",
     "log.w.log.06": "the VC console was closed",
     "log.cockpit.throttle.18": "[Throttle] Using the position of the render model component '{component}' as the offset: ({x:.4f}, {y:.4f}, {z:.4f}) m",
     "log.cockpit.throttle.19": "[Throttle] Pivot measurement finished: ({x:.4f}, {y:.4f}, {z:.4f}) m",
