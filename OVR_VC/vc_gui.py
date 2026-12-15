@@ -213,7 +213,7 @@ TICK_MS = 1000                          # [CONFIG] 生存の印を書く・状�
 ICONIC_READ_EVERY = 5                   # [CONFIG] (0.1.27) 最小化している間は、状態を読むのを TICK_MS の何回に 1 回にするか (生存の印は毎回書く)
 MOVE_COUNT_DEBUG = False                # [CONFIG] (0.1.27) True = 窓を動かした回数 (EVT_MOVE) を数えて、動かし終えたらログのタブに 1 行出す (切り分け用、Muse #173)。
                                         #   ふだんは False: EVT_MOVE に Python の処理をつなぐと、マウスの 1 ステップごとに代金がかかり、動かすのが重くなるため
-WINDOW_SIZE = (1200, 780)               # [CONFIG] 窓の大きさ (0.1.29: 閉じたときの大きさと位置を users/vc_user.json の ui.window に覚え、次はそちら)
+WINDOW_SIZE = (1400, 960)               # [CONFIG] 窓の初めての大きさ (0.9.0: 本人の使っていた大きさ 1404 x 966 を基に。画面に入らなければ画面に合わせて縮める。0.1.29: 閉じたときの大きさと位置を users/vc_user.json の ui.window に覚え、次はそちら)
 PREVIEW_SIZE = 240                      # [CONFIG] パネルの見本の大きさ (画素。左右 2 つ並べる)
 LABEL_OK_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /.-+'   # [CONFIG] HUD の文字で出せるラベルの文字 (外れたら情報を出す)
 NEW_ITEM_LABEL = 'NEW'                  # [CONFIG] スロットを足したときのラベル
@@ -5766,11 +5766,25 @@ class MainFrame(wx.Frame):
         except Exception as e:
             print(T('log.vcgui.09', e=repr(e)))
 
+    def _fit_default_size(self):
+        """0.9.0: 初めての起動で、窓の既定の大きさ (WINDOW_SIZE) が画面の使える範囲より大きいときは、その範囲に収める。"""
+        try:
+            i = wx.Display.GetFromWindow(self)
+            ca = wx.Display(i if i != wx.NOT_FOUND else 0).GetClientArea()
+            w, h = self.GetSize()
+            mw, mh = self.GetMinSize()
+            nw, nh = max(mw, min(w, ca.width - 20)), max(mh, min(h, ca.height - 40))
+            if (nw, nh) != (w, h):
+                self.SetSize((nw, nh))
+        except Exception as e:
+            print(T('log.vcgui.10', e=repr(e)))
+
     def restore_window_state(self):
         """0.1.29: 前に閉じたときの窓の大きさと位置に戻す。その位置がどの画面にも入らなければ (画面を外した等) 大きさだけ使う。"""
         try:
             st = vc_lang.user_setting('ui.window')
             if not (isinstance(st, list) and len(st) == 5 and all(isinstance(n, int) for n in st[:4])):
+                self._fit_default_size()      # 0.9.0: 初めての起動。既定の大きさが画面より大きければ画面に合わせる
                 return
             x, y, w, h = st[:4]
             mw, mh = self.GetMinSize()
