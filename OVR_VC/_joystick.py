@@ -105,7 +105,7 @@ JOY_LOG_CSV = None                  # 例: 'joy_log.csv' を指定すると、�
 #     joystick.start_throttle_pivot_calibration()   # 左グリップは離したまま、手首を支点に
 #     (約3秒、縦・横・ひねりを大きめに回す)          # 腕自体は動かさない
 #     joystick.finish_throttle_pivot_calibration()  # 結果が表示され、そのまま適用される
-THROTTLE_PIVOT_OFFSET = (0.0, -0.03, 0.0)   # (x, y, z) メートル。(0,0,0) = 補正なし
+THROTTLE_PIVOT_OFFSET = (-0.0471, 0.0162, 0.1209)   # (x, y, z) メートル。(0,0,0) = 補正なし
 
 # SteamVR のレンダーモデル部品 (コントローラー原点からの各部品の位置) から
 # 「握り(handgrip)の中心」を自動取得してオフセットに使う。None = 使わない。
