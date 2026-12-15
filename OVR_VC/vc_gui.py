@@ -4291,6 +4291,7 @@ class PanelTab(wx.Panel):
         self.form.SetScrollRate(0, 12)
         fv = wx.BoxSizer(wx.VERTICAL)
         self.info = _gray(wx.StaticText(self.form, label=T('gui.panels.pick')))
+        self.info.SetToolTip(T('gui.panels.pick'))
         fv.Add(self.info, 0, wx.ALL, 8)
         self.box_folder = self._build_folder_box(self.form)
         fv.Add(self.box_folder, 0, wx.EXPAND | wx.ALL, 4)
@@ -4307,7 +4308,9 @@ class PanelTab(wx.Panel):
         pair.Add(self.preview_r, 0)
         right = wx.BoxSizer(wx.VERTICAL)
         right.Add(pair, 0)
-        right.Add(_gray(wx.StaticText(self, label=T('gui.panels.preview.help'))), 0, wx.TOP, 6)
+        pv_help = _gray(wx.StaticText(self, label=T('gui.panels.preview.help')))
+        pv_help.SetToolTip(T('gui.panels.preview.help'))        # 0.9.0: 切れていても全文を見られるように
+        right.Add(pv_help, 0, wx.TOP, 6)
 
         top = wx.BoxSizer(wx.HORIZONTAL)
         top.Add(left, 0, wx.EXPAND | wx.ALL, 6)
@@ -4360,8 +4363,10 @@ class PanelTab(wx.Panel):
         r.Add(self.btn_rename, 0, wx.RIGHT, 6)
         r.Add(self.btn_root, 0)
         v.Add(r, 0, wx.ALL, 4)
-        v.Add(_gray(wx.StaticText(p, label=T('gui.panels.rename.help'))), 0, wx.ALL, 4)
+        st = _gray(wx.StaticText(p, label=T('gui.panels.rename.help')))
+        v.Add(st, 0, wx.ALL, 4)
         p.SetSizer(v)
+        self._auto_wrap(p, [(st, 16)])
         self.btn_rename.Bind(wx.EVT_BUTTON, self.on_rename)
         self.txt_fname.Bind(wx.EVT_TEXT_ENTER, self.on_rename)
         self.btn_root.Bind(wx.EVT_BUTTON, self.on_make_root)
@@ -4373,9 +4378,10 @@ class PanelTab(wx.Panel):
         v = wx.BoxSizer(wx.VERTICAL)
         self.chk_latch = wx.CheckBox(p, label=T('gui.panels.latch'))
         v.Add(self.chk_latch, 0, wx.ALL, 4)
-        v.Add(_gray(wx.StaticText(p, label=T('gui.panels.latch.help'))),
-              0, wx.LEFT | wx.BOTTOM, 4)
+        st = _gray(wx.StaticText(p, label=T('gui.panels.latch.help')))
+        v.Add(st, 0, wx.LEFT | wx.BOTTOM, 4)
         p.SetSizer(v)
+        self._auto_wrap(p, [(st, 8)])
         self.chk_latch.Bind(wx.EVT_CHECKBOX, self.on_side_latch)
         return p
 
@@ -4393,6 +4399,27 @@ class PanelTab(wx.Panel):
         """0.9.0: 説明の文 (灰色) を、今の欄の幅で折り返して出す。全文はマウスを乗せたときにも出す。"""
         st._raw = text
         self._wrap_note(st)
+
+    def _auto_wrap(self, panel, items):
+        """0.9.0: panel の幅に合わせて、灰色の説明 (st, 左右の余白) を折り返す。全文はマウスを乗せたときにも出す。"""
+        for st, _m in items:
+            st._raw = st.GetLabel()
+        state = {'w': 0}
+
+        def on_size(event):
+            event.Skip()
+            try:
+                w = panel.GetClientSize()[0]
+                if abs(w - state['w']) < 8:
+                    return
+                state['w'] = w
+                for st, m in items:
+                    st.SetLabel(_wrap_text(st, st._raw, max(160, w - m - 12)))
+                    st.SetToolTip(st._raw)
+                panel.Layout()
+            except Exception:
+                pass
+        panel.Bind(wx.EVT_SIZE, on_size)
 
     def _note_margin(self, st):
         for s, m in self._notes:
@@ -4507,7 +4534,8 @@ class PanelTab(wx.Panel):
         v.Add(self.lbl_misc, 0, wx.LEFT | wx.TOP, 6)
         p.SetSizer(v)
         # 0.9.0: 説明の文は、欄の幅で折り返し、全文をマウスを乗せたときにも出す (右のプレビューに切れていた)
-        self._notes = [(self.lbl_hint, 130), (self.lbl_glyph, 130), (self.lbl_misc, 6)]
+        self._notes = [(self.lbl_hint, 130), (self.lbl_glyph, 130), (self.lbl_misc, 6),
+                       (self.lbl_vjoy, 130), (self.lbl_key, 130), (self.lbl_cruise, 130), (self.lbl_dbl, 130)]
         self._note_width = 0
         for st, _m in self._notes:
             st._raw = st.GetLabel()
