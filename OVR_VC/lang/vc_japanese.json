@@ -707,7 +707,7 @@
     "gui.panels.kind.empty": "空",
     "log.inout.dpad.01": "[DPAD] {v1} -> {v2}  R {distance:.2f} A {dbg_angle:+.1f} TH {dbg_threshold:.2f} {v6}ms",
     "log.inout.input.01": "[Input] Warning: トリガーボタンの出力方式 {want!r} は不明な値です。'analog' を使用します",
-    "log.inout.input.02": "[Input] 前回のプロファイル {last} を読み込む (users/vc_user.json の profile.last)",
+    "log.inout.input.02": "[Input] 前回のプロファイル {last} を読み込み済み (users/vc_user.json の profile.last)",
     "log.inout.input.03": "[Input] Warning: 前回のプロファイルを確認できません: {e}",
     "log.inout.input.04": "[Input] プロファイルがありません: {path}。既定の割り当てで動作します",
     "log.inout.input.05": "[Input] Warning: プロファイルを読み込めません (JSON が壊れている可能性があります): {path}: {e}",
