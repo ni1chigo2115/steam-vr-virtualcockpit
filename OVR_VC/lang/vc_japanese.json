@@ -1057,7 +1057,7 @@
     "log.cockpit.throttle.18": "[Throttle] レンダーモデル部品 '{component}' の位置をオフセットに採用: ({x:.4f}, {y:.4f}, {z:.4f}) m",
     "log.cockpit.throttle.19": "[Throttle] ピボット計測完了: ({x:.4f}, {y:.4f}, {z:.4f}) m",
     "log.cockpit.throttle.20": "[Throttle] 計測はゲームのパネルで進みます。ゲームのパネルへ戻ってください。(エンジン停止中は始動も) もう一度 PIVOT を押すと中止します",
-    "log.hud.hudinfo.05": "[HUD] Info: 表示モード: {mode}  (コンソールの F キーで切り替え)",
+    "log.hud.hudinfo.05": "[HUD] Info: 表示モード: {mode}",
     "log.hud.hud.32": "[HUD] 表示モード: {mode}",
     "log.hud.hud.33": "[HUD] 基準の目の位置を変更: HUD_DEPTH_EYE_OFFSET = ({x:.3f}, {y:.3f}, {z:.3f})  (users/vc_user.json に保存)",
     "log.hud.hud.34": "[HUD] 基準の目 E0 (シート座標) = ({x:.3f}, {y:.3f}, {z:.3f})",
@@ -1233,6 +1233,7 @@
     "debug.hud_position_reset": "保存した HUD の位置 (上下・中心・RECENTER の目) を削除して [CONFIG] の値に戻す",
     "debug.hud_debug_rows": "HUDデバッグ用の段 (トリガーの区間など) を表示する / 非表示にする",
     "gui.debug.drive_status": "ブレーキ・クルーズの状態を表示する",
-    "gui.debug.bus_status": "入出力の状態を表示する"
+    "gui.debug.bus_status": "入出力の状態を表示する",
+    "log.w.hud.fkey": "  (コンソールの F キーで切り替え)"
   }
 }

@@ -1057,7 +1057,7 @@
     "log.cockpit.throttle.18": "[Throttle] Using the position of the render model component '{component}' as the offset: ({x:.4f}, {y:.4f}, {z:.4f}) m",
     "log.cockpit.throttle.19": "[Throttle] Pivot measurement finished: ({x:.4f}, {y:.4f}, {z:.4f}) m",
     "log.cockpit.throttle.20": "[Throttle] The measurement runs in the game panels. Go back to the game panels (and start the engine if it is stopped). Run PIVOT again to cancel",
-    "log.hud.hudinfo.05": "[HUD] Info: View mode: {mode}  (switch with the F key in the console)",
+    "log.hud.hudinfo.05": "[HUD] Info: View mode: {mode}",
     "log.hud.hud.32": "[HUD] View mode: {mode}",
     "log.hud.hud.33": "[HUD] Changed the reference eye position: HUD_DEPTH_EYE_OFFSET = ({x:.3f}, {y:.3f}, {z:.3f})  (saved in users/vc_user.json)",
     "log.hud.hud.34": "[HUD] Reference eye E0 (seat coordinates) = ({x:.3f}, {y:.3f}, {z:.3f})",
@@ -1233,6 +1233,7 @@
     "debug.hud_position_reset": "Erase the saved HUD position (up/down, centre, RECENTER eye) and go back to the [CONFIG] values",
     "debug.hud_debug_rows": "Show / hide the HUD debug rows (trigger zone, etc.)",
     "gui.debug.drive_status": "Show brake / cruise state",
-    "gui.debug.bus_status": "Show the input/output bus state"
+    "gui.debug.bus_status": "Show the input/output bus state",
+    "log.w.hud.fkey": "  (switch with the F key in the console)"
   }
 }

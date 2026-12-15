@@ -1427,7 +1427,9 @@ class HudPlateOverlay(object):
             print(T('log.hud.hudinfo.03', plate_w=self.plate_w, plate_h=self.plate_h, v3=self.out_w if self._fbo else self.plate_w, v4=self.out_h if self._fbo else self.plate_h, v5=' x2 stereo' if self.stereo else '', v6=len(self.rows), v7=len(self.layout.texts), v8='{:.2f}m {}'.format(self.depth.distance, self.mode if self.far else
                                     ('plate keep-size' if self.depth.keep_size else 'plate'))
                 if self.depth.is_active() else 'off'))
-            print(T('log.hud.hudinfo.05', mode=self._mode_text()))
+            # (0.9.0) コンソールのキーを使わない設定 (debug.keys が false) のときは、F キーの案内を出さない
+            keys_on = bool(load_user_settings(None).get('debug.keys', C.DEBUG_KEYS_ENABLED))
+            print(T('log.hud.hudinfo.05', mode=self._mode_text()) + (T('log.w.hud.fkey') if keys_on else ''))
         except Exception as e:
             print(T('log.hud.huderror.04', exc=type(e).__name__, e=e))
             self.close()
