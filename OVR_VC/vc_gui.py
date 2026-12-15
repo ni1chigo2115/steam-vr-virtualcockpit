@@ -4389,6 +4389,42 @@ class PanelTab(wx.Panel):
             sd['latch'] = False
         self.model_changed(rebuild=False)
 
+    def _set_note(self, st, text):
+        """0.9.0: 説明の文 (灰色) を、今の欄の幅で折り返して出す。全文はマウスを乗せたときにも出す。"""
+        st._raw = text
+        self._wrap_note(st)
+
+    def _note_margin(self, st):
+        for s, m in self._notes:
+            if s is st:
+                return m
+        return 6
+
+    def _wrap_note(self, st):
+        try:
+            raw = getattr(st, '_raw', None)
+            if raw is None:
+                return
+            w = self._note_width if self._note_width > 0 else 340
+            w = max(160, w - self._note_margin(st) - 12)
+            st.SetLabel(_wrap_text(st, raw, w))
+            st.SetToolTip(raw)
+        except Exception:
+            pass
+
+    def on_slot_box_size(self, event):
+        event.Skip()
+        try:
+            w = self.box_slot.GetClientSize()[0]
+            if abs(w - self._note_width) < 8:
+                return
+            self._note_width = w
+            for st, _m in self._notes:
+                self._wrap_note(st)
+            self.box_slot.Layout()
+        except Exception:
+            pass
+
     def _build_slot_box(self, parent):
         p = wx.Panel(parent)
         v = wx.BoxSizer(wx.VERTICAL)
@@ -4397,7 +4433,7 @@ class PanelTab(wx.Panel):
 
         self.row_kind, self.ch_kind = self._mk_row(p, T('gui.panels.kind'), lambda q: wx.Choice(q, choices=[KIND_ITEM]))
         self.row_label, self.txt_label = self._mk_row(p, T('gui.panels.label'), lambda q: wx.TextCtrl(q, size=(170, -1)))
-        self.btn_glyph = wx.Button(self.row_label, label=T('gui.panels.glyph_btn'), size=(46, -1))
+        self.btn_glyph = wx.Button(self.row_label, label=T('gui.panels.glyph_btn'))      # 0.9.0: 幅は文字に合わせる (46 px では「ボタンアイコン…」が切れた)
         self.btn_glyph.SetToolTip(T('gui.panels.glyph_btn.tip'))
         self.row_label.GetSizer().Add(self.btn_glyph, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 6)
         self.lbl_hint = _gray(wx.StaticText(p, label=''))
@@ -4470,6 +4506,12 @@ class PanelTab(wx.Panel):
             p, label=T('gui.panels.options.help')))
         v.Add(self.lbl_misc, 0, wx.LEFT | wx.TOP, 6)
         p.SetSizer(v)
+        # 0.9.0: 説明の文は、欄の幅で折り返し、全文をマウスを乗せたときにも出す (右のプレビューに切れていた)
+        self._notes = [(self.lbl_hint, 130), (self.lbl_glyph, 130), (self.lbl_misc, 6)]
+        self._note_width = 0
+        for st, _m in self._notes:
+            st._raw = st.GetLabel()
+        p.Bind(wx.EVT_SIZE, self.on_slot_box_size)
 
         self.ch_kind.Bind(wx.EVT_CHOICE, self.on_kind)
         self.txt_label.Bind(wx.EVT_TEXT, self.on_form)
@@ -4843,10 +4885,10 @@ class PanelTab(wx.Panel):
         text = self.txt_label.GetValue()
         bad = sorted(set(c for c in label_plain_chars(text) if c not in LABEL_OK_CHARS))
         unknown = [v for k, v in split_label_tokens(text) if k == 'u']
-        self.lbl_hint.SetLabel(T('gui.panels.label.bad_chars').format(' '.join(bad)[:30]) if bad else
-                               T('gui.panels.label.ok_chars'))
+        self._set_note(self.lbl_hint, T('gui.panels.label.bad_chars').format(' '.join(bad)[:30]) if bad else
+                       T('gui.panels.label.ok_chars'))
         if unknown:
-            self.lbl_hint.SetLabel(T('gui.panels.label.unknown_glyph').format(' '.join(unknown)[:40]))
+            self._set_note(self.lbl_hint, T('gui.panels.label.unknown_glyph').format(' '.join(unknown)[:40]))
 
     # ---- フォームの変更 ----
     def on_kind(self, event):
