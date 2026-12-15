@@ -1001,7 +1001,7 @@
     "log.w.cockpit.02": "アナログのフルプル ({:.2f} で押す / {:.2f} で離す)",
     "log.w.cockpit.03": "完了",
     "log.w.cockpit.04": "HUD を作れませんでした (操作は続けられます)",
-    "log.w.cockpit.05": "。ボタンと十字キーは出力する",
+    "log.w.cockpit.05": "。ボタンと十字キーは出力",
     "log.w.cockpit.06": "押せません",
     "log.w.cockpit.07": "離せません",
     "log.w.cockpit.08": " (読み取り専用だったので固定)",
