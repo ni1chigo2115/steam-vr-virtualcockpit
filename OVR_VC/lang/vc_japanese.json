@@ -978,7 +978,7 @@
     "log.cockpit.debug.03": "[Debug] コンソールのキーは無効です (コンフィグの LOG ▸ KEYS か DEBUG_KEYS_ENABLEDで有効化)",
     "log.cockpit.debug.04": "[Debug] キー入力の処理に失敗しました: {exc}: {e}",
     "log.cockpit.debug.05": "[Debug] デバッグが無効のため、{name} は使えません (debug.enabled = false)",
-    "log.cockpit.debug.06": "[Debug] debug.enabled = {v} (読んだ場所: {src})",
+    "log.cockpit.debug.06": "[Debug] debug.enabled = {v} (読み込み先: {src})",
     "log.cockpit.debug.07": "[Debug] プロファイルの debug.enabled は無視しました (vc_user.json だけ読みます)",
     "log.vcgui.01": "[VC] ボタンアイコンフォントを登録できません: {path}",
     "log.vcgui.02": "[VC] ボタンアイコンフォントが使えません (名前が一致しない): {fam}",
