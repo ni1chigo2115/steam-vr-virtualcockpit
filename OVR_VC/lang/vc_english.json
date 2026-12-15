@@ -153,7 +153,7 @@
     "setting.hud.window_width_scale.title": "HUD: HUD window width",
     "setting.hud.window_width_scale.help": "Extra scale for the HUD window width only (0.3-2.0), on top of the overall scale.",
     "setting.hud.mode.title": "HUD display mode (HUD MODE)",
-    "setting.hud.mode.help": "This profile's HUD mode. If not set, uses the global setting (users/vc_user.json), or fakefar if that is not set either.",
+    "setting.hud.mode.help": "This profile's HUD mode. If not set, uses the global setting (users/vc_user.json), or far if that is not set either.",
     "setting.panel.stick_deadzone.title": "Panel: select tilt",
     "setting.panel.stick_deadzone.help": "Tilting the stick at least this much (0.2-0.95) selects a panel item.",
     "setting.panel.stick_release.title": "Panel: return tilt",

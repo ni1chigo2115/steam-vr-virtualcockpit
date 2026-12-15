@@ -153,7 +153,7 @@
     "setting.hud.window_width_scale.title": "HUD: HUD覗き窓の横幅",
     "setting.hud.window_width_scale.help": "全体倍率に加えて、HUD覗き窓の横幅だけに掛ける倍率。(0.3〜2.0) 横に長く・短くできます。",
     "setting.hud.mode.title": "HUD表示方式(HUD MODE)",
-    "setting.hud.mode.help": "このプロファイルのHUD表示方式です。指定がなければ全体設定(users/vc_user.json)を使用し、それもなければ既定のfakefarです。",
+    "setting.hud.mode.help": "このプロファイルのHUD表示方式です。指定がなければ全体設定(users/vc_user.json)を使用し、それもなければ既定のfarです。",
     "setting.panel.stick_deadzone.title": "パネル: 選択開始の傾斜量",
     "setting.panel.stick_deadzone.help": "スティックをこの傾斜量(0.2〜0.95)以上倒すと、パネル項目を選びます。",
     "setting.panel.stick_release.title": "パネル: 戻したとみなす傾斜量",
