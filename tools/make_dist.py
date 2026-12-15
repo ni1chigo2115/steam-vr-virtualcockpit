@@ -150,7 +150,7 @@ set PYTHONDONTWRITEBYTECODE=1
 pause
 """
 BAT_CONSOLE = """@echo off
-rem VC console only
+rem Settings Console only
 cd /d "%~dp0app"
 set PYTHONDONTWRITEBYTECODE=1
 start "" ..\\runtime\\pythonw.exe -m OVR_VC.vc_gui
