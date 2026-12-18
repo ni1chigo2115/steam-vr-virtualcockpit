@@ -1558,11 +1558,11 @@ class InputLayer(object):
             return
         pov = bool(self.values['left.pov_mode'])
         direction = self.values['right.stick_dir']
-        if not pov and 'right_game' in (self.panels or {}):
-            direction = 5     # 0.1.34: 右パネルがある間、十字キーモードでないときのボタンは出さない (パネルの項目が代わり)
         btns = self.settings.get('dpad.buttons', C.DPAD_BUTTONS)  # 0.1.45: 既定は POV だけ (ボタンは出さない)
         if not (isinstance(btns, list) and len(btns) == 4):
             btns = []
+        if not pov and not btns and 'right_game' in (self.panels or {}):
+            direction = 5     # 0.1.34: 右パネルがある間、十字キーモードでないときのボタンは出さない (パネルの項目が代わり)。0.9.1: dpad.buttons を設定したときは、その意図を優先して抑えない (Project Wingman、Issue #190)
         self.owner._dpad_output(pov, direction, 'in:right.stick_dir', btns, args.get('pov', 1))
 
     def status_lines(self):
