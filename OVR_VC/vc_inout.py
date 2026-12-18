@@ -1561,8 +1561,11 @@ class InputLayer(object):
         btns = self.settings.get('dpad.buttons', C.DPAD_BUTTONS)  # 0.1.45: 既定は POV だけ (ボタンは出さない)
         if not (isinstance(btns, list) and len(btns) == 4):
             btns = []
-        if not pov and not btns and 'right_game' in (self.panels or {}):
-            direction = 5     # 0.1.34: 右パネルがある間、十字キーモードでないときのボタンは出さない (パネルの項目が代わり)。0.9.1: dpad.buttons を設定したときは、その意図を優先して抑えない (Project Wingman、Issue #190)
+        if 'right_game' in (self.panels or {}):
+            if not pov:
+                direction = 5     # 0.1.34: 右パネルがある間、十字キーモードでないときのボタンは出さない (同じ倒しがパネルの項目選びに効くため)
+            elif btns:
+                pov = False       # 0.9.1: POV が使えないゲーム向け。十字キーモード (左のメニューに触れている間。右パネルは止まる) では、POV の代わりに dpad.buttons を出す (Issue #190)
         self.owner._dpad_output(pov, direction, 'in:right.stick_dir', btns, args.get('pov', 1))
 
     def status_lines(self):
