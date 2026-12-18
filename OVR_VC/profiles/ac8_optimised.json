@@ -3,8 +3,8 @@
   "format_version": 1,
   "profile": {
     "id": "ac8_optimised",
-    "name": "AC8 (左右パネル：感度調整)",
-    "note": "Acecombat8向けの感度調整済みプロファイル、ピッチが重いので緩めに、ロールは過敏になりすぎないように調整。重すぎる操作は切り捨て"
+    "name": "AC8 (tuned sensitivity)",
+    "note": "Ace Combat 8 with tuned sensitivity. The game barely reacts to small inputs and responds with a delay, so an anti-deadzone skips the small range for a quicker response. Softer pitch (it feels heavy), roll kept from getting twitchy."
   },
   "settings": {
     "brake.curve": 1.8,

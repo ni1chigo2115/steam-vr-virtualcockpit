@@ -3,8 +3,8 @@
   "format_version": 1,
   "profile": {
     "id": "default",
-    "name": "既定 (v0.1.24 と同じ割り当て)",
-    "note": "コードの既定の割り当てを全部 JSON で書いたもの。base = none なので、ここに書いた行だけが使われる"
+    "name": "Default (built-in bindings)",
+    "note": "All built-in default bindings written out (base = none, so only these lines are used). A starting point for your own profile."
   },
   "settings": {
     "input.trigger_half": 0.25,

@@ -5,7 +5,7 @@ vc_lang.py (0.1.63 2026-12-07): 言語ファイルを読んで、id から表示
 
   - 言語ファイル: このフォルダの lang/vc_<名前>.json (例 vc_japanese.json、vc_english.json)。置くだけで選べる。
       {"format": "vc-lang", "format_version": 1, "language": "English", "strings": {"<id>": "<文字>", ...}}
-  - 選ぶ設定: users/vc_user.json の settings の 'ui.language' (名前 = vc_ と .json の間。既定 'japanese')。
+  - 選ぶ設定: users/vc_user.json の settings の 'ui.language' (名前 = vc_ と .json の間。既定 'english')。
   - 呼び方: T('gui.tab.log') / T('log.engine.stop', why='...')。差し込む値は名前つきの {why} だけ (訳で語順が変わるため)。
   - 選んだ言語に無い id は日本語 (基準) の文字、日本語にも無ければ id そのものを返す (落とさない)。足りない id は 1 回だけ知らせる。
 """
@@ -22,6 +22,7 @@ except ImportError:                        # 直接動かしたとき
 
 LANG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lang')   # [CONFIG] 言語ファイルの置き場所
 BASE_LANGUAGE = 'japanese'                 # [CONFIG] 基準の言語 (全部の id がある。足りない訳はこれで出す)
+DEFAULT_LANGUAGE = 'english'               # [CONFIG] 設定 ui.language が無いときに使う言語 (本人 12-15: 配布の既定は英語)
 def _user_json():
     """(0.1.70) users/vc_user.json の場所。読むのも書くのも、vc_paths.py が決めた 1 か所だけ (読む先と書く先がずれない)。無ければ None。"""
     d = vc_paths.users_dir()
@@ -105,9 +106,9 @@ def save_user_setting(key, value):
 
 
 def user_language():
-    """users/vc_user.json の 'ui.language' (無ければ BASE_LANGUAGE)。"""
+    """users/vc_user.json の 'ui.language' (無ければ DEFAULT_LANGUAGE)。"""
     v = user_setting('ui.language')
-    return v if isinstance(v, str) and v else BASE_LANGUAGE
+    return v if isinstance(v, str) and v else DEFAULT_LANGUAGE
 
 
 def save_user_language(name):

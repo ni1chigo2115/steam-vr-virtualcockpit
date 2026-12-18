@@ -3,7 +3,8 @@
   "format_version": 1,
   "profile": {
     "id": "SKYROGUE",
-    "name": "SKYROGUE"
+    "name": "Skyrogue",
+    "note": "Settings for Skyrogue."
   },
   "settings": {
     "brake.curve": 1.8,

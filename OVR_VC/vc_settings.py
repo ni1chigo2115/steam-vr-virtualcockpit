@@ -91,7 +91,7 @@ SETTINGS = [
     ('panel.text_scale', 'PANEL_TEXT_SCALE', 'float', 1.0, 0.5, 2.0, None, 0.05, 'drive'),
     ('hud.window_scale', 'HUD_WINDOW_SCALE', 'float', 1.0, 0.3, 1.5, None, 0.02, 'drive'),
     ('hud.window_width_scale', 'HUD_WINDOW_WIDTH_SCALE', 'float', 1.0, 0.3, 2.0, None, 0.02, 'drive'),
-    ('hud.mode', None, 'choice', 'fakefar', None, None, ['fakefar', 'far', 'plate'], None, 'profile'),
+    ('hud.mode', None, 'choice', 'far', None, None, ['fakefar', 'far', 'plate'], None, 'profile'),
     ('panel.stick_deadzone', 'PANEL_STICK_DEADZONE', 'float', 0.6, 0.2, 0.95, None, 0.01, 'drive'),
     ('panel.stick_release', 'PANEL_STICK_RELEASE', 'float', 0.45, 0.1, 0.9, None, 0.01, 'drive'),
     ('panel.select_alpha', 'PANEL_SELECT_ALPHA', 'float', 0.78, 0.0, 1.0, None, 0.05, 'drive'),
@@ -170,7 +170,7 @@ SETTINGS = [
     ('pad.multibutton_trackpad', None, 'bool', True, None, None, None, None, 'user'),
     ('pad.multibutton_trackpad_center_haptic', None, 'bool', True, None, None, None, None, 'user'),
     ('pad.touchpad_always_updates', None, 'bool', True, None, None, None, None, 'user'),
-    ('pad.joystick_updates_only_when_grabbed', None, 'bool', False, None, None, None, None, 'user'),
+    ('pad.joystick_updates_only_when_grabbed', None, 'bool', True, None, None, None, None, 'user'),
     ('pad.joystick_grabbing_switch', None, 'bool', False, None, None, None, None, 'user'),
 ]
 

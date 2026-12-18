@@ -62,6 +62,10 @@ jobs:
         run: |
           python3 head/tools/check_settings.py head
 
+      - name: 言語ファイルの文体を確かめる (英語の Claude 語除け、日本語の言い回し)
+        run: |
+          python3 head/tools/check_lang_style.py head
+
       - name: 本体を偽物の部品で import し、設定の通り道を確かめる
         run: |
           python3 head/tools/check_stub_import.py head
