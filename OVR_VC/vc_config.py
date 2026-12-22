@@ -818,10 +818,10 @@ STICK_DEADZONE_Z = 0.0                     # [CONFIG] (0.1.47) 操縦桿のひ�
 STICK_RAMP_MIN_X = 0.0                     # [CONFIG] (0.1.49) ロール (vJoy X) の出力ランプの最小値 0〜0.5。'stick.ramp_min_x'
 STICK_RAMP_MIN_Y = 0.0                     # [CONFIG] (0.1.49) ピッチ (vJoy Y) の出力ランプの最小値 0〜0.5。'stick.ramp_min_y'
 STICK_RAMP_MAX_X = 1.0                     # [CONFIG] (0.1.49) ロールの出力ランプの最大値 0.5〜1 (1 = 端まで倒して端)。'stick.ramp_max_x'
-STICK_MAX_ANGLE_X = 60.0                   # [CONFIG] (0.1.50) ロール: この角度 [度] まで傾けると vJoy X が端。小さいほど敏感。'stick.max_angle_x'
-STICK_MAX_ANGLE_Y = 60.0                   # [CONFIG] (0.1.50) ピッチ: この角度まで傾けると vJoy Y が端。'stick.max_angle_y'
+STICK_MAX_ANGLE_X = 45.0                   # [CONFIG] (0.1.50) ロール: この角度 [度] まで傾けると vJoy X が端。小さいほど敏感。'stick.max_angle_x'
+STICK_MAX_ANGLE_Y = 45.0                   # [CONFIG] (0.1.50) ピッチ: この角度まで傾けると vJoy Y が端。'stick.max_angle_y'
 STICK_ANGLE_MODE = 'rotvec'                # [CONFIG] (0.9.1) 操縦桿の角度の計算: 'rotvec' = 回転ベクトル (今まで) / 'sacc' = SACC と同じ式 (上と前の向きから出す)。'stick.angle_mode'
-STICK_MAX_ANGLE_Z = 60.0                   # [CONFIG] (0.1.50) ヨー (ひねり): この角度まで傾けると vJoy Z が端 (ヨーが敏感なら大きく)。'stick.max_angle_z'
+STICK_MAX_ANGLE_Z = 45.0                   # [CONFIG] (0.1.50) ヨー (ひねり): この角度まで傾けると vJoy Z が端 (ヨーが敏感なら大きく)。'stick.max_angle_z'
 STICK_RAMP_MAX_Y = 1.0                     # [CONFIG] (0.1.49) ピッチの出力ランプの最大値 0.5〜1。'stick.ramp_max_y'
 
 # (0.1.47) VIEW: パネルの項目 (命令 'view') を実行している間 (押しっぱなしの間)、頭の向きを vJoy の RX / RY に出す (視点の移動)。

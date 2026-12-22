@@ -737,6 +737,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self.grabbable_x = Throttle(size=1, starting=0.5)
         self.grabbable_y = Throttle(size=1, starting=0.5)
         self.grabbable_z = Throttle(size=1, starting=0.5)
+        for _g in (self.grabbable_x, self.grabbable_y, self.grabbable_z):
+            _g.set_sensitivity(1.0)     # 0.9.2: Throttle は引数の感度を見ず 1.4 固定だったため、角度の範囲が 1.4 分の 1 に縮んでいた (60 度のはずが約 43 度で端)。操縦桿は 1.0 にする
 
         self._joystick_grabbed = False
         self.grab_base_q = None
