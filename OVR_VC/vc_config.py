@@ -18,7 +18,7 @@ from OVR_VC import vc_paths as _P     # (0.1.81) 一時ファイルの置き場 
 
 # スティック(右コントローラー)の姿勢の扱い
 JOY_LEGACY_SCALING = False          # [CONFIG] True: 旧計算(角度×sin(θ/2))に戻す。新旧の比較用
-JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントローラーの向きに軸をそろえる (プレイエリアの向きに依存しない)
+JOY_ALIGN_TO_GRAB_HEADING = False  # [CONFIG] True: つかんだ瞬間のコントローラーの向きに軸をそろえる (プレイエリアの向きに依存しない)
 
 # --- HUD板(1枚の板)の位置と大きさ -------------------------------------------------
 # 基準点 = 下の「操作インジゲータ」「通知インジゲータ」の位置を測る原点。z が板の奥行き位置 (頭からの距離)。
@@ -820,7 +820,7 @@ STICK_RAMP_MIN_Y = 0.0                     # [CONFIG] (0.1.49) ピッチ (vJoy Y
 STICK_RAMP_MAX_X = 1.0                     # [CONFIG] (0.1.49) ロールの出力ランプの最大値 0.5〜1 (1 = 端まで倒して端)。'stick.ramp_max_x'
 STICK_MAX_ANGLE_X = 45.0                   # [CONFIG] (0.1.50) ロール: この角度 [度] まで傾けると vJoy X が端。小さいほど敏感。'stick.max_angle_x'
 STICK_MAX_ANGLE_Y = 45.0                   # [CONFIG] (0.1.50) ピッチ: この角度まで傾けると vJoy Y が端。'stick.max_angle_y'
-STICK_ANGLE_MODE = 'rotvec'                # [CONFIG] (0.9.1) 操縦桿の角度の計算: 'rotvec' = 回転ベクトル (今まで) / 'sacc' = SACC と同じ式 (上と前の向きから出す)。'stick.angle_mode'
+STICK_ANGLE_MODE = 'sacc'                  # [CONFIG] (0.9.1) 操縦桿の角度の計算: 'sacc' (既定) = SACC と同じ式 / 'rotvec' = 回転ベクトル (0.9.0 まで)。sacc は上と前の向きから角度を出す。'stick.angle_mode'
 STICK_MAX_ANGLE_Z = 45.0                   # [CONFIG] (0.1.50) ヨー (ひねり): この角度まで傾けると vJoy Z が端 (ヨーが敏感なら大きく)。'stick.max_angle_z'
 STICK_RAMP_MAX_Y = 1.0                     # [CONFIG] (0.1.49) ピッチの出力ランプの最大値 0.5〜1。'stick.ramp_max_y'
 
