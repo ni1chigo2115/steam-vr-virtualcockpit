@@ -88,7 +88,9 @@
     "hud.crosshair_dot_px": 4.833,
     "hud.indicator_wide_y_deg": -10.0,
     "hud.indicator_wide_x_deg": -12.7,
-    "hud.bank_radius_deg": 11.8
+    "hud.bank_radius_deg": 11.8,
+    "stick.angle_mode": "sacc",
+    "exp.joy_align_to_grab_heading": false
   },
   "input": {
     "base": "default",

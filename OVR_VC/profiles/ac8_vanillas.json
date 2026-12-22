@@ -90,7 +90,9 @@
     "hud.indicator_wide_x_deg": -12.7,
     "hud.bank_radius_deg": 11.8,
     "stick.adz_buffer": 0.0,
-    "dpad.buttons": null
+    "dpad.buttons": null,
+    "stick.angle_mode": "sacc",
+    "exp.joy_align_to_grab_heading": false
   },
   "input": {
     "base": "default",

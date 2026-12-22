@@ -12,7 +12,9 @@
     "input.trigger_release": 0.1,
     "input.trigger_button_from": "analog",
     "input.trigger_mode": "lock",
-    "input.trigger_haptic": true
+    "input.trigger_haptic": true,
+    "stick.angle_mode": "sacc",
+    "exp.joy_align_to_grab_heading": false
   },
   "input": {
     "base": "none",

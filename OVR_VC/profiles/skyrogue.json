@@ -78,7 +78,9 @@
     "hud.bank_center": true,
     "hud.mnvr_buttons": [
       20
-    ]
+    ],
+    "stick.angle_mode": "sacc",
+    "exp.joy_align_to_grab_heading": false
   },
   "input": {
     "base": "default",

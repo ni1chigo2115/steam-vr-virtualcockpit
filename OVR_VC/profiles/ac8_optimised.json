@@ -92,7 +92,9 @@
     "stick.adz_buffer": 0.015,
     "dpad.buttons": null,
     "stick.ramp_min_x": 0.01,
-    "stick.ramp_min_y": 0.04
+    "stick.ramp_min_y": 0.04,
+    "stick.angle_mode": "sacc",
+    "exp.joy_align_to_grab_heading": false
   },
   "input": {
     "base": "default",
