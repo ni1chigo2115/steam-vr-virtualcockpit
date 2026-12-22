@@ -94,6 +94,8 @@
     "setting.stick.max_angle_y.help": "この角度まで傾けると出力が最大値に達します。小さいほど敏感です。(単位: 度、10〜120)",
     "setting.stick.max_angle_z.title": "角度範囲: ひねり(ヨー)",
     "setting.stick.max_angle_z.help": "この角度までひねると出力が最大値に達します。ヨーが敏感なら大きくしてください。(単位: 度、10〜120)",
+    "setting.stick.angle_mode.title": "角度の計算方法",
+    "setting.stick.angle_mode.help": "操縦桿の角度の計算方法です。rotvec = 回転ベクトル(既定、今までと同じ)。sacc = SACCと同じ式(操縦桿の上と前の向きから計算)。SACCと角度の感じが違うときに試してください。",
     "setting.throttle.sensitivity.title": "スロットル: 感度",
     "setting.throttle.sensitivity.help": "スロットルの移動量 = 手の移動量 × 設定値。値が大きいほど、0～100%までの手の移動量が少なくなります(既定の1.4は約21cm、範囲は0.3～5)",
     "setting.throttle.accel_threshold.title": "スロットル: 黄色領域への押し込み",

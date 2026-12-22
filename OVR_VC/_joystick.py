@@ -53,7 +53,7 @@ from OVR_VC.vc_hud import (hud_debug_command, _read_head_pose, HudGLContext, Hud
 from OVR_VC.vc_inout import (VirtualDPad, InputBus, INPUT_PROFILE_DIR, startup_profile_file, load_input_profile, list_input_profiles,
                              PanelState, assist_cfg, InputLayer, vjoy_axis_id)
 # (0.1.77) 計算だけの道具は vc_math.py
-from OVR_VC.vc_math import get_controller_quaternion, deadzone_centered, ramp_centered, anti_deadzone_centered, anti_deadzone_one_sided
+from OVR_VC.vc_math import get_controller_quaternion, deadzone_centered, ramp_centered, anti_deadzone_centered, anti_deadzone_one_sided, stick_angles_sacc
 # (0.1.77) パネルの描画とコンフィグモードは vc_panel.py
 from OVR_VC.vc_panel import ConfigPanelState, CONFIG_LABELS, config_value_text, ConfigMode, panel_bg_shape, draw_panel_image
 from OVR_VC.vc_settings import (load_user_settings, save_user_setting, ENGINE_SETTINGS, DRIVE_ASSIST_SETTINGS, _assist_setting)   # (0.1.75) users/ の設定ファイルの読み書きは vc_usersettings.py
@@ -1922,12 +1922,15 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         ワールド座標の回転ベクトルは x=右(ピッチ) / y=上(ヨー) / z=手前(ロール)。
         以前は y を「roll」、z を「yaw」と呼んでいたが、実際は逆だった (出力先の振り分けは結果的に正しかった)。"""
         q_rel = q_curr.multiply(self.grab_base_q.conjugate())
-        rx, ry, rz = q_rel.to_rotation_vector_deg()
-        if C.JOY_ALIGN_TO_GRAB_HEADING:
-            c, s = math.cos(self.grab_heading), math.sin(self.grab_heading)
-            rx, rz = rx * c - rz * s, rx * s + rz * c      # 縦軸まわりに -heading 回して軸をそろえる
         a = getattr(self, 'assist', None)                   # 0.1.50: 角度の範囲は設定 stick.max_angle_x/y/z (無ければ属性)
         c = a.cfg if a is not None else {}
+        if c.get('stick.angle_mode', C.STICK_ANGLE_MODE) == 'sacc':     # 0.9.1: SACC と同じ式 (上と前の向きから出す)
+            rx, rz, ry = stick_angles_sacc(q_rel, self.grab_heading, C.JOY_ALIGN_TO_GRAB_HEADING)
+        else:
+            rx, ry, rz = q_rel.to_rotation_vector_deg()
+            if C.JOY_ALIGN_TO_GRAB_HEADING:
+                cs, sn = math.cos(self.grab_heading), math.sin(self.grab_heading)
+                rx, rz = rx * cs - rz * sn, rx * sn + rz * cs      # 縦軸まわりに -heading 回して軸をそろえる
         mp = float(c.get('stick.max_angle_y', self.max_angle_pitch))
         mr = float(c.get('stick.max_angle_x', self.max_angle_roll))
         my = float(c.get('stick.max_angle_z', self.max_angle_yaw))

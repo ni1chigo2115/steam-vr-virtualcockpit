@@ -94,6 +94,8 @@
     "setting.stick.max_angle_y.help": "Tilting to this angle [deg] gives full output. Smaller = more sensitive (10-120).",
     "setting.stick.max_angle_z.title": "Angle range: yaw",
     "setting.stick.max_angle_z.help": "Twisting to this angle [deg] gives full output. Raise it if yaw is too sensitive (10-120).",
+    "setting.stick.angle_mode.title": "Angle calculation",
+    "setting.stick.angle_mode.help": "How the stick angle is calculated. rotvec = rotation vector (default, same as before). sacc = the same formula as SACC (from the up and forward directions of the stick). Try sacc if the angles feel different from SACC.",
     "setting.throttle.sensitivity.title": "Throttle: sensitivity",
     "setting.throttle.sensitivity.help": "Throttle movement = hand movement x this value. Larger means less hand travel for 0-100% (default 1.4 is about 21 cm; range 0.3-5).",
     "setting.throttle.accel_threshold.title": "Throttle: push into yellow",

@@ -62,6 +62,7 @@ SETTINGS = [
     ('stick.max_angle_x', 'STICK_MAX_ANGLE_X', 'float', 60.0, 10.0, 120.0, None, 1.0, 'drive'),
     ('stick.max_angle_y', 'STICK_MAX_ANGLE_Y', 'float', 60.0, 10.0, 120.0, None, 1.0, 'drive'),
     ('stick.max_angle_z', 'STICK_MAX_ANGLE_Z', 'float', 60.0, 10.0, 120.0, None, 1.0, 'drive'),
+    ('stick.angle_mode', 'STICK_ANGLE_MODE', 'choice', 'rotvec', None, None, ['rotvec', 'sacc'], None, 'drive'),
     ('throttle.sensitivity', 'THROTTLE_SENSITIVITY', 'float', 1.4, 0.3, 5.0, None, 0.1, 'drive'),
     ('throttle.accel_threshold', 'THROTTLE_ACCEL_THRESHOLD', 'float', 0.018, 0.0, 0.2, None, 0.002, 'drive'),
     ('throttle.rxry_output', 'THROTTLE_RXRY_OUTPUT', 'bool', True, None, None, None, None, 'drive'),
@@ -316,6 +317,7 @@ ENGINE_SETTINGS = dict((r[KEY], r[DEFAULT]) for r in SETTINGS if r[WHERE] == 'en
 
 # --- (0.1.76) 設定の読み方 (ブレーキ・クルーズ・視点などの選べる値と、プロファイルの settings を読む関数)。_joystick の DriveAssist とコンフィグ (vc_panel) が使う ---
 VIEW_REFS = ('hud', 'room')
+STICK_ANGLE_MODES = ('rotvec', 'sacc')      # 0.9.1: stick.angle_mode
 VIEW_DOUBLES = ('button', 'key', 'off')
 THROTTLE_MODES = ('A', 'B')
 BRAKE_METHODS = ('pseudo', 'axis', 'button')
