@@ -9,6 +9,7 @@
   "settings": {
     "brake.curve": 1.8,
     "brake.max": 0.5,
+    "throttle.rxry_output": false,
     "brake.smooth_sec": 0.065,
     "view.ref": "room",
     "view.range_yaw_deg": 50.0,
