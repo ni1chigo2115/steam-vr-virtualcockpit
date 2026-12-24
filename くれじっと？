@@ -1,0 +1,21 @@
+Claude (team of multiple agents): Design, planning, coding, design work, consultation, translation, etc.
+Grok (free plan): Design consultation
+GPT (free plan): Design consultation, some planning
+Gemini (free plan): Early-stage development coding, design consultation
+Muse (free plan): Design consultation, general consultation, translation, review, some coding, planning, design planning, etc.
+Me: Profile configuration, some code setup, coding, planning, overall direction, translation text configuration, image file creation, font selection, app design, etc.
+--
+Sacchan: Creator of the SACC FlightSystem—a major source of inspiration for this project.
+mdovgialo and the SteamVRWheel team: Creators of SteamVRWheel—the project upon which this work is based.
+kenbou1911: Author of the original fork that served as the prototype for the throttle control system.
+
+Claude（複数のエージェントチーム）：設計、プランニング、コード、デザイン、相談、翻訳、他
+Grok（無料プラン）：設計相談
+GPT（無料プラン）：設計相談、一部プランニング
+Gemini(無料プラン)：極めて開発初期のコーディング、設計相談（Githubへの対応が弱いためお役御免）
+Muse（無料プラン）：設計相談、相談、翻訳、見直し、一部コーディング、プランニング、デザインプランニング、他。
+Me：プロファイルの設定、一部コード設定、コーディング、プランニング、総指揮、翻訳テキスト設定、画像ファイルの制作、フォント選定、アプリデザイン、他
+--
+Sacchan：偉大なインスパイア元プロジェクト、SACC FlightSystemの制作者
+mdovgialo他SteamVRWheelチーム：偉大な改変元プロジェクトSteamVRWheelの制作者たち。
+kenbou1911：スロットル操作システムの原型フォークを作った作者。
