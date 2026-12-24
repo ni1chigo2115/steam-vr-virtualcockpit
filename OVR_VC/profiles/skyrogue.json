@@ -3,7 +3,8 @@
   "format_version": 1,
   "profile": {
     "id": "SKYROGUE",
-    "name": "SKYROGUE"
+    "name": "Skyrogue",
+    "note": "Settings for Skyrogue."
   },
   "settings": {
     "brake.curve": 1.8,
@@ -77,7 +78,9 @@
     "hud.bank_center": true,
     "hud.mnvr_buttons": [
       20
-    ]
+    ],
+    "stick.angle_mode": "sacc",
+    "exp.joy_align_to_grab_heading": false
   },
   "input": {
     "base": "default",

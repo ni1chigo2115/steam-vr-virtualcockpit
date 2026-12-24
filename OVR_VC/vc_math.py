@@ -194,3 +194,24 @@ def anti_deadzone_one_sided(v, adz, buf):
     if v <= buf:
         return 0.0
     return adz + (1.0 - adz) * min(1.0, (v - buf) / max(1e-6, 1.0 - buf))
+
+
+def stick_angles_sacc(q, heading=0.0, align=True):
+    """(0.9.1) 操縦桿の角度を SACC と同じ式で求める (stick.angle_mode = 'sacc')。返り値 = (pitch, roll, yaw) の度。
+    q = つかんだ姿勢からの回転 (Quaternion)。align のときは、q の (x, z) を heading で回す (回転ベクトルの式の rx, rz と同じ回し方)。
+    回した q で上 u = (0, 1, 0) と前 f = (0, 0, -1) を回し、pitch = asin(u.z)、roll = -asin(u.x)、yaw = -asin(f.x)。
+    SACC の SaccAirVehicle.cs 1056〜1071 行の式 (作業所 構想メモ/操縦桿の軸ズレ_2026-12-22.md)。"""
+    n = math.sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z)
+    if n < 1e-9:
+        return 0.0, 0.0, 0.0
+    w, x, y, z = q.w / n, q.x / n, q.y / n, q.z / n
+    if align:
+        c, s = math.cos(heading), math.sin(heading)
+        x, z = x * c - z * s, x * s + z * c
+    ux = 2.0 * (x * y - w * z)
+    uz = 2.0 * (y * z + w * x)
+    fx = -2.0 * (x * z + w * y)
+
+    def _asin_deg(v):
+        return math.degrees(math.asin(max(-1.0, min(1.0, v))))
+    return _asin_deg(uz), -_asin_deg(ux), -_asin_deg(fx)

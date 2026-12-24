@@ -59,9 +59,10 @@ SETTINGS = [
     ('stick.ramp_min_y', 'STICK_RAMP_MIN_Y', 'float', 0.0, 0.0, 0.5, None, 0.01, 'drive'),
     ('stick.ramp_max_x', 'STICK_RAMP_MAX_X', 'float', 1.0, 0.5, 1.0, None, 0.01, 'drive'),
     ('stick.ramp_max_y', 'STICK_RAMP_MAX_Y', 'float', 1.0, 0.5, 1.0, None, 0.01, 'drive'),
-    ('stick.max_angle_x', 'STICK_MAX_ANGLE_X', 'float', 60.0, 10.0, 120.0, None, 1.0, 'drive'),
-    ('stick.max_angle_y', 'STICK_MAX_ANGLE_Y', 'float', 60.0, 10.0, 120.0, None, 1.0, 'drive'),
-    ('stick.max_angle_z', 'STICK_MAX_ANGLE_Z', 'float', 60.0, 10.0, 120.0, None, 1.0, 'drive'),
+    ('stick.max_angle_x', 'STICK_MAX_ANGLE_X', 'float', 45.0, 10.0, 120.0, None, 1.0, 'drive'),
+    ('stick.max_angle_y', 'STICK_MAX_ANGLE_Y', 'float', 45.0, 10.0, 120.0, None, 1.0, 'drive'),
+    ('stick.max_angle_z', 'STICK_MAX_ANGLE_Z', 'float', 45.0, 10.0, 120.0, None, 1.0, 'drive'),
+    ('stick.angle_mode', 'STICK_ANGLE_MODE', 'choice', 'sacc', None, None, ['rotvec', 'sacc'], None, 'drive'),
     ('throttle.sensitivity', 'THROTTLE_SENSITIVITY', 'float', 1.4, 0.3, 5.0, None, 0.1, 'drive'),
     ('throttle.accel_threshold', 'THROTTLE_ACCEL_THRESHOLD', 'float', 0.018, 0.0, 0.2, None, 0.002, 'drive'),
     ('throttle.rxry_output', 'THROTTLE_RXRY_OUTPUT', 'bool', True, None, None, None, None, 'drive'),
@@ -91,7 +92,7 @@ SETTINGS = [
     ('panel.text_scale', 'PANEL_TEXT_SCALE', 'float', 1.0, 0.5, 2.0, None, 0.05, 'drive'),
     ('hud.window_scale', 'HUD_WINDOW_SCALE', 'float', 1.0, 0.3, 1.5, None, 0.02, 'drive'),
     ('hud.window_width_scale', 'HUD_WINDOW_WIDTH_SCALE', 'float', 1.0, 0.3, 2.0, None, 0.02, 'drive'),
-    ('hud.mode', None, 'choice', 'fakefar', None, None, ['fakefar', 'far', 'plate'], None, 'profile'),
+    ('hud.mode', None, 'choice', 'far', None, None, ['fakefar', 'far', 'plate'], None, 'profile'),
     ('panel.stick_deadzone', 'PANEL_STICK_DEADZONE', 'float', 0.6, 0.2, 0.95, None, 0.01, 'drive'),
     ('panel.stick_release', 'PANEL_STICK_RELEASE', 'float', 0.45, 0.1, 0.9, None, 0.01, 'drive'),
     ('panel.select_alpha', 'PANEL_SELECT_ALPHA', 'float', 0.78, 0.0, 1.0, None, 0.05, 'drive'),
@@ -153,7 +154,7 @@ SETTINGS = [
     ('exp.panel_press_sec', 'PANEL_PRESS_SEC', 'float', 0.1, 0.02, 1.0, None, 0.01, 'startup_live'),
     ('exp.config_gesture_sec', 'CONFIG_GESTURE_SEC', 'float', 1.5, 0.5, 5.0, None, 0.1, 'startup_live'),
     ('exp.joy_legacy_scaling', 'JOY_LEGACY_SCALING', 'bool', False, None, None, None, None, 'startup_live'),
-    ('exp.joy_align_to_grab_heading', 'JOY_ALIGN_TO_GRAB_HEADING', 'bool', True, None, None, None, None, 'startup_live'),
+    ('exp.joy_align_to_grab_heading', 'JOY_ALIGN_TO_GRAB_HEADING', 'bool', False, None, None, None, None, 'startup_live'),
     ('exp.hud_opacity', 'HUD_OPACITY', 'float', 0.85, 0.1, 1.0, None, 0.05, 'startup'),
     ('exp.hud_softness', 'HUD_SOFTNESS', 'float', 0.15, 0.0, 1.0, None, 0.05, 'startup'),
     ('exp.hud_render_scale', 'HUD_RENDER_SCALE', 'float', 1.5, 0.5, 3.0, None, 0.1, 'startup'),
@@ -170,7 +171,7 @@ SETTINGS = [
     ('pad.multibutton_trackpad', None, 'bool', True, None, None, None, None, 'user'),
     ('pad.multibutton_trackpad_center_haptic', None, 'bool', True, None, None, None, None, 'user'),
     ('pad.touchpad_always_updates', None, 'bool', True, None, None, None, None, 'user'),
-    ('pad.joystick_updates_only_when_grabbed', None, 'bool', False, None, None, None, None, 'user'),
+    ('pad.joystick_updates_only_when_grabbed', None, 'bool', True, None, None, None, None, 'user'),
     ('pad.joystick_grabbing_switch', None, 'bool', False, None, None, None, None, 'user'),
 ]
 
@@ -316,6 +317,7 @@ ENGINE_SETTINGS = dict((r[KEY], r[DEFAULT]) for r in SETTINGS if r[WHERE] == 'en
 
 # --- (0.1.76) 設定の読み方 (ブレーキ・クルーズ・視点などの選べる値と、プロファイルの settings を読む関数)。_joystick の DriveAssist とコンフィグ (vc_panel) が使う ---
 VIEW_REFS = ('hud', 'room')
+STICK_ANGLE_MODES = ('rotvec', 'sacc')      # 0.9.1: stick.angle_mode
 VIEW_DOUBLES = ('button', 'key', 'off')
 THROTTLE_MODES = ('A', 'B')
 BRAKE_METHODS = ('pseudo', 'axis', 'button')

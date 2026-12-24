@@ -18,7 +18,7 @@ from OVR_VC import vc_paths as _P     # (0.1.81) 一時ファイルの置き場 
 
 # スティック(右コントローラー)の姿勢の扱い
 JOY_LEGACY_SCALING = False          # [CONFIG] True: 旧計算(角度×sin(θ/2))に戻す。新旧の比較用
-JOY_ALIGN_TO_GRAB_HEADING = True   # [CONFIG] つかんだ瞬間のコントローラーの向きに軸をそろえる (プレイエリアの向きに依存しない)
+JOY_ALIGN_TO_GRAB_HEADING = False  # [CONFIG] True: つかんだ瞬間のコントローラーの向きに軸をそろえる (プレイエリアの向きに依存しない)
 
 # --- HUD板(1枚の板)の位置と大きさ -------------------------------------------------
 # 基準点 = 下の「操作インジゲータ」「通知インジゲータ」の位置を測る原点。z が板の奥行き位置 (頭からの距離)。
@@ -308,7 +308,7 @@ HUD_PANEL_KNOCKOUT = True                  # [CONFIG] 線・文字の下だけ�
 
 # --- 奥行き表示 (視差) ―― 戦闘機のHUD / ホログラフィックサイトのような見え方 ------------------
 # HUD_DEPTH_MODE で見せ方を選ぶ (3種類。実行中もコンソールの F キー / set_mode() で切り替えられる):
-#   'fakefar' (通常・既定) HUD のオーバーレイを板の少し奥 (HUD_FAKEFAR_DIST_M) に置き、そこから 20m 先に見えるよう描き直す。
+#   'fakefar' HUD のオーバーレイを板の少し奥 (HUD_FAKEFAR_DIST_M) に置き、そこから 20m 先に見えるよう描き直す。
 #             SteamVR 2.17 以降 + Quest などのストリーミングでは、オーバーレイの重なりが描画順の番号ではなく距離で決まる
 #             (SteamVR の不具合)。本当に遠く置くと、それより手前の他のオーバーレイ (ゲームのメニュー画面など) に隠れる。
 #             なので隠れない距離まで手前に置く。代わりに、頭を動かしたときの揺れが少し残る。
@@ -326,7 +326,7 @@ HUD_PANEL_KNOCKOUT = True                  # [CONFIG] 線・文字の下だけ�
 #   None (既定) = シート座標の原点 (着座位置をリセットしたときの頭の位置)。HUD_PLATE_POS を動かしても自動で合う。
 #   コンソールで Hキー → 今の頭の位置を表示してこのセッションだけ使う (固定するなら値を下に書く)
 HUD_DEPTH_ENABLED = True                   # [CONFIG] False = 頭の位置を見ない (絵は板に固定)
-HUD_DEPTH_MODE = 'fakefar'                 # [CONFIG] 'fakefar' (通常) / 'far' (最高の見え方。隠されない環境向け) / 'plate' (互換)
+HUD_DEPTH_MODE = 'far'                     # [CONFIG] 'far' (既定。最高の見え方) / 'fakefar' (他のオーバーレイに隠れる環境向け) / 'plate' (互換)
 HUD_FAKEFAR_DIST_M = 0.56                  # [CONFIG] 'fakefar' のオーバーレイを板から何 m 奥に置くか。他のオーバーレイに隠れない範囲で大きいほど揺れが減る
                                            #   揺れの大きさ (plate = 100%): 0.57m ≒ 48% / 1.0m ≒ 34% / 2.0m ≒ 19% / far = 0%
                                            #   (起動時と切り替え時に、コンソールへ今の割合を表示する)
@@ -818,9 +818,10 @@ STICK_DEADZONE_Z = 0.0                     # [CONFIG] (0.1.47) 操縦桿のひ�
 STICK_RAMP_MIN_X = 0.0                     # [CONFIG] (0.1.49) ロール (vJoy X) の出力ランプの最小値 0〜0.5。'stick.ramp_min_x'
 STICK_RAMP_MIN_Y = 0.0                     # [CONFIG] (0.1.49) ピッチ (vJoy Y) の出力ランプの最小値 0〜0.5。'stick.ramp_min_y'
 STICK_RAMP_MAX_X = 1.0                     # [CONFIG] (0.1.49) ロールの出力ランプの最大値 0.5〜1 (1 = 端まで倒して端)。'stick.ramp_max_x'
-STICK_MAX_ANGLE_X = 60.0                   # [CONFIG] (0.1.50) ロール: この角度 [度] まで傾けると vJoy X が端。小さいほど敏感。'stick.max_angle_x'
-STICK_MAX_ANGLE_Y = 60.0                   # [CONFIG] (0.1.50) ピッチ: この角度まで傾けると vJoy Y が端。'stick.max_angle_y'
-STICK_MAX_ANGLE_Z = 60.0                   # [CONFIG] (0.1.50) ヨー (ひねり): この角度まで傾けると vJoy Z が端 (ヨーが敏感なら大きく)。'stick.max_angle_z'
+STICK_MAX_ANGLE_X = 45.0                   # [CONFIG] (0.1.50) ロール: この角度 [度] まで傾けると vJoy X が端。小さいほど敏感。'stick.max_angle_x'
+STICK_MAX_ANGLE_Y = 45.0                   # [CONFIG] (0.1.50) ピッチ: この角度まで傾けると vJoy Y が端。'stick.max_angle_y'
+STICK_ANGLE_MODE = 'sacc'                  # [CONFIG] (0.9.1) 操縦桿の角度の計算: 'sacc' (既定) = SACC と同じ式 / 'rotvec' = 回転ベクトル (0.9.0 まで)。sacc は上と前の向きから角度を出す。'stick.angle_mode'
+STICK_MAX_ANGLE_Z = 45.0                   # [CONFIG] (0.1.50) ヨー (ひねり): この角度まで傾けると vJoy Z が端 (ヨーが敏感なら大きく)。'stick.max_angle_z'
 STICK_RAMP_MAX_Y = 1.0                     # [CONFIG] (0.1.49) ピッチの出力ランプの最大値 0.5〜1。'stick.ramp_max_y'
 
 # (0.1.47) VIEW: パネルの項目 (命令 'view') を実行している間 (押しっぱなしの間)、頭の向きを vJoy の RX / RY に出す (視点の移動)。

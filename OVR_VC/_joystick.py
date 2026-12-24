@@ -25,6 +25,7 @@ OVR_VC/_joystick.py ― SteamVR Virtual Cockpit: VR 操縦桿 + スロットル 
 
 """
 import os
+import ctypes
 import json
 import threading
 import math
@@ -52,7 +53,7 @@ from OVR_VC.vc_hud import (hud_debug_command, _read_head_pose, HudGLContext, Hud
 from OVR_VC.vc_inout import (VirtualDPad, InputBus, INPUT_PROFILE_DIR, startup_profile_file, load_input_profile, list_input_profiles,
                              PanelState, assist_cfg, InputLayer, vjoy_axis_id)
 # (0.1.77) 計算だけの道具は vc_math.py
-from OVR_VC.vc_math import get_controller_quaternion, deadzone_centered, ramp_centered, anti_deadzone_centered, anti_deadzone_one_sided
+from OVR_VC.vc_math import get_controller_quaternion, deadzone_centered, ramp_centered, anti_deadzone_centered, anti_deadzone_one_sided, stick_angles_sacc
 # (0.1.77) パネルの描画とコンフィグモードは vc_panel.py
 from OVR_VC.vc_panel import ConfigPanelState, CONFIG_LABELS, config_value_text, ConfigMode, panel_bg_shape, draw_panel_image
 from OVR_VC.vc_settings import (load_user_settings, save_user_setting, ENGINE_SETTINGS, DRIVE_ASSIST_SETTINGS, _assist_setting)   # (0.1.75) users/ の設定ファイルの読み書きは vc_usersettings.py
@@ -104,7 +105,7 @@ JOY_LOG_CSV = None                  # 例: 'joy_log.csv' を指定すると、�
 #     joystick.start_throttle_pivot_calibration()   # 左グリップは離したまま、手首を支点に
 #     (約3秒、縦・横・ひねりを大きめに回す)          # 腕自体は動かさない
 #     joystick.finish_throttle_pivot_calibration()  # 結果が表示され、そのまま適用される
-THROTTLE_PIVOT_OFFSET = (0.0, -0.03, 0.0)   # (x, y, z) メートル。(0,0,0) = 補正なし
+THROTTLE_PIVOT_OFFSET = (-0.0471, 0.0162, 0.1209)   # (x, y, z) メートル。(0,0,0) = 補正なし
 
 # SteamVR のレンダーモデル部品 (コントローラー原点からの各部品の位置) から
 # 「握り(handgrip)の中心」を自動取得してオフセットに使う。None = 使わない。
@@ -154,9 +155,13 @@ def query_component_offset(ctr, comp_name):
         # pyopenvr の版でシグネチャが違う:
         #   旧(同梱 1.0.0701): getComponentState(name, comp) -> (ok, controllerState, modeState, componentState)
         #   新(2.x)          : getComponentState(name, comp, controllerState, modeState) -> (ok, componentState)
+        # (0.9.0) 1.0.0701 の ctypes は文字列を bytes で受ける (model は bytes で返る)。str のまま渡すと
+        # ArgumentError (TypeError の子ではない) になるので、model が bytes のときは部品名も bytes にする
+        if isinstance(model, bytes) and not isinstance(comp_name, bytes):
+            comp_name = comp_name.encode('utf-8')
         try:
             out = rm.getComponentState(model, comp_name)
-        except TypeError:
+        except (TypeError, ctypes.ArgumentError):
             res = vrsys.getControllerState(idx)
             cstate = res[1] if isinstance(res, tuple) else res
             out = rm.getComponentState(model, comp_name, cstate, openvr.RenderModel_ControllerMode_State_t())
@@ -732,6 +737,8 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         self.grabbable_x = Throttle(size=1, starting=0.5)
         self.grabbable_y = Throttle(size=1, starting=0.5)
         self.grabbable_z = Throttle(size=1, starting=0.5)
+        for _g in (self.grabbable_x, self.grabbable_y, self.grabbable_z):
+            _g.set_sensitivity(1.0)     # 0.9.2: Throttle は引数の感度を見ず 1.4 固定だったため、角度の範囲が 1.4 分の 1 に縮んでいた (60 度のはずが約 43 度で端)。操縦桿は 1.0 にする
 
         self._joystick_grabbed = False
         self.grab_base_q = None
@@ -1917,12 +1924,15 @@ class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, Vi
         ワールド座標の回転ベクトルは x=右(ピッチ) / y=上(ヨー) / z=手前(ロール)。
         以前は y を「roll」、z を「yaw」と呼んでいたが、実際は逆だった (出力先の振り分けは結果的に正しかった)。"""
         q_rel = q_curr.multiply(self.grab_base_q.conjugate())
-        rx, ry, rz = q_rel.to_rotation_vector_deg()
-        if C.JOY_ALIGN_TO_GRAB_HEADING:
-            c, s = math.cos(self.grab_heading), math.sin(self.grab_heading)
-            rx, rz = rx * c - rz * s, rx * s + rz * c      # 縦軸まわりに -heading 回して軸をそろえる
         a = getattr(self, 'assist', None)                   # 0.1.50: 角度の範囲は設定 stick.max_angle_x/y/z (無ければ属性)
         c = a.cfg if a is not None else {}
+        if c.get('stick.angle_mode', C.STICK_ANGLE_MODE) == 'sacc':     # 0.9.1: SACC と同じ式 (上と前の向きから出す)
+            rx, rz, ry = stick_angles_sacc(q_rel, self.grab_heading, C.JOY_ALIGN_TO_GRAB_HEADING)
+        else:
+            rx, ry, rz = q_rel.to_rotation_vector_deg()
+            if C.JOY_ALIGN_TO_GRAB_HEADING:
+                cs, sn = math.cos(self.grab_heading), math.sin(self.grab_heading)
+                rx, rz = rx * cs - rz * sn, rx * sn + rz * cs      # 縦軸まわりに -heading 回して軸をそろえる
         mp = float(c.get('stick.max_angle_y', self.max_angle_pitch))
         mr = float(c.get('stick.max_angle_x', self.max_angle_roll))
         my = float(c.get('stick.max_angle_z', self.max_angle_yaw))

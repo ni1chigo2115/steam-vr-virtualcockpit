@@ -14,7 +14,7 @@ from OVR_VC import vc_config as C
 from OVR_VC import vc_settings
 from OVR_VC.vc_hud_parts import HUD_GLYPH_TOKEN_RE, hud_glyph_token_name
 from OVR_VC.vc_inout import (PanelState, PANEL_BACK_SLOT, list_input_profiles, panel_slot_from_stick, assist_cfg)
-from OVR_VC.vc_settings import (load_user_settings, save_user_setting, _users_dir, VIEW_REFS, THROTTLE_MODES,
+from OVR_VC.vc_settings import (load_user_settings, save_user_setting, _users_dir, VIEW_REFS, THROTTLE_MODES, STICK_ANGLE_MODES,
                                 BRAKE_METHODS, CRUISE_ADJUSTS, DRIVE_ASSIST_SETTINGS, _assist_setting)
 from OVR_VC.vc_lang import T
 
@@ -106,6 +106,7 @@ CONFIG_CHOICES = {
     'brake.method': list(BRAKE_METHODS),
     'cruise.adjust': list(CRUISE_ADJUSTS),
     'debug.keys': [False, True],
+    'stick.angle_mode': list(STICK_ANGLE_MODES),       # 0.9.1
     'view.ref': list(VIEW_REFS),       # 0.1.47
     'panel.bg_shape': ['circle', 'square', 'none'],   # 0.1.52
     'panel.tilt_exec': ['centre', 'threshold'],       # 0.1.54
@@ -169,7 +170,7 @@ CONFIG_LABELS = {'hud.window_scale': 'WIN SIZE', 'hud.window_width_scale': 'WIN 
                  'stick.deadzone_x': 'DZ ROLL', 'stick.deadzone_y': 'DZ PITCH', 'stick.deadzone_z': 'DZ YAW', 'throttle.accel_threshold': 'THR PUSH', 'view.ref': 'VIEW REF',
                  'stick.ramp_min_x': 'RMIN ROLL', 'stick.ramp_min_y': 'RMIN PITCH',   # 0.1.49
                  'stick.ramp_max_x': 'RMAX ROLL', 'stick.ramp_max_y': 'RMAX PITCH',
-                 'stick.max_angle_x': 'ANG ROLL', 'stick.max_angle_y': 'ANG PITCH', 'stick.max_angle_z': 'ANG YAW',   # 0.1.50
+                 'stick.max_angle_x': 'ANG ROLL', 'stick.max_angle_y': 'ANG PITCH', 'stick.max_angle_z': 'ANG YAW', 'stick.angle_mode': 'ANG MODE',   # 0.1.50
                  'throttle.sensitivity': 'THR SENS', 'cruise.travel_cut': 'CRUISE CUT', 'cruise.travel_cut_center': 'C CRUISE CUT',   # 0.1.52
                  'panel.bg_alpha': 'PNL ALPHA', 'panel.bg_shape': 'PNL SHAPE', 'panel.tilt_deg': 'PNL TILT',
                  'panel.side_offset_m': 'PNL SIDE', 'panel.below_gap_m': 'PNL GAP',
@@ -265,6 +266,7 @@ def config_menu_folders(profiles, has_prev):
             '2': {'label': 'ANG ROLL', 'cfg': 'stick.max_angle_x'},
             '3': {'label': 'ANG PITCH', 'cfg': 'stick.max_angle_y'},
             '4': {'label': 'ANG YAW', 'cfg': 'stick.max_angle_z'},
+            '5': {'label': 'ANG MODE', 'cfg': 'stick.angle_mode'},      # 0.9.1
         },
         'throttle': {
             '2': {'label': 'THR MODE', 'cfg': 'throttle.mode'},
