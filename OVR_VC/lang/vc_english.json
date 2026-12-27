@@ -1236,6 +1236,11 @@
     "debug.hud_debug_rows": "Show / hide the HUD debug rows (trigger zone, etc.)",
     "gui.debug.drive_status": "Show brake / cruise state",
     "gui.debug.bus_status": "Show the input/output bus state",
-    "log.w.hud.fkey": "  (switch with the F key in the console)"
+    "log.w.hud.fkey": "  (switch with the F key in the console)",
+    "log.cockpit.vjoy.dll": "[vJoy] DLL: {source} (version {dll}, driver version {drv}) {path}",
+    "log.cockpit.vjoy.mismatch": "[vJoy] Warning: the DLL (version {dll}) does not match the driver (version {drv}). Input may not reach the game.",
+    "log.cockpit.vjoy.failed": "[vJoy] Warning: cannot check the DLL version: {e}",
+    "log.w.vjoy.installed": "using the installed one",
+    "log.w.vjoy.bundled": "using the bundled one"
   }
 }

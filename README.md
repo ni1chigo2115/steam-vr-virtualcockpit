@@ -12,7 +12,13 @@ VR controllers as a flight stick and throttle (vJoy output), with a SACC-style H
 
 ## Requirements
 
-Windows, SteamVR and [vJoy](https://github.com/njz3/vJoy/) (install vJoy and set up a device first). Python is bundled in `runtime/`, so there is nothing else to install.
+Windows, SteamVR and vJoy (install vJoy and set up a device first). Python is bundled in `runtime/`, so there is nothing else to install.
+
+- vJoy: use one of these versions.
+  - Windows 10 1903 or later: [vJoy 2.1.9.1](https://github.com/jshafer817/vJoy/releases/tag/v2.1.9.1)
+  - Older Windows: [vJoy 2.1.8.38](https://sourceforge.net/projects/vjoystick/files/Beta%202.x/2.1.8.38-190417/)
+
+With vJoy 2.2.2.0, the input of 0.9.2 does not reach the game.
 
 ## Folder
 
@@ -68,7 +74,13 @@ VR コントローラーで操縦桿とスロットルを動かして vJoy に�
 
 ## 必要なもの
 
-Windows、SteamVR、[vJoy](https://github.com/njz3/vJoy/) (先に vJoy を入れてデバイスを作っておく)。Python は `runtime/` に入っているので、ほかに入れるものはありません。
+Windows、SteamVR、vJoy (先に vJoy を入れてデバイスを作っておく)。Python は `runtime/` に入っているので、ほかに入れるものはありません。
+
+- vJoy は次のどちらかの版を使ってください。
+  - Windows 10 1903 以降: [vJoy 2.1.9.1](https://github.com/jshafer817/vJoy/releases/tag/v2.1.9.1)
+  - それより前の Windows: [vJoy 2.1.8.38](https://sourceforge.net/projects/vjoystick/files/Beta%202.x/2.1.8.38-190417/)
+
+vJoy 2.2.2.0 では、0.9.2 の操作がゲームに届きません。
 
 ## フォルダ
 

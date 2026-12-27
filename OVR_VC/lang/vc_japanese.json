@@ -1236,6 +1236,11 @@
     "debug.hud_debug_rows": "HUDデバッグ用の段 (トリガーの区間など) を表示する / 非表示にする",
     "gui.debug.drive_status": "ブレーキ・クルーズの状態を表示する",
     "gui.debug.bus_status": "入出力の状態を表示する",
-    "log.w.hud.fkey": "  (コンソールの F キーで切り替え)"
+    "log.w.hud.fkey": "  (コンソールの F キーで切り替え)",
+    "log.cockpit.vjoy.dll": "[vJoy] DLL: {source} (版 {dll}、ドライバーの版 {drv}) {path}",
+    "log.cockpit.vjoy.mismatch": "[vJoy] Warning: DLL (版 {dll}) とドライバー (版 {drv}) の版が合いません。操作がゲームに届かないおそれがあります。",
+    "log.cockpit.vjoy.failed": "[vJoy] Warning: DLL の版を確認できません: {e}",
+    "log.w.vjoy.installed": "インストール済みの物を使用",
+    "log.w.vjoy.bundled": "同梱の物を使用"
   }
 }

@@ -6,12 +6,63 @@ from .constants import DLL_FILENAME
 from .exceptions import *
 from ctypes import wintypes	# Makes this lib work in Python36
 
-dll_path = os.path.dirname(__file__) + os.sep + DLL_FILENAME
+# 0.9.3: 入っている vJoy の DLL を先に読み、無いか読めなければ同梱の物を使う。
+# 同梱の 2.1.8 の DLL では、vJoy 2.2.2.0 に値が届かない (書き込みは成功と返る)。
+BUNDLED_DLL_PATH = os.path.dirname(__file__) + os.sep + DLL_FILENAME
+_UNINSTALL_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8E31F76F-74C3-47F1-9550-E041EEDC5FBB}_is1"
 
-try:
-	_vj = cdll.LoadLibrary(dll_path)
-except OSError:
-	sys.exit("Unable to load vJoy SDK DLL.  Ensure that %s is present" % DLL_FILENAME)
+
+def installed_dll_paths():
+	"""Candidate paths of the vJoyInterface.dll installed with the vJoy driver"""
+	x64 = sizeof(c_void_p) == 8
+	paths = []
+	try:
+		import winreg
+		key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _UNINSTALL_KEY, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY)
+		try:
+			folder = winreg.QueryValueEx(key, "DllX64Location" if x64 else "DllX86Location")[0]
+			paths.append(os.path.join(folder, DLL_FILENAME))
+		finally:
+			winreg.CloseKey(key)
+	except (ImportError, AttributeError, OSError):
+		pass
+	for env in ("ProgramW6432", "ProgramFiles"):
+		base = os.environ.get(env)
+		if base:
+			paths.append(os.path.join(base, "vJoy", "x64" if x64 else "x86", DLL_FILENAME))
+	return paths
+
+
+def _load_dll():
+	for path in installed_dll_paths():
+		if os.path.isfile(path):
+			try:
+				return cdll.LoadLibrary(path), path, True
+			except OSError:
+				pass
+	try:
+		return cdll.LoadLibrary(BUNDLED_DLL_PATH), BUNDLED_DLL_PATH, False
+	except OSError:
+		sys.exit("Unable to load vJoy SDK DLL.  Ensure that %s is present" % DLL_FILENAME)
+
+
+_vj, dll_path, dll_is_installed = _load_dll()
+
+
+def version_info():
+	"""(driver version, DLL version, DriverMatch result). Unknown values are None."""
+	drv = dll = match = None
+	try:
+		drv = (_vj.GetvJoyVersion() & 0xFFFF) or None
+	except Exception:
+		pass
+	try:
+		dll_ver, drv_ver = wintypes.WORD(0), wintypes.WORD(0)
+		match = bool(_vj.DriverMatch(byref(dll_ver), byref(drv_ver)))
+		dll = dll_ver.value or None
+	except Exception:
+		pass
+	return drv, dll, match
 
 
 def vJoyEnabled():
@@ -27,7 +78,7 @@ def vJoyEnabled():
 
 def DriverMatch():
 	"""Check if the version of vJoyInterface.dll and the vJoy Driver match"""
-	result = _vj.DriverMatch()
+	result = _vj.DriverMatch(None, None)
 	if result == 0:
 		raise vJoyDriverMismatch()
 	else:
