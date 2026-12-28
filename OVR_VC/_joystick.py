@@ -63,7 +63,6 @@ from OVR_VC.pyvjoy.vjoydevice import (
     HID_USAGE_RX, HID_USAGE_RY, HID_USAGE_RZ,
     HID_USAGE_SL0, HID_USAGE_SL1             # 0.1.21: トリガーの軸 (InputLayer の 'vjoy_axis' が使う)
 )
-from OVR_VC.pyvjoy import _sdk as vjoy_sdk          # 0.9.3: どの vJoyInterface.dll を読んだか
 from OVR_VC._virtualpad import VirtualPad, RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin
 from OVR_VC.vc_lang import T
 
@@ -696,22 +695,6 @@ class DriveAssist(object):
         return lines
 
 
-def print_vjoy_dll_info():
-    """0.9.3: 使った vJoyInterface.dll と版を 1 行出す。ドライバーと合わないおそれがあれば警告も出す。"""
-    try:
-        drv, dll, match = vjoy_sdk.version_info()
-
-        def _ver(v):
-            return '.'.join('{:x}'.format(v)) if v else '?'
-        source = T('log.w.vjoy.installed') if vjoy_sdk.dll_is_installed else T('log.w.vjoy.bundled')
-        print(T('log.cockpit.vjoy.dll', source=source, dll=_ver(dll), drv=_ver(drv), path=vjoy_sdk.dll_path))
-        # 同梱の DLL (2.1.8) と 2.2 系のドライバーは、DriverMatch の結果にかかわらず警告する
-        if (drv and match is False) or (drv and drv >= 0x220 and not vjoy_sdk.dll_is_installed):
-            print(T('log.cockpit.vjoy.mismatch', dll=_ver(dll), drv=_ver(drv)))
-    except Exception as e:
-        print(T('log.cockpit.vjoy.failed', e=e))
-
-
 # ==============================================================================
 # メイン Joystick クラス
 # ==============================================================================
@@ -720,7 +703,6 @@ def print_vjoy_dll_info():
 class Joystick(RightTrackpadAxisDisablerMixin, LeftTrackpadAxisDisablerMixin, VirtualPad):
     def __init__(self):
         print("=== {} ===".format(app_version_text()))
-        print_vjoy_dll_info()
         self.amplification = 1
         super().__init__()
         self.x = 0
